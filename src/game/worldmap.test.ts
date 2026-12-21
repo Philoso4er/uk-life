@@ -41,7 +41,7 @@ describe('world map data', () => {
         for (let x = 0; x < city.size.w; x += 5) expect(districtFor(city.id, { x, y })?.name).toBeTruthy();
       expect(districtFor(city.id, city.spawn)?.name).toBeTruthy();
     }
-    expect(districtFor('london', { x: 1, y: 1 })).toBeNull();
+    expect(districtFor('london', { x: 1, y: 1 })?.name).toBe('Thames & Borough');
   });
 
   it('journey times grow with distance and stay compressed', () => {

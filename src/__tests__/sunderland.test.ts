@@ -23,7 +23,7 @@ describe('Sunderland city def', () => {
     expect(H.channel).toBe('uklife:sunderland');
     for (const c of [PECKWELL, MIDDLESBROUGH, MANCHESTER, HARTLEPOOL]) expect(H.channel).not.toBe(c.channel);
     for (const id of ['london'])
-      expect(CITY_OPTIONS.find((c) => c.id === id)?.available).toBe(false);
+      expect(CITY_OPTIONS.find((c) => c.id === id)?.available).toBe(true);
     expect(worldNode('sunderland').available).toBe(true);
     expect(districtFor('sunderland', H.spawn)?.name).toContain('Fawcett Street');
     expect(districtFor('sunderland', { x: 10, y: 55 })?.name).toBe('Roker & Seaburn');

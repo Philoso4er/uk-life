@@ -20,6 +20,7 @@ export function Title({ save, cityId, onSelectCity, onContinue, onNew }: { save:
       'Manchester: rain, trams, rice and three. Bring a coat.',
       'Hartlepool: marina, monkey legend, lemon tops. Guard your chips.',
       'Sunderland: bridges, beaches, saveloy dips. Dip it properly.',
+      'London: Rye Lane, markets, chicken shops. £7.20 pints. Peckwell was just the beginning.',
     ];
     return t[Math.floor(Math.random() * t.length)];
   }, []);
@@ -47,7 +48,7 @@ export function Title({ save, cityId, onSelectCity, onContinue, onNew }: { save:
         <div className="bus-wheels"><i /><i /></div>
       </div>
       <div className="title-card">
-        <div className="title-kicker">PECKWELL · MIDDLESBROUGH · MANCHESTER · HARTLEPOOL · SUNDERLAND · EST. YESTERDAY</div>
+        <div className="title-kicker">PECKWELL · MIDDLESBROUGH · MANCHESTER · HARTLEPOOL · SUNDERLAND · LONDON · EST. YESTERDAY</div>
         <h1 className="title-logo">
           UK <span>LIFE</span>
         </h1>

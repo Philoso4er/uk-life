@@ -24,7 +24,7 @@ describe('Manchester city def', () => {
     expect(M.channel).not.toBe(MIDDLESBROUGH.channel);
     // queued cities are announced, not playable
     for (const id of ['london'])
-      expect(CITY_OPTIONS.find((c) => c.id === id)?.available).toBe(false);
+      expect(CITY_OPTIONS.find((c) => c.id === id)?.available).toBe(true);
   });
 
   it('has ~40 venues, spawn at Piccadilly, Manchester economy between Boro and Peckwell', () => {

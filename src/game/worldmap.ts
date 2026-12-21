@@ -89,11 +89,14 @@ const META: Record<string, Omit<WorldNode, keyof CityOption>> = {
   london: {
     map: { x: 63, y: 73 },
     region: 'Capital',
-    landmark: 'The big one',
+    landmark: 'Shard-ish & Rye Lane',
     districts: [
-      { name: 'Central', blurb: 'The postcard stuff, at London prices.' },
-      { name: 'The Boroughs', blurb: 'Every neighbourhood its own small city.' },
-      { name: 'The River', blurb: 'Bridges, boats and commuter choreography.' },
+      { name: 'Thames & Borough', rect: { x: 0, y: 0, w: 64, h: 14 }, blurb: 'River Thames, Shard-ish, station and engineering works, obviously.' },
+      { name: 'Rye Lane', rect: { x: 0, y: 14, w: 64, h: 7 }, blurb: 'Hair shops, fabric, chicken, gold.' },
+      { name: 'Market & Chicken Shops', rect: { x: 0, y: 21, w: 64, h: 8 }, blurb: 'Brixton-ish market, Morleez wings, jollof.' },
+      { name: 'Nunhead & Bellenden', rect: { x: 0, y: 29, w: 64, h: 13 }, blurb: 'Terraces, uni and the 12 across south London-ish.' },
+      { name: 'Peckham Rye Park', rect: { x: 0, y: 42, w: 64, h: 6 }, blurb: 'Pond ducks, bandstand and pigeons.' },
+      { name: 'The Rye', rect: { x: 0, y: 48, w: 64, h: 12 }, blurb: 'Park, pub, barbers and chicken after.' },
     ],
   },
 };
