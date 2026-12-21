@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { BTL_DEPOSIT, BTL_RENT, CROP_BY_ID, PLOT_RENT, STATUS_ITEMS, buyStatus, cropLeft } from '../game/owning';
 import { EMERGENCY_CREDIT, UC_SEARCHES, UC_WORK_ALLOWANCE, meterDaily, ucAward } from '../game/events';
 import type { Engine, Snapshot } from '../game/engine';
-import { GOALS, LEVEL_PAY, completeGoal, jobTitle, levelPay, money, nextLevelXp, shiftAvailability, type GameEvent } from '../game/economy';
+import { GOALS, LEVEL_PAY, completeGoal, jobTitle, levelPay, money, nextLevelXp, shiftAvailability, weeklyBills, type GameEvent } from '../game/economy';
 import { NEEDS, moodPayMult } from '../game/needs';
 import { CONTACTS, PERSONAS, contactAuthor } from '../game/npcs';
 import type { Author, Post, SocialSnapshot } from '../game/social';
@@ -590,8 +590,9 @@ function Work({ save }: { save: SaveState }) {
 
 function Bank({ save, snap }: { save: SaveState; snap: Snapshot }) {
   const city = cityById(save.city);
-  const home = city.homes[save.home];
-  const weekly = save.home === 'sofa' ? 0 : save.rent + (save.flags.ctDiscount ? home.councilTax * 0.75 : home.councilTax);
+  const bills = weeklyBills(save); // every city you have a home in, owned = council tax only
+  const weekly = bills.reduce((a, b) => a + b.total, 0);
+  const anyArrears = Object.values(save.cityLife).some((l) => l.arrears > 0);
   const toRent = msUntilRent(snap.now);
   return (
     <div className="app-pad">
@@ -607,11 +608,11 @@ function Bank({ save, snap }: { save: SaveState; snap: Snapshot }) {
       </div>
       <div className="stats">
         <Row k="Rent day" v={`Monday ${String(RENT_HOUR).padStart(2, '0')}:00 (real time) · in ${fmtDuration(toRent)}`} />
-        <Row k="Weekly bills" v={save.home === 'sofa' ? '£0 (thanks Dave)' : `${money(save.rent)} rent + ${money(save.flags.ctDiscount ? home.councilTax * 0.75 : home.councilTax)} council tax`} />
+        <Row k="Weekly bills" v={!bills.length ? '£0 (thanks Dave)' : bills.map((b) => `${b.city.shortName}: ${b.life.ownsHome ? 'owned, ' : `${money(b.rentDue)} rent + `}${money(b.councilTax)} council tax`).join(' · ')} />
         {save.home !== 'sofa' ? <Row k="Electric" v={`Prepayment key, about ${money(meterDaily(london(snap.now)))}/day. Top up at Kwik Mart.`} /> : null}
         {save.home !== 'sofa' ? <Row k="Damp" v={`${Math.round(save.damp)}% ${save.damp >= 60 ? '(Kevin the mould is thriving)' : save.damp >= 30 ? '(a bit musty)' : '(fine, for now)'}`} /> : null}
         {weekly ? <Row k="After bills" v={money(save.money - weekly)} /> : null}
-        {save.arrears ? <Row k="⚠️ Arrears" v="One missed rent. Another and you’re out." /> : null}
+        {anyArrears ? <Row k="⚠️ Arrears" v="A missed payment somewhere. Another missed rent and that home is gone." /> : null}
         <Row k="Earned (lifetime)" v={money(save.stats.earned)} />
         <Row k="Rent paid (lifetime)" v={money(save.stats.rentPaid)} />
       </div>

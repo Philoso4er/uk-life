@@ -403,6 +403,7 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
       if (s.money < home.rent * 2) return;
       s.money = Math.round((s.money - home.rent * 2) * 100) / 100;
       s.home = h;
+      s.ownsHome = false; // renting this one, whatever you owned before
       s.rent = home.rent;
       s.arrears = 0;
       s.damp = 0;
@@ -413,6 +414,7 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
   const backToSofa = () =>
     run((out) => {
       s.home = 'sofa';
+      s.ownsHome = false;
       s.rent = 0;
       s.arrears = 0;
       out.push({ type: 'phone', from: 'Dave', text: 'Back on the sofa?? Course you can mate. The cat’s missed you. (The cat has not missed you.)', tone: 'info', quiet: true });
@@ -580,7 +582,7 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
       content = (
         <PlaceDialog
           {...common}
-          greeting={mine ? (s.home === 'sofa' ? 'Free! Dave’s paying the council tax and he’d like you to know that.' : `Rent ${money(s.rent)}/wk + council tax, every real Monday 09:00. ⚡ Meter ${s.meter > 0 ? money(s.meter) : 'on EMERGENCY'} · 🍄 Damp ${Math.round(s.damp)}%.${s.arrears ? ' ⚠️ You’re in arrears.' : ''}`) : b.blurb}
+          greeting={mine ? (s.home === 'sofa' ? 'Free! Dave’s paying the council tax and he’d like you to know that.' : `${s.ownsHome ? 'You own this place — no rent, just council tax' : `Rent ${money(s.rent)}/wk + council tax`}, every real Monday 09:00. ⚡ Meter ${s.meter > 0 ? money(s.meter) : 'on EMERGENCY'} · 🍄 Damp ${Math.round(s.damp)}%.${s.arrears ? ' ⚠️ You’re in arrears.' : ''}`) : b.blurb}
           closed={mine ? undefined : <p className="notice">{h.id === 'sofa' ? 'Dave is out. You don’t live here any more: the cat has taken your spot.' : `Units here go for ${money(h.rent)}/week. Enquire at Fleecems Lettings on the high street.`}</p>}
         />
       );

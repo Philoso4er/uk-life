@@ -90,6 +90,7 @@ export interface Snapshot {
   home: HomeId;
   shifts: number;
   rent: number;
+  ownsHome: boolean;
   arrears: number;
   umbrella: boolean;
   goals: Partial<Record<GoalId, boolean>>;
@@ -356,6 +357,7 @@ export class Engine {
       home: s.home,
       shifts: s.shifts,
       rent: s.rent,
+      ownsHome: s.ownsHome,
       arrears: s.arrears,
       umbrella: s.umbrellaUntil > s.life,
       goals: { ...s.goals },

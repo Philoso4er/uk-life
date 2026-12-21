@@ -61,7 +61,7 @@ export function Hud({ snap, save, onCancelDelivery, onOpenMe, children }: { snap
                 {m.emoji} <span className="chip-name">{m.name}</span> <b>{m.mood > 0 ? '+' : ''}{m.mood}</b>
               </span>
             ))}
-            {!chips.length && snap.streak <= 1 ? <span className="muted small">{jobTitle(save)} · {snap.home === 'sofa' ? "Dave's sofa" : `Rent ${money(snap.rent)}/wk`}</span> : null}
+            {!chips.length && snap.streak <= 1 ? <span className="muted small">{jobTitle(save)} · {snap.home === 'sofa' ? "Dave's sofa" : snap.ownsHome ? 'Homeowner' : `Rent ${money(snap.rent)}/wk`}</span> : null}
           </div>
           <span className={'pill ' + (online ? 'pill-on' : '')} data-testid="online-pill">
             {online ? (

@@ -53,7 +53,7 @@ export function Title({ save, cityId, onSelectCity, onContinue, onNew }: { save:
             <div>
               <strong>{save.name}</strong>
               <div className="muted">
-                {money(save.money)} · {jobTitle(save)} · {cityById(save.city).shortName} · {save.home === 'sofa' ? "on Dave's sofa" : 'renting'}{save.streak.count > 1 ? ` · 🔥 ${save.streak.count}` : ''}
+                {money(save.money)} · {jobTitle(save)} · {cityById(save.city).shortName} · {save.home === 'sofa' ? "on Dave's sofa" : save.ownsHome ? 'homeowner' : 'renting'}{save.streak.count > 1 ? ` · 🔥 ${save.streak.count}` : ''}
               </div>
             </div>
           </div>

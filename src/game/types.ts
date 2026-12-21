@@ -62,6 +62,8 @@ export interface Rel {
 export interface CityLifeState {
   pos: { x: number; y: number };
   home: HomeId;
+  /** you own this city's home outright: no rent bill (council tax/meter still apply) */
+  ownsHome: boolean;
   rent: number;
   arrears: number;
   meter: number;
@@ -112,6 +114,8 @@ export interface SaveState {
   lastShiftAt: number; // real ms
   // home
   home: HomeId;
+  /** mirror of cityLife[city].ownsHome */
+  ownsHome: boolean;
   rent: number;
   arrears: number;
   lastBillKey: string; // Monday date key last billed

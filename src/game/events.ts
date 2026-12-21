@@ -470,7 +470,7 @@ export function nextWeekday(key: string, add: number) {
 }
 /** This week's award, before it's paid. */
 export function ucAward(s: SaveState) {
-  const housing = renting(s) ? Math.round(s.rent * 0.5) : 0;
+  const housing = renting(s) && !s.ownsHome ? Math.round(s.rent * 0.5) : 0; // no housing element for a home you own
   const taper = Math.max(0, s.uc.weekEarned - UC_WORK_ALLOWANCE) * UC_TAPER;
   const sanction = s.uc.sanctioned ? UC_BASE * 0.5 : 0;
   return { base: UC_BASE, housing, taper: r2(taper), sanction, total: r2(Math.max(0, UC_BASE + housing - taper - sanction)) };

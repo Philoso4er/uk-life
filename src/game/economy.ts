@@ -1,6 +1,6 @@
 import type { Avatar, CityLifeState, GoalId, HomeId, JobId, SaveState, SkillId } from './types';
 import type { CityDef, Job } from './city';
-import { ACTIVE_CITY, cityById, isKnownCity } from './cities';
+import { ACTIVE_CITY, CITIES, cityById, isKnownCity } from './cities';
 import { sanitizeAvatar } from './avatar';
 import { addDays, london, now, rentKey } from './time';
 import { addMoodlet, applyFx, clamp, passTime } from './needs';
@@ -99,7 +99,7 @@ const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(
 // ------------------------------------------------------------------ per-city life
 /** A fresh start in a city: spawn point, someone's sofa, no job. */
 export function defaultCityLife(city: CityDef): CityLifeState {
-  return { pos: { ...city.spawn }, home: 'sofa', rent: 0, arrears: 0, meter: 0, heating: false, damp: 0, job: null, jobLevel: 1, jobXp: 0 };
+  return { pos: { ...city.spawn }, home: 'sofa', ownsHome: false, rent: 0, arrears: 0, meter: 0, heating: false, damp: 0, job: null, jobLevel: 1, jobXp: 0 };
 }
 
 /**
@@ -109,12 +109,14 @@ export function defaultCityLife(city: CityDef): CityLifeState {
 export function syncCityLife(s: SaveState) {
   // no known-city guard here: switchCity must be able to park a life in a
   // destination def; migrate() is what repairs unknown city ids on load.
+  if (s.home === 'sofa') s.ownsHome = false; // a sofa is never owned
   s.posByCity[s.city] = { ...s.pos };
   s.homeByCity[s.city] = s.home;
   s.jobByCity[s.city] = s.job;
   s.cityLife[s.city] = {
     pos: { ...s.pos },
     home: s.home,
+    ownsHome: s.ownsHome,
     rent: s.rent,
     arrears: s.arrears,
     meter: s.meter,
@@ -138,6 +140,7 @@ export function switchCity(s: SaveState, dest: CityDef): boolean {
   s.city = dest.id;
   s.pos = { ...life.pos };
   s.home = life.home;
+  s.ownsHome = life.ownsHome && life.home !== 'sofa';
   s.rent = life.rent;
   s.arrears = life.arrears;
   s.meter = life.meter;
@@ -183,6 +186,7 @@ export function newSave(name: string, avatar: Avatar, cityId: string = ACTIVE_CI
     shiftsToday: 0,
     lastShiftAt: 0,
     home: 'sofa',
+    ownsHome: false,
     rent: 0,
     arrears: 0,
     lastBillKey: rentKey(t),
@@ -235,9 +239,11 @@ function sanitizeCityLife(raw: unknown, cityId: string): CityLifeState {
     ? { x: Math.max(0, Math.min(city.size.w, Number(raw.pos.x))), y: Math.max(0, Math.min(city.size.h, Number(raw.pos.y))) }
     : d.pos;
   const num = (v: unknown, fallback: number) => (Number.isFinite(v) ? Math.max(0, Number(v)) : fallback);
+  const home = typeof raw.home === 'string' && raw.home in city.homes ? (raw.home as HomeId) : 'sofa';
   return {
     pos,
-    home: typeof raw.home === 'string' && raw.home in city.homes ? (raw.home as HomeId) : 'sofa',
+    home,
+    ownsHome: raw.ownsHome === true && home !== 'sofa',
     rent: num(raw.rent, 0),
     arrears: Math.round(num(raw.arrears, 0)),
     meter: num(raw.meter, 0),
@@ -376,52 +382,113 @@ export const LANDLORD_LATE: Record<Exclude<HomeId, 'sofa'>, string> = {
 };
 
 /** Rent day: the real Monday 09:00 in London. Billed at most once per Monday, even after a long absence. */
-export function processBills(s: SaveState, out: GameEvent[], t = now()) {
+export function processBills(s: SaveState, out: GameEvent[], t = now(), cities: readonly CityDef[] = CITIES) {
   const key = rentKey(t);
   if (key > s.lastBillKey) {
     s.lastBillKey = key;
     weeklyHooks.forEach((fn) => fn(s, out));
-    billWeek(s, out);
+    billWeek(s, out, cities);
   }
 }
 /** Other systems (benefits, memberships, buy-to-let) register weekly hooks that run just before rent. */
 export const weeklyHooks: ((s: SaveState, out: GameEvent[]) => void)[] = [];
 
-export function billWeek(s: SaveState, out: GameEvent[]) {
-  if (s.home === 'sofa') {
+/** One city's Monday bill. Owned homes pay council tax only — no rent. */
+export interface WeeklyBill {
+  city: CityDef;
+  life: CityLifeState;
+  rentDue: number;
+  councilTax: number;
+  total: number;
+}
+
+/**
+ * Every city's Monday bill, current city first (so where you are gets paid
+ * first if money is short), then registry order. Sofa cities have no bill.
+ * `cities` is injectable so tests can bill a synthetic second city before
+ * its def is registered.
+ */
+export function weeklyBills(s: SaveState, cities: readonly CityDef[] = CITIES): WeeklyBill[] {
+  syncCityLife(s); // live mirrors are the current city's truth
+  const ordered = [...cities].sort((a, b) => Number(b.id === s.city) - Number(a.id === s.city));
+  const bills: WeeklyBill[] = [];
+  for (const city of ordered) {
+    const life = s.cityLife[city.id];
+    if (!life || life.home === 'sofa') continue;
+    const home = city.homes[life.home];
+    if (!home) continue;
+    const rentDue = life.ownsHome ? 0 : life.rent;
+    const councilTax = s.flags.ctDiscount ? Math.round(home.councilTax * 0.75 * 100) / 100 : home.councilTax;
+    bills.push({ city, life, rentDue, councilTax, total: Math.round((rentDue + councilTax) * 100) / 100 });
+  }
+  return bills;
+}
+
+/**
+ * Rent day bills EVERY city you have a home in, not just the one you're
+ * standing in — being away in Boro doesn't skip Peckwell rent. Owned homes
+ * pay no rent (council tax still applies; the meter is daily, not Monday).
+ * Each city gets its own landlord/council message, arrears and eviction.
+ * Buy-to-let flats (owned.btl) are investments, not your home, and don't
+ * exempt you from rent where you live.
+ */
+export function billWeek(s: SaveState, out: GameEvent[], cities: readonly CityDef[] = CITIES) {
+  const bills = weeklyBills(s, cities);
+  if (!bills.length) {
     out.push({ type: 'phone', from: 'Dave', text: pick(['Morning! No rent obviously, you’re family. But you DID finish my cereal. And the milk. And my oat milk. 🙃', 'Yo, the cat’s started sleeping on your pillow when you’re out. Just so you know. Also any chance you could find your own place this side of Christmas? x', 'Council tax came through. I paid it. Again. No pressure. (Some pressure.)']), tone: 'info' });
     return;
   }
-  const home = HOMES[s.home];
-  const ct = s.flags.ctDiscount ? Math.round(home.councilTax * 0.75 * 100) / 100 : home.councilTax;
-  const total = s.rent + ct;
-  const lines = [
-    { label: `Rent · ${home.name}`, amount: s.rent },
-    { label: s.flags.ctDiscount ? 'Council tax (25% single person discount)' : 'Council tax (Band B, feels like Band Z)', amount: ct },
-  ];
-  if (s.money >= total) {
-    s.money = Math.round((s.money - total) * 100) / 100;
-    s.stats.rentPaid += s.rent;
-    s.arrears = 0;
-    let text = pick(LANDLORD_OK[s.home]);
-    if (chance(0.35)) {
-      const old = s.rent;
-      s.rent = Math.round(s.rent * 1.04);
-      text += `\n\n(Rent going up from ${money(old)} to ${money(s.rent)}/week. "It’s the market.")`;
+  for (const { city, life, rentDue, councilTax: ct, total } of bills) {
+    const home = city.homes[life.home];
+    const owned = life.ownsHome;
+    const lines = [
+      { label: `Rent · ${city.shortName} · ${home.name}${owned ? ' (owned)' : ''}`, amount: rentDue },
+      { label: s.flags.ctDiscount ? `Council tax · ${city.shortName} (25% single person discount)` : `Council tax · ${city.shortName} (Band B, feels like Band Z)`, amount: ct },
+    ];
+    if (s.money >= total) {
+      s.money = Math.round((s.money - total) * 100) / 100;
+      s.stats.rentPaid += rentDue;
+      life.arrears = 0;
+      let text: string;
+      if (owned) {
+        text = `Council tax received for ${home.name}, ${city.shortName}. No rent due — you own the place. The meter, sadly, still wants feeding.`;
+      } else {
+        text = pick(LANDLORD_OK[life.home as Exclude<HomeId, 'sofa'>]);
+        if (chance(0.35)) {
+          const old = life.rent;
+          life.rent = Math.round(life.rent * 1.04);
+          text += `\n\n(Rent going up from ${money(old)} to ${money(life.rent)}/week. "It’s the market.")`;
+        }
+      }
+      out.push({ type: 'phone', from: owned ? `${city.shortName} Council` : home.landlord, text, tone: 'info', lines });
+      gainMoodlet(s, 'rent_paid', out);
+      completeGoal(s, 'rentday', out);
+    } else {
+      life.arrears += 1;
+      if (owned) {
+        // council tax arrears sting, but nobody evicts you from your own home
+        out.push({ type: 'phone', from: `${city.shortName} Council`, text: `Your council tax payment for ${home.name} failed. No rent to chase — you own the place — but the council does not forget. Sort it by next Monday.`, tone: 'bad', lines });
+      } else if (life.arrears >= 2) {
+        out.push({ type: 'phone', from: home.landlord, text: `That’s two missed payments in ${city.shortName}. You’ve been evicted. Your stuff is in bin bags on the pavement. ${city.id === 'peckwell' ? 'Dave says you can have the sofa back.' : 'A mate’s sofa there has your name on it.'}`, tone: 'bad', lines });
+        life.home = 'sofa';
+        life.ownsHome = false;
+        life.rent = 0;
+        life.arrears = 0;
+        life.heating = false;
+      } else out.push({ type: 'phone', from: home.landlord, text: LANDLORD_LATE[life.home as Exclude<HomeId, 'sofa'>], tone: 'bad', lines });
     }
-    out.push({ type: 'phone', from: home.landlord, text, tone: 'info', lines });
-    gainMoodlet(s, 'rent_paid', out);
-    completeGoal(s, 'rentday', out);
-  } else {
-    s.arrears += 1;
-    if (s.arrears >= 2) {
-      out.push({ type: 'phone', from: home.landlord, text: 'That’s two missed payments. You’ve been evicted. Your stuff is in bin bags on the pavement. Dave says you can have the sofa back.', tone: 'bad', lines });
-      s.home = 'sofa';
-      s.rent = 0;
-      s.arrears = 0;
-      s.heating = false;
-    } else out.push({ type: 'phone', from: home.landlord, text: LANDLORD_LATE[s.home], tone: 'bad', lines });
+    s.homeByCity[city.id] = life.home;
   }
+  // mirrors follow the current city's (possibly just-evicted) life
+  const cur = s.cityLife[s.city];
+  if (cur) {
+    s.home = cur.home;
+    s.ownsHome = cur.ownsHome && cur.home !== 'sofa';
+    s.rent = cur.rent;
+    s.arrears = cur.arrears;
+    s.heating = cur.heating;
+  }
+  syncCityLife(s);
 }
 
 // ------------------------------------------------------------------ daily login streak
