@@ -78,9 +78,12 @@ const META: Record<string, Omit<WorldNode, keyof CityOption>> = {
     region: 'Wearside',
     landmark: 'Wear bridges & Roker',
     districts: [
-      { name: 'City Centre', blurb: 'Bridges, shops and strong opinions.' },
-      { name: 'Roker & Seaburn', blurb: 'Beaches, lighthouse and sea air.' },
-      { name: 'University Quarter', blurb: 'Students, libraries and deadline week.' },
+      { name: 'Station & Fawcett Street', rect: { x: 0, y: 0, w: 64, h: 14 }, blurb: 'River Wear, Wearmouth Bridge, station and engineering works, obviously.' },
+      { name: 'Bridges & Keel Square', rect: { x: 0, y: 14, w: 64, h: 7 }, blurb: 'Shops, Crumbs and the great shuffle.' },
+      { name: 'Empire & Market', rect: { x: 0, y: 21, w: 64, h: 8 }, blurb: 'Panto, market bargains, saveloy dips.' },
+      { name: 'Sunniside & Chester Road', rect: { x: 0, y: 29, w: 64, h: 13 }, blurb: 'Terraces, uni and the E1 down the coast.' },
+      { name: 'Mowbray Park & Prom', rect: { x: 0, y: 42, w: 64, h: 6 }, blurb: 'Park ducks, bandstand and sea air.' },
+      { name: 'Roker & Seaburn', rect: { x: 0, y: 48, w: 64, h: 12 }, blurb: 'Beach, pier, arcades and pink slices.' },
     ],
   },
   london: {

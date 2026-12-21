@@ -68,7 +68,8 @@ export type VenueKind =
   | 'records'
   | 'tramstop'
   | 'chippy'
-  | 'arcade';
+  | 'arcade'
+  | 'market';
 
 export interface Building {
   id: string;
@@ -321,7 +322,7 @@ export interface Backdrop {
   /** water rows at the north edge [y0, y1) — the Tees */
   river?: { y0: number; y1: number; label: string };
   /** a big bridge silhouette over the river at this tile x */
-  bridge?: { x: number; label: string };
+  bridge?: { x: number; label: string; style?: 'transporter' | 'arch' };
   /** a stadium bowl silhouette */
   stadium?: Rect & { label: string };
   /** a tall tower silhouette at this tile x (Manchester's Beetham-ish) */

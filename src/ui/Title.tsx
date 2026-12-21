@@ -15,10 +15,11 @@ export function Title({ save, cityId, onSelectCity, onContinue, onNew }: { save:
       'Mind the gap (in your finances).',
       'Population: you, 8 NPCs and several thousand pigeons.',
       'Sausage rolls are a currency here.',
-      'Where a pint costs £7.20 in Peckwell, £4.50 in Manchester, £3.50 in Boro and £3.20 in Hartlepool. Nobody knows why.',
+      'Where a pint costs £7.20 in Peckwell, £4.50 in Manchester, £3.50 in Boro, £3.40 in Sunderland and £3.20 in Hartlepool. Nobody knows why.',
       'Parmos. Garlic sauce. No further questions.',
       'Manchester: rain, trams, rice and three. Bring a coat.',
       'Hartlepool: marina, monkey legend, lemon tops. Guard your chips.',
+      'Sunderland: bridges, beaches, saveloy dips. Dip it properly.',
     ];
     return t[Math.floor(Math.random() * t.length)];
   }, []);
@@ -46,7 +47,7 @@ export function Title({ save, cityId, onSelectCity, onContinue, onNew }: { save:
         <div className="bus-wheels"><i /><i /></div>
       </div>
       <div className="title-card">
-        <div className="title-kicker">PECKWELL · MIDDLESBROUGH · MANCHESTER · HARTLEPOOL · EST. YESTERDAY</div>
+        <div className="title-kicker">PECKWELL · MIDDLESBROUGH · MANCHESTER · HARTLEPOOL · SUNDERLAND · EST. YESTERDAY</div>
         <h1 className="title-logo">
           UK <span>LIFE</span>
         </h1>

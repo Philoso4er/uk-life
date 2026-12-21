@@ -253,7 +253,28 @@ function drawBackdrop(ctx: CanvasRenderingContext2D) {
     ctx.font = `800 11px ${FONT}`; ctx.textAlign = 'center';
     ctx.fillText(bd.stadium.label, sx + sw / 2, sy + 16);
   }
-  if (bd.bridge) {
+  if (bd.bridge && bd.bridge.style === 'arch') {
+    // Wearmouth-style arch bridge: one great steel arch over the river, deck below
+    const bx = bd.bridge.x * TILE;
+    const deckY = (bd.river ? bd.river.y1 : 3) * TILE - 6;
+    ctx.strokeStyle = '#3d5a73';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(bx - 4.2 * TILE, deckY);
+    ctx.quadraticCurveTo(bx, -2.2 * TILE, bx + 4.2 * TILE, deckY);
+    ctx.stroke();
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(bx - 4.4 * TILE, deckY); ctx.lineTo(bx + 4.4 * TILE, deckY); ctx.stroke();
+    ctx.lineWidth = 2;
+    for (let i = -3; i <= 3; i++) {
+      const hx = bx + i * 1.1 * TILE;
+      const hy = deckY - (1 - (i / 3.8) ** 2) * 2.1 * TILE;
+      ctx.beginPath(); ctx.moveTo(hx, Math.max(4, hy)); ctx.lineTo(hx, deckY); ctx.stroke();
+    }
+    ctx.fillStyle = '#3d5a73';
+    ctx.font = `800 10px ${FONT}`; ctx.textAlign = 'center';
+    ctx.fillText(bd.bridge.label, bx, 12);
+  } else if (bd.bridge) {
     // Transporter Bridge silhouette: two towers, a high span, a hanging gondola
     const bx = bd.bridge.x * TILE;
     const top = 6;
@@ -824,6 +845,11 @@ function drawWindowGoods(ctx: CanvasRenderingContext2D, b: Building, x: number, 
       ctx.fillStyle = '#f6e7c1';
       ctx.fillRect(cx - 8, cy - 6, 5, 6);
       ctx.fillRect(cx + 2, cy - 6, 5, 6);
+    } else if (k === 'market') {
+      ctx.fillStyle = '#e05fa8';
+      ctx.font = `700 7px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('MARKET', cx, cy - 6);
     } else if (k === 'chippy' || k === 'arcade') {
       ctx.fillStyle = k === 'chippy' ? '#ffd23f' : '#e05fa8';
       ctx.font = `700 7px ${FONT}`;
@@ -1065,9 +1091,9 @@ export function drawVehicle(ctx: CanvasRenderingContext2D, v: Vehicle, city: Cit
   const front = v.dir > 0 ? x + len : x;
   if (v.kind === 'bus') {
     // double-decker roof from above
-    ctx.fillStyle = city.id === 'peckwell' ? '#e8473f' : city.id === 'manchester' ? '#f2b705' : city.id === 'hartlepool' ? '#2f8f4e' : '#0e7c86';
+    ctx.fillStyle = city.id === 'peckwell' ? '#e8473f' : city.id === 'manchester' ? '#f2b705' : city.id === 'hartlepool' ? '#2f8f4e' : city.id === 'sunderland' ? '#c8102e' : '#0e7c86';
     ctx.fillRect(x + 4, y + 3, len - 8, wid - 6);
-    ctx.fillStyle = city.id === 'peckwell' ? '#b81d1d' : city.id === 'manchester' ? '#c99300' : city.id === 'hartlepool' ? '#1f6b39' : '#0a5c64';
+    ctx.fillStyle = city.id === 'peckwell' ? '#b81d1d' : city.id === 'manchester' ? '#c99300' : city.id === 'hartlepool' ? '#1f6b39' : city.id === 'sunderland' ? '#8f0b21' : '#0a5c64';
     for (let i = 0; i < 6; i++) ctx.fillRect(x + 10 + i * 17, y + 6, 10, wid - 12);
     ctx.fillStyle = '#ffffff';
     ctx.font = `700 9px ${FONT}`;

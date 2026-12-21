@@ -7,9 +7,10 @@ import { PECKWELL } from './peckwell';
 import { MIDDLESBROUGH } from './middlesbrough';
 import { MANCHESTER } from './manchester';
 import { HARTLEPOOL } from './hartlepool';
+import { SUNDERLAND } from './sunderland';
 
-export { PECKWELL, MIDDLESBROUGH, MANCHESTER, HARTLEPOOL };
-export const CITIES: CityDef[] = [PECKWELL, MIDDLESBROUGH, MANCHESTER, HARTLEPOOL];
+export { PECKWELL, MIDDLESBROUGH, MANCHESTER, HARTLEPOOL, SUNDERLAND };
+export const CITIES: CityDef[] = [PECKWELL, MIDDLESBROUGH, MANCHESTER, HARTLEPOOL, SUNDERLAND];
 /** Default/fallback city (title screen, legacy saves, unknown ids). */
 export const ACTIVE_CITY: CityDef = PECKWELL;
 export const isKnownCity = (id: unknown): id is string => typeof id === 'string' && CITIES.some((c) => c.id === id);
@@ -25,7 +26,6 @@ export interface CityOption {
 }
 
 export const COMING_SOON_CITIES: CityOption[] = [
-  { id: 'sunderland', name: 'Sunderland', shortName: 'Sunderland', tagline: 'Wearside: beaches, bridges and strong opinions.', available: false },
   { id: 'london', name: 'London', shortName: 'London', tagline: 'The big one. Peckwell was just the beginning.', available: false },
 ];
 
