@@ -7,7 +7,7 @@ export interface GuideStep {
   title: string;
   text: (s: SaveState) => string;
   /** building to point the arrow at */
-  place: (s: SaveState) => string;
+  place: (s: SaveState) => string | null;
 }
 export const GUIDE_STEPS: GuideStep[] = [
   {
@@ -19,14 +19,32 @@ export const GUIDE_STEPS: GuideStep[] = [
   {
     goal: 'job',
     title: 'Get a job',
-    text: () => 'Head into Jobcentre Minus and tap the job board 📋. Shut? The kiosk outside still works.',
+    text: () => 'Head into Jobcentre Minus and tap the job board 📋. Shut (nights/weekends)? The kiosk outside works 24/7 — no dead ends here.',
     place: () => 'jobcentre',
   },
   {
     goal: 'shift',
     title: 'Clock in',
-    text: (s) => (s.job ? `Go to ${JOBS[s.job].employer} and start your first shift (staff room / desk inside). Shifts run at set hours; the place will tell you.` : 'You’ll need a job first.'),
+    text: (s) => (s.job ? `Go to ${JOBS[s.job].employer} and start your first shift (staff room / desk inside). Shifts run at any hour — yes, even 11pm. Double-tap to jog.` : 'You’ll need a job first.'),
     place: (s) => (s.job ? JOBS[s.job].building : 'jobcentre'),
+  },
+  {
+    goal: 'chat',
+    title: 'Say something',
+    text: () => 'Open 📱 Natter and post your first thought. Peckwell is listening (and judging, gently).',
+    place: () => null,
+  },
+  {
+    goal: 'dm',
+    title: 'Make a mate',
+    text: () => 'Tap a local on the street and chat, or slide into Messages 📱. First friend > first rent payment.',
+    place: () => null,
+  },
+  {
+    goal: 'pint',
+    title: 'First evening',
+    text: () => 'End day one properly: a pint at The Leaky Brolly (Clive the pub dog approves). Skint? Skip — the guide forgives.',
+    place: () => 'pub',
   },
 ];
 

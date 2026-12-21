@@ -406,7 +406,7 @@ function drawBuilding(ctx: CanvasRenderingContext2D, b: Building) {
   ctx.fillRect(px + 6, py + 6, pw, ph);
 
   if (!north) {
-    const roofH = isHome ? 2.3 * TILE : b.kind === 'tube' ? 1.8 * TILE : 2 * TILE;
+    const roofH = isHome ? 1.85 * TILE : b.kind === 'tube' ? 1.35 * TILE : 1.5 * TILE; // slimmer roofs, more facade/shopfront
     drawRoof(ctx, b, px, py, pw, roofH, isHome);
     // facade
     const fy = py + roofH;
@@ -474,6 +474,15 @@ function drawRoof(ctx: CanvasRenderingContext2D, b: Building, x: number, y: numb
     ctx.fillRect(x + w - 3, y, 3, h);
     ctx.fillStyle = shade(b.roof, -10);
     ctx.fillRect(x, y + h - 3, w, 3);
+    // parapet inset + skylights so flat roofs read as rooftops, not slabs
+    ctx.strokeStyle = shade(b.roof, -26);
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + 5, y + 5, w - 10, h - 10);
+    ctx.fillStyle = 'rgba(170,205,230,0.55)';
+    for (let i = 0; i < Math.max(1, Math.floor(b.w / 2)); i++) {
+      const sx2 = x + 12 + hash(b.y, i * 3) * Math.max(4, w - 40);
+      ctx.fillRect(sx2, y + 8 + hash(i, b.x) * Math.max(2, h - 22), 12, 7);
+    }
     // AC units / vents
     const n = Math.max(1, Math.floor(b.w / 3));
     for (let i = 0; i < n; i++) {
@@ -723,6 +732,17 @@ function phoneBox(ctx: CanvasRenderingContext2D, x: number, y: number) {
 
 // -------------------------------------------------------------- dynamic bits
 
+/** In-world fake campaigns until real ads book the slots. Deterministic per slot. */
+export const FAKE_ADS: { head: string; sub: string; bg: [string, string]; fg: string }[] = [
+  { head: 'CRUMBS & CO.', sub: 'Warm ones. Every morning. Probably.', bg: ['#26498c', '#1b3568'], fg: '#ffd23f' },
+  { head: 'RIDE THE 436', sub: 'It goes to Peckwell. Eventually.', bg: ['#c8102e', '#8f0b21'], fg: '#ffffff' },
+  { head: 'FLEECEMS', sub: 'Deceptively spacious. Book a viewing.', bg: ['#7a1fa2', '#55136f'], fg: '#ffffff' },
+  { head: 'LEAKY BROLLY', sub: 'Quiz Tuesdays. Clive judges silently.', bg: ['#1e3a2b', '#122619'], fg: '#e4c46a' },
+  { head: 'PUREGRIND 24/7', sub: 'Squat rack still occupied. Join anyway.', bg: ['#ff6a00', '#c24e00'], fg: '#141414' },
+  { head: 'PECKWELL COUNCIL', sub: 'Bin day is Thursday. This week.', bg: ['#e8e4d8', '#cfc9b8'], fg: '#28334a' },
+];
+export const fakeAdFor = (bb: Billboard) => FAKE_ADS[Math.abs([...bb.id].reduce((a, c) => a + c.charCodeAt(0), 0)) % FAKE_ADS.length];
+
 export function drawBillboard(ctx: CanvasRenderingContext2D, bb: Billboard, t: number, highlight: boolean) {
   const x = bb.x * TILE;
   const y = bb.y * TILE;
@@ -736,9 +756,10 @@ export function drawBillboard(ctx: CanvasRenderingContext2D, bb: Billboard, t: n
   ctx.fillRect(x + w * 0.8 - 4, y + h, 4, 10);
   ctx.fillStyle = '#20242a';
   ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
+  const ad = fakeAdFor(bb);
   const g = ctx.createLinearGradient(x, y, x + w, y + h);
-  g.addColorStop(0, '#fff7d6');
-  g.addColorStop(1, '#ffe08a');
+  g.addColorStop(0, ad.bg[0]);
+  g.addColorStop(1, ad.bg[1]);
   ctx.fillStyle = g;
   ctx.fillRect(x, y, w, h);
   // diagonal promo stripes
@@ -746,7 +767,7 @@ export function drawBillboard(ctx: CanvasRenderingContext2D, bb: Billboard, t: n
   ctx.beginPath();
   ctx.rect(x, y, w, h);
   ctx.clip();
-  ctx.fillStyle = 'rgba(232,115,42,0.15)';
+  ctx.fillStyle = 'rgba(255,255,255,0.10)';
   for (let i = -h; i < w; i += 18) {
     ctx.beginPath();
     ctx.moveTo(x + i, y + h);
@@ -757,12 +778,16 @@ export function drawBillboard(ctx: CanvasRenderingContext2D, bb: Billboard, t: n
   }
   ctx.restore();
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#1b1b1b';
-  const big = fitText(ctx, 'YOUR AD HERE', w - 10, h * 0.36, 800);
-  ctx.fillText('YOUR AD HERE', x + w / 2, y + h * 0.18 + big);
-  ctx.fillStyle = '#c0392b';
-  fitText(ctx, `£${bb.price}/week · tap to enquire`, w - 10, h * 0.22, 700);
-  ctx.fillText(`£${bb.price}/week · tap to enquire`, x + w / 2, y + h * 0.86);
+  ctx.fillStyle = ad.fg;
+  const big = fitText(ctx, ad.head, w - 10, h * 0.34, 800);
+  ctx.fillText(ad.head, x + w / 2, y + h * 0.16 + big);
+  ctx.globalAlpha = 0.92;
+  fitText(ctx, ad.sub, w - 12, h * 0.2, 600);
+  ctx.fillText(ad.sub, x + w / 2, y + h * 0.68);
+  ctx.globalAlpha = 0.75;
+  fitText(ctx, `slot £${bb.price}/wk · tap`, w - 10, h * 0.16, 700);
+  ctx.fillText(`slot £${bb.price}/wk · tap`, x + w / 2, y + h * 0.9);
+  ctx.globalAlpha = 1;
   if (highlight) {
     ctx.strokeStyle = `rgba(255,255,255,${0.6 + Math.sin(t * 6) * 0.4})`;
     ctx.lineWidth = 2.5;

@@ -673,6 +673,10 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
           </div>
         ))}
       </div>
+      <div className="zoom-btns" aria-label="Map zoom">
+        <button className="round-btn zoom-btn" onClick={() => engine.zoomBy(1.25)} aria-label="Zoom in">＋</button>
+        <button className="round-btn zoom-btn" onClick={() => engine.zoomBy(1 / 1.25)} aria-label="Zoom out">－</button>
+      </div>
       <div className="bottom-bar">
         <button className="round-btn" onClick={() => setPhone('natter')} aria-label="Natter">
           💬

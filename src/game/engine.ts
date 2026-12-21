@@ -133,7 +133,14 @@ interface Pigeon {
 }
 
 const PLAYER_SPEED = 4.3; // tiles per second
+const JOG_MULT = 1.55;
 const R = 0.28;
+/** Ease current speed toward target (tiles/s): snappy accel, softer stop. Pure for tests. */
+export function approachSpeed(cur: number, target: number, dt: number): number {
+  const rate = target > cur ? 22 : 16;
+  return cur + Math.max(-rate * dt, Math.min(rate * dt, target - cur));
+}
+export const clampZoomFactor = (f: number) => Math.max(0.65, Math.min(1.7, f));
 
 export class Engine {
   save: SaveState;
@@ -145,10 +152,16 @@ export class Engine {
   private glow = makeGlow();
   private dpr = 1;
   private zoom = 1;
+  private baseZoom = 1;
+  private zoomFactor = 1;
+  private pointers = new Map<number, { x: number; y: number }>();
+  private pinchDist = 0;
+  private lastTap = { x: -99, y: -99, t: -9 };
+  private jogPath = false;
   private vw = 0;
   private vh = 0;
   private cam = { x: 0, y: 0 };
-  private player: { x: number; y: number; facing: Facing; moving: boolean; path: { x: number; y: number }[]; pending: string | null; stuck: number };
+  private player: { x: number; y: number; facing: Facing; moving: boolean; path: { x: number; y: number }[]; pending: string | null; stuck: number; spd: number; dirX: number; dirY: number };
   private keys = new Set<string>();
   bots: Bot[] = [];
   private remotes = new Map<string, Remote>();
@@ -219,7 +232,7 @@ export class Engine {
       if (b) b.bubble = { text: text.length > 90 ? text.slice(0, 88) + '…' : text, until: this.t + 6 };
     };
     const p = this.validSpawn(save.pos.x, save.pos.y);
-    this.player = { x: p.x, y: p.y, facing: 'down', moving: false, path: [], pending: null, stuck: 0 };
+    this.player = { x: p.x, y: p.y, facing: 'down', moving: false, path: [], pending: null, stuck: 0, spd: 0, dirX: 0, dirY: 1 };
     this.cam = { x: p.x * TILE, y: p.y * TILE };
     this.snap = this.makeSnapshot();
     this.initVehicles();
@@ -245,6 +258,7 @@ export class Engine {
     window.addEventListener('pointerup', this.onPointerUp);
     window.addEventListener('pointercancel', this.onPointerUp);
     this.canvas.addEventListener('mousemove', this.onHover);
+    this.canvas.addEventListener('wheel', this.onWheel, { passive: false });
     this.lastFrame = performance.now();
     this.raf = requestAnimationFrame(this.frame);
     this.transport = transport;
@@ -316,6 +330,7 @@ export class Engine {
     window.removeEventListener('pointerup', this.onPointerUp);
     window.removeEventListener('pointercancel', this.onPointerUp);
     this.canvas.removeEventListener('mousemove', this.onHover);
+    this.canvas.removeEventListener('wheel', this.onWheel);
     this.transport?.stop();
     this.social.persist();
   }
@@ -843,7 +858,8 @@ export class Engine {
     this.canvas.style.width = this.vw + 'px';
     this.canvas.style.height = this.vh + 'px';
     const tileCss = Math.max(30, Math.min(50, Math.min(this.vw, this.vh) / 10.5));
-    this.zoom = tileCss / TILE;
+    this.baseZoom = tileCss / TILE;
+    this.zoom = this.baseZoom * this.zoomFactor;
   };
 
   private typing() {
@@ -853,6 +869,7 @@ export class Engine {
   private onKeyDown = (e: KeyboardEvent) => {
     if (this.typing() || this.paused) return;
     const k = e.key.toLowerCase();
+    if (k === 'shift') this.keys.add(k);
     if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', 'w', 'a', 's', 'd'].includes(k)) {
       this.keys.add(k);
       this.player.path = [];
@@ -874,12 +891,34 @@ export class Engine {
     const top = this.cam.y - this.vh / 2 / this.zoom;
     return { x: (left + sx / this.zoom) / TILE, y: (top + sy / this.zoom) / TILE };
   }
+  /** Zoom buttons / pinch / wheel. factor 1 = default framing. */
+  setZoomFactor(f: number) {
+    this.zoomFactor = clampZoomFactor(f);
+    this.zoom = this.baseZoom * this.zoomFactor;
+    this.dirty = true;
+  }
+  zoomBy(mult: number) { this.setZoomFactor(this.zoomFactor * mult); }
+  private onWheel = (e: WheelEvent) => {
+    if (this.paused) return;
+    e.preventDefault();
+    this.zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1);
+  };
   private onPointerDown = (e: PointerEvent) => {
+    this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (this.pointers.size === 2) {
+      const [a, b] = [...this.pointers.values()];
+      this.pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+      this.holding = null;
+      return;
+    }
     if (this.paused) return;
     const rect = this.canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
     const w = this.screenToWorld(sx, sy);
+    // double-tap a destination to jog there (Shift also jogs)
+    this.jogPath = this.t - this.lastTap.t < 0.4 && Math.hypot(w.x - this.lastTap.x, w.y - this.lastTap.y) < 2.5;
+    this.lastTap = { x: w.x, y: w.y, t: this.t };
     const who = this.personAt(w.x, w.y);
     if (who) {
       this.cb.onPerson?.(who);
@@ -922,11 +961,21 @@ export class Engine {
     this.holding = { sx, sy };
   };
   private onPointerMove = (e: PointerEvent) => {
+    if (this.pointers.has(e.pointerId)) this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (this.pointers.size === 2) {
+      const [a, b] = [...this.pointers.values()];
+      const d = Math.hypot(a.x - b.x, a.y - b.y);
+      if (this.pinchDist > 0 && d > 0) this.zoomBy(d / this.pinchDist);
+      this.pinchDist = d;
+      return;
+    }
     if (!this.holding) return;
     const rect = this.canvas.getBoundingClientRect();
     this.holding = { sx: e.clientX - rect.left, sy: e.clientY - rect.top };
   };
-  private onPointerUp = () => {
+  private onPointerUp = (e?: PointerEvent) => {
+    if (e) this.pointers.delete(e.pointerId);
+    if (this.pointers.size < 2) this.pinchDist = 0;
     this.holding = null;
   };
   private onHover = (e: MouseEvent) => {
@@ -1020,8 +1069,13 @@ export class Engine {
     }
     const len = Math.hypot(vx, vy);
     if (len > 0) {
-      const speed = PLAYER_SPEED * (this.delivery ? 1.7 : 1) * (this.save.hunger < 8 || this.save.energy < 8 ? 0.7 : 1);
-      const step = Math.min(speed * dt, p.path.length ? Math.hypot(p.path[0].x - p.x, p.path[0].y - p.y) : 99);
+      const jogging = this.keys.has('shift') || (this.jogPath && p.path.length > 0);
+      const tired = this.save.hunger < 8 || this.save.energy < 8;
+      const target = PLAYER_SPEED * (this.delivery ? 1.7 : jogging && !tired ? JOG_MULT : 1) * (tired ? 0.7 : 1);
+      const remaining = p.path.length ? p.path.reduce((a, pt, i) => a + Math.hypot(pt.x - (i ? p.path[i - 1].x : p.x), pt.y - (i ? p.path[i - 1].y : p.y)), 0) : 99;
+      p.spd = approachSpeed(p.spd, Math.min(target, Math.max(1.6, remaining * 3)), dt);
+      const step = Math.min(p.spd * dt, p.path.length ? Math.hypot(p.path[0].x - p.x, p.path[0].y - p.y) : 99);
+      p.dirX = vx / len; p.dirY = vy / len;
       const mx = (vx / len) * step;
       const my = (vy / len) * step;
       const ox = p.x;
@@ -1047,6 +1101,8 @@ export class Engine {
           p.path = [];
           p.pending = null;
           p.stuck = 0;
+          this.bubble = { text: carBlocked ? 'Oi — bus! 🚌' : 'Blocked. Classic Peckwell.', until: this.t + 2.2 };
+          this.dirty = true;
         }
       } else p.stuck = 0;
       p.moving = moved > 0.0005;
@@ -1060,7 +1116,7 @@ export class Engine {
         this.save.pos.x = p.x;
         this.save.pos.y = p.y;
       } else if (atExit(this.scene.r, p.x, p.y)) this.leaveBuilding();
-    } else p.moving = false;
+    } else { p.moving = false; p.spd = approachSpeed(p.spd, 0, dt); this.jogPath = false; }
 
     // ---- clock + needs (real UK time; your personal clock runs faster while you're out and about)
     this.tickAcc += dt;
@@ -1163,8 +1219,9 @@ export class Engine {
     this.sendNet(false);
 
     // ---- camera
-    const tx = p.x * TILE;
-    const ty = p.y * TILE - 10;
+    const look = p.moving ? Math.min(1, p.spd / PLAYER_SPEED) * 26 : 0;
+    const tx = p.x * TILE + p.dirX * look;
+    const ty = p.y * TILE - 10 + p.dirY * look;
     const k = 1 - Math.pow(0.0015, dt);
     this.cam.x += (tx - this.cam.x) * k;
     this.cam.y += (ty - this.cam.y) * k;

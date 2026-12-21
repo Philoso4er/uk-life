@@ -5,6 +5,7 @@ import type { CityDef } from '../game/city';
 import type { SaveState, HomeId, JobId } from '../game/types';
 import type { Billboard } from '../game/world';
 import type { Snapshot } from '../game/engine';
+import { fakeAdFor } from '../game/render';
 
 export function Modal({ title, sub, onClose, children, className = '' }: { title: React.ReactNode; sub?: React.ReactNode; onClose: () => void; children: React.ReactNode; className?: string }) {
   return (
@@ -243,9 +244,10 @@ export function BillboardDialog({ bb, onClose, city = ACTIVE_CITY }: { bb: Billb
   return (
     <Modal title={bb.name} sub={`Advertising slot · ${city.shortName}`} onClose={onClose} className="billboard-modal">
       <div className="bb-preview">
-        <div className="bb-board">
-          <b>YOUR AD HERE</b>
-          <span>£{bb.price}/week</span>
+        <div className="bb-board" style={{ background: `linear-gradient(135deg, ${fakeAdFor(bb).bg[0]}, ${fakeAdFor(bb).bg[1]})`, color: fakeAdFor(bb).fg }}>
+          <b>{fakeAdFor(bb).head}</b>
+          <span>{fakeAdFor(bb).sub}</span>
+          <span className="small">This slot could be yours · £{bb.price}/week</span>
         </div>
       </div>
       <div className="bb-stats">

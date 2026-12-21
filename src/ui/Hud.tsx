@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { jobTitle, money } from '../game/economy';
 import type { Snapshot } from '../game/engine';
 import { DOW, london } from '../game/time';
@@ -20,6 +21,18 @@ function Bar({ icon, label, value, wide }: { icon: string; label: string; value:
 const moodFace = (m: number) => (m >= 80 ? '😄' : m >= 60 ? '🙂' : m >= 40 ? '😐' : m >= 20 ? '😕' : '😩');
 
 export function Hud({ snap, save, onCancelDelivery, onOpenMe, children }: { snap: Snapshot; save: SaveState; onCancelDelivery: () => void; onOpenMe: () => void; children?: React.ReactNode }) {
+  const prevMoney = useRef(snap.money);
+  const [delta, setDelta] = useState<{ id: number; amt: number } | null>(null);
+  useEffect(() => {
+    const d = Math.round((snap.money - prevMoney.current) * 100) / 100;
+    prevMoney.current = snap.money;
+    if (Math.abs(d) >= 0.5) {
+      const id = Date.now();
+      setDelta({ id, amt: d });
+      const t = setTimeout(() => setDelta((x) => (x?.id === id ? null : x)), 1600);
+      return () => clearTimeout(t);
+    }
+  }, [snap.money]);
   const c = london(snap.now);
   const night = c.hh < 6 || c.hh >= 20;
   const weather = snap.raining ? '🌧️' : night ? '🌙' : c.hh < 9 ? '🌤️' : '⛅';
@@ -32,6 +45,7 @@ export function Hud({ snap, save, onCancelDelivery, onOpenMe, children }: { snap
         <div className="hud-row">
           <div className="hud-money" aria-label="Money">
             {money(snap.money)}
+            {delta ? <span key={delta.id} className={'money-delta ' + (delta.amt > 0 ? 'up' : 'down')}>{delta.amt > 0 ? '+' : '−'}{money(Math.abs(delta.amt))}</span> : null}
           </div>
           <div className="hud-oyster" title="Oyster card balance">
             <span className="oyster-mini" /> {money(snap.oyster)}
