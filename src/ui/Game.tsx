@@ -514,7 +514,7 @@ export function Game({ save, onQuit }: { save: SaveState; onQuit: () => void }) 
           {...common}
           tabs={wants('jobs') ? [{ id: 'jobs', label: open ? 'Jobs' : 'Jobs (kiosk)', node: <JobsList save={s} onTake={takeJob} /> }] : []}
           defaultTab={use?.special === 'jobs' ? 'jobs' : s.job || use ? 'do' : 'jobs'}
-          greeting={open ? `You take a ticket: #${380 + (london().mm % 60)}. Now serving: #9.` : `The shutters are down (open ${PLACE_HOURS.jobcentre.label}). The job kiosk outside still works. Mostly.`}
+          greeting={open ? `You take a ticket: #${380 + (london().mm % 60)}. Now serving: #9.` : `The shutters are down (open ${PLACE_HOURS.jobcentre!.label}). The job kiosk outside still works. Mostly.`}
         />
       );
     }

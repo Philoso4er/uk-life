@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ACTION_BY_ID, actionCost, actionsFor, blockReason, completeAction, isHidden, secsFor, type ActionCtx, type ActionDef, type ActionOutcome } from '../game/actions';
+import { ACTIVE_CITY } from '../game/cities';
 import { money, type GameEvent } from '../game/economy';
 import { MOODLETS } from '../game/needs';
 import { london } from '../game/time';
@@ -269,5 +270,5 @@ function ResultCard({ a, o, again, onBack }: { a: ActionDef; o: ActionOutcome; a
   );
 }
 
-export const ctxNow = (raining: boolean, regulars: number): ActionCtx => ({ raining, regulars, t: london() });
+export const ctxNow = (raining: boolean, regulars: number): ActionCtx => ({ raining, regulars, t: london(), city: ACTIVE_CITY });
 export { ACTION_BY_ID };

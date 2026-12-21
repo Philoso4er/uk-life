@@ -3,7 +3,7 @@
 // compatibility shim. Adding a city = adding a sibling file like this one.
 // The fictional London neighbourhood of Peckwell. Any resemblance to real
 // high streets is entirely because every high street looks like this.
-import { T, type Billboard, type Building, type CityDef, type Home, type Job, type Station } from '../city';
+import { T, type Billboard, type Building, type CityDef, type Home, type Job, type Station, type VenueKind } from '../city';
 import type { HomeId, JobId } from '../types';
 
 const W = 60;
@@ -29,26 +29,26 @@ export const buildings: Building[] = [
   B({ id: 'jobcentre', name: 'Jobcentre Minus', sign: 'JOBCENTRE MINUS', kind: 'jobcentre', x: 33, y: 13, w: 7, h: 5, door: 3, facade: '#d5d2c8', roof: '#6a6a70', signBg: '#00786f', signFg: '#ffffff', blurb: 'Take a ticket. Your number is 412. They are serving number 9.' }),
   B({ id: 'pub', name: 'The Leaky Brolly', sign: 'THE LEAKY BROLLY', kind: 'pub', x: 40, y: 13, w: 7, h: 5, door: 3, facade: '#1e3a2b', roof: '#4a3b33', signBg: '#1e3a2b', signFg: '#e4c46a', blurb: 'Proper boozer. Sticky carpet, pub quiz Tuesdays, a dog called Clive.' }),
   B({ id: 'bookies', name: 'LadBroke Bookmakers', sign: 'LADBROKE · BETS', kind: 'bookies', x: 47, y: 13, w: 5, h: 5, door: 2, facade: '#123b2a', roof: '#504a5a', signBg: '#0f7a3d', signFg: '#ffffff', blurb: 'Used to be a vape shop. Before that, a bookies. Before that, a different bookies. “When the fun stops, stop.” (It stopped in 2004.)' }),
-  B({ id: 'pawn', name: 'Pawnderful', sign: 'PAWNDERFUL · CASH 4 GOLD', kind: 'decor', x: 52, y: 13, w: 7, h: 5, door: 3, facade: '#e2b33b', roof: '#5b5555', signBg: '#111111', signFg: '#ffd23f', blurb: 'Cash for gold, phones, and that bread maker you used once. Sign says "Back in 5 mins" (since 2019).' }),
+  B({ id: 'pawn', name: 'Pawnderful', sign: 'PAWNDERFUL · CASH 4 GOLD', kind: 'decor', venue: 'pawn', x: 52, y: 13, w: 7, h: 5, door: 3, facade: '#e2b33b', roof: '#5b5555', signBg: '#111111', signFg: '#ffd23f', blurb: 'Cash for gold, phones, and that bread maker you used once. Sign says "Back in 5 mins" (since 2019).' }),
 
   // ---- Peckwell High Street, south side ----
   B({ id: 'pfc', face: 'N', name: 'PFC · Peckwell Fried Chicken', sign: 'PFC FRIED CHICKEN', kind: 'chicken', x: 1, y: 24, w: 6, h: 5, door: 3, facade: '#c9221f', roof: '#55555c', signBg: '#c9221f', signFg: '#ffe066', awning: '#ffe066', blurb: 'Two wings and chips for less than a bus fare. Also the delivery rider HQ.' }),
-  B({ id: 'laundry', face: 'N', name: 'Spin City Launderette', sign: 'SPIN CITY LAUNDERETTE', kind: 'decor', x: 7, y: 24, w: 5, h: 5, door: 2, facade: '#4aa3c7', roof: '#5a5d63', signBg: '#ffffff', signFg: '#1b6d8f', blurb: 'One machine works. Nobody knows which one. A man has been folding the same towel since 2011.' }),
+  B({ id: 'laundry', face: 'N', name: 'Spin City Launderette', sign: 'SPIN CITY LAUNDERETTE', kind: 'decor', venue: 'launderette', x: 7, y: 24, w: 5, h: 5, door: 2, facade: '#4aa3c7', roof: '#5a5d63', signBg: '#ffffff', signFg: '#1b6d8f', blurb: 'One machine works. Nobody knows which one. A man has been folding the same towel since 2011.' }),
   B({ id: 'garage', face: 'N', name: 'Peckwell Bus Garage', sign: 'PECKWELL BUS GARAGE', kind: 'busgarage', x: 12, y: 24, w: 9, h: 5, door: 4, facade: '#8b2222', roof: '#3c3f44', signBg: '#d42020', signFg: '#ffffff', blurb: 'Home of the 436 night bus. Drivers wanted. Must tolerate people asking "does this go to Peckwell?" on a bus that says PECKWELL.' }),
   B({ id: 'barber', face: 'N', name: 'Fade to Grey Barbers', sign: 'FADE TO GREY', kind: 'barber', x: 27, y: 24, w: 5, h: 5, door: 2, facade: '#20232a', roof: '#4e4e55', signBg: '#20232a', signFg: '#ffffff', awning: '#e23b3b', blurb: 'Skin fades, beard trims, and strong opinions about football. New look: £12.' }),
-  B({ id: 'charity', face: 'N', name: 'Second Chances (charity shop)', sign: 'SECOND CHANCES', kind: 'decor', x: 32, y: 24, w: 5, h: 5, door: 2, facade: '#3f8f6a', roof: '#57575d', signBg: '#ffffff', signFg: '#3f8f6a', blurb: 'Seventeen copies of The Da Vinci Code and a wedding dress, £8.' }),
-  B({ id: 'library', face: 'N', name: 'Peckwell Library', sign: 'PECKWELL LIBRARY', kind: 'decor', x: 38, y: 24, w: 8, h: 5, door: 4, facade: '#a9785a', roof: '#4a4140', signBg: '#28334a', signFg: '#f0e6d2', blurb: 'Open Mondays, Thursdays and alternate Saturdays during a full moon. Free Wi-Fi though.' }),
+  B({ id: 'charity', face: 'N', name: 'Second Chances (charity shop)', sign: 'SECOND CHANCES', kind: 'decor', venue: 'charity', x: 32, y: 24, w: 5, h: 5, door: 2, facade: '#3f8f6a', roof: '#57575d', signBg: '#ffffff', signFg: '#3f8f6a', blurb: 'Seventeen copies of The Da Vinci Code and a wedding dress, £8.' }),
+  B({ id: 'library', face: 'N', name: 'Peckwell Library', sign: 'PECKWELL LIBRARY', kind: 'decor', venue: 'library', x: 38, y: 24, w: 8, h: 5, door: 4, facade: '#a9785a', roof: '#4a4140', signBg: '#28334a', signFg: '#f0e6d2', blurb: 'Open Mondays, Thursdays and alternate Saturdays during a full moon. Free Wi-Fi though.' }),
 
   // ---- South-west: Inkerman Terrace & Peckwell Common station ----
-  B({ id: 'terrace1', name: 'Inkerman Terrace', sign: '', kind: 'decor', x: 1, y: 31, w: 5, h: 5, door: 2, facade: '#b5654a', roof: '#4f4545', signBg: '#000', signFg: '#fff', blurb: 'Victorian terrace. Worth £1.2m. Bathroom from 1974.' }),
-  B({ id: 'terrace2', name: 'Inkerman Terrace', sign: '', kind: 'decor', x: 6, y: 31, w: 5, h: 5, door: 2, facade: '#c27a55', roof: '#4f4545', signBg: '#000', signFg: '#fff', blurb: 'There is a Bugaboo pram in the hallway and a passive-aggressive note about bins.' }),
-  B({ id: 'terrace3', name: 'Inkerman Terrace', sign: '', kind: 'decor', x: 11, y: 31, w: 5, h: 5, door: 2, facade: '#a85a45', roof: '#4f4545', signBg: '#000', signFg: '#fff', blurb: 'Loft conversion in progress since the last general election.' }),
+  B({ id: 'terrace1', name: 'Inkerman Terrace', sign: '', kind: 'decor', venue: 'terrace', x: 1, y: 31, w: 5, h: 5, door: 2, facade: '#b5654a', roof: '#4f4545', signBg: '#000', signFg: '#fff', blurb: 'Victorian terrace. Worth £1.2m. Bathroom from 1974.' }),
+  B({ id: 'terrace2', name: 'Inkerman Terrace', sign: '', kind: 'decor', venue: 'terrace', x: 6, y: 31, w: 5, h: 5, door: 2, facade: '#c27a55', roof: '#4f4545', signBg: '#000', signFg: '#fff', blurb: 'There is a Bugaboo pram in the hallway and a passive-aggressive note about bins.' }),
+  B({ id: 'terrace3', name: 'Inkerman Terrace', sign: '', kind: 'decor', venue: 'terrace', x: 11, y: 31, w: 5, h: 5, door: 2, facade: '#a85a45', roof: '#4f4545', signBg: '#000', signFg: '#fff', blurb: 'Loft conversion in progress since the last general election.' }),
   B({ id: 'gym', name: 'PureGrind 24/7 Gym', sign: 'PUREGRIND 24/7', kind: 'gym', x: 16, y: 31, w: 5, h: 5, door: 2, facade: '#2b2d33', roof: '#4f4545', signBg: '#ff6a00', signFg: '#111111', blurb: 'Converted end-of-terrace. Open 24/7. The squat rack has been occupied by the same man since January.' }),
   B({ id: 'common', name: 'Peckwell Common', sign: 'PECKWELL COMMON', kind: 'tube', tube: 'common', x: 14, y: 38, w: 7, h: 4, door: 3, facade: '#a8382f', roof: '#3a3a3a', signBg: '#ffffff', signFg: '#1d3f9a', blurb: 'Underground station by the park. The escalator has been "under repair" for a generation.' }),
 ];
 
 /** Things you can use that aren't buildings: park bits and the bus stop. Not drawn by the prerender. */
-const spot = (id: string, name: string, x: number, y: number, emoji: string, blurb: string): Building => ({ id, name, sign: '', kind: 'spot', x, y, w: 0, h: 0, door: 0, facade: '#000', roof: '#000', signBg: '#000', signFg: '#fff', blurb, emoji });
+const spot = (id: VenueKind, name: string, x: number, y: number, emoji: string, blurb: string): Building => ({ id, name, sign: '', kind: 'spot', venue: id, x, y, w: 0, h: 0, door: 0, facade: '#000', roof: '#000', signBg: '#000', signFg: '#fff', blurb, emoji });
 export const spots: Building[] = [
   spot('pond', 'The Duck Pond', 42.5, 33.25, '🦆', 'Ducks, a trolley, and a swan with a criminal record. A sign says “Please don’t feed the ducks bread”. Everyone does.'),
   spot('bandstand', 'The Bandstand', 54, 39.7, '🎸', 'Victorian bandstand. Currently hosting a man called Tez and his acoustic guitar.'),
@@ -256,6 +256,7 @@ export const PECKWELL: CityDef = {
     // The cross street (Station Approach) has no through traffic; the junction
     // mouths line up with the main roads' pavements.
     crossStreet: { x0: 23, x1: 25, kerbRows: [9, 12, 18, 19, 22, 23, 28], minY: 3 },
+    pavementRows: [9, 12, 18, 19, 22, 23],
   },
   homes: HOMES,
   jobs: JOBS,
@@ -267,4 +268,18 @@ export const PECKWELL: CityDef = {
     feedPlaceholders: ['What’s happening in Peckwell?', 'Moan about the weather…', 'Rate today’s sausage roll…', 'Tell the 436 how you feel…'],
   },
   channel: 'uklife:peckwell',
+  // Peckwell's local layer over the shared venue templates.
+  actionFlavour: {
+    pint: { note: '£7.20. Nobody knows why.', cost: 7.2, lines: ['Cold, fizzy, slightly overpriced. Perfect.', 'Big Tel nodded at you from across the bar. You’re in.'] },
+    justone: { cost: 21.6 },
+    oystertop: { label: 'Oyster top-up £10', note: 'For the Tube and the 436.', lines: ['Oyster topped up. The machine took your card, thought about it, and gave it back.'] },
+    waitbus: { label: 'Wait for the 436' },
+    escalator: { note: 'A crime against London.', lines: ['You were tutted at by 47 people. A record. Someone wrote to the Evening Standard-ish.'] },
+    clive: { label: 'Pat Clive the dog', note: 'Free. Clive is a good boy.', lines: ['Clive leant his whole weight on your leg. An honour.', 'Clive rolled over. Best part of your week.'] },
+  },
+  interiorFlavour: {
+    charity: { title: 'Second Chances' },
+    gym: { title: 'PureGrind 24/7' },
+    albion: { trimC: '#e8732a' },
+  },
 };

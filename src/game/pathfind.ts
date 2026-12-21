@@ -1,4 +1,5 @@
-import { H, W, isSolid as worldSolid } from './world';
+import { isSolidIn, type CityDef } from './city';
+import { ACTIVE_CITY } from './cities';
 import { tileCost, type CostMode } from './traffic';
 
 /** Any walkable tile grid: the street (default) or a building interior. */
@@ -7,7 +8,9 @@ export interface Grid {
   h: number;
   solid: (x: number, y: number) => boolean;
 }
-export const STREET: Grid = { w: W, h: H, solid: worldSolid };
+/** The street grid of a city. */
+export const streetGrid = (city: CityDef): Grid => ({ w: city.size.w, h: city.size.h, solid: (x, y) => isSolidIn(city, x, y) });
+export const STREET: Grid = streetGrid(ACTIVE_CITY);
 // the grid the current search runs on (searches are synchronous, so a module variable is safe)
 let G: Grid = STREET;
 const isSolid = (x: number, y: number) => G.solid(x, y);
@@ -16,18 +19,19 @@ const isSolid = (x: number, y: number) => G.solid(x, y);
  * Weighted A* over the tile grid (8-way, no corner cutting). Returns waypoints in tile units, smoothed.
  * `mode` picks the cost map: NPCs ('ped') hate stepping into traffic lanes except at crossings;
  * the player ('player') mildly prefers pavements; 'plain' is distance only.
+ * For another city's street pass `streetGrid(city)` + `city`; interior grids stay 'plain'.
  */
-export function findPath(sx: number, sy: number, tx: number, ty: number, mode: CostMode = 'plain', grid: Grid = STREET): { x: number; y: number }[] | null {
+export function findPath(sx: number, sy: number, tx: number, ty: number, mode: CostMode = 'plain', grid: Grid = STREET, city: CityDef = ACTIVE_CITY): { x: number; y: number }[] | null {
   const prev = G;
   G = grid;
   try {
-    return search(sx, sy, tx, ty, grid === STREET ? mode : 'plain');
+    return search(sx, sy, tx, ty, grid === STREET || city !== ACTIVE_CITY ? mode : 'plain', city);
   } finally {
     G = prev;
   }
 }
 
-function search(sx: number, sy: number, tx: number, ty: number, mode: CostMode): { x: number; y: number }[] | null {
+function search(sx: number, sy: number, tx: number, ty: number, mode: CostMode, city: CityDef): { x: number; y: number }[] | null {
   const W = G.w;
   const H = G.h;
   const start = { x: Math.floor(sx), y: Math.floor(sy) };
@@ -69,7 +73,7 @@ function search(sx: number, sy: number, tx: number, ty: number, mode: CostMode):
         if (dx && dy && (isSolid(cx + dx, cy) || isSolid(cx, cy + dy))) continue;
         const ni = ny * W + nx;
         if (closed[ni]) continue;
-        const c = (tileCost(mode, cx, cy) + tileCost(mode, nx, ny)) / 2;
+        const c = (tileCost(mode, cx, cy, city) + tileCost(mode, nx, ny, city)) / 2;
         const ng = g[cur] + (dx && dy ? Math.SQRT2 : 1) * c;
         if (ng < g[ni]) {
           g[ni] = ng;
@@ -88,7 +92,7 @@ function search(sx: number, sy: number, tx: number, ty: number, mode: CostMode):
   pts.reverse();
   // final point: exact target if it was walkable
   if (pts.length && !isSolid(Math.floor(tx), Math.floor(ty))) pts[pts.length - 1] = { x: tx, y: ty };
-  return smooth({ x: sx, y: sy }, pts, mode, onPath);
+  return smooth({ x: sx, y: sy }, pts, mode, onPath, city);
 }
 
 function nearestOpen(x: number, y: number) {
@@ -121,7 +125,7 @@ export function lineClear(ax: number, ay: number, bx: number, by: number, r = 0.
 }
 
 /** Shortcuts may not wander across expensive tiles (roads, grass) that the real path avoided. */
-function lineCheap(ax: number, ay: number, bx: number, by: number, mode: CostMode, onPath: Set<number>) {
+function lineCheap(ax: number, ay: number, bx: number, by: number, mode: CostMode, onPath: Set<number>, city: CityDef) {
   if (mode === 'plain') return true;
   const d = Math.hypot(bx - ax, by - ay);
   const steps = Math.ceil(d / 0.2);
@@ -129,19 +133,19 @@ function lineCheap(ax: number, ay: number, bx: number, by: number, mode: CostMod
     const t = steps ? i / steps : 0;
     const x = Math.floor(ax + (bx - ax) * t);
     const y = Math.floor(ay + (by - ay) * t);
-    if (tileCost(mode, x, y) > 1.5 && !onPath.has(y * G.w + x)) return false;
+    if (tileCost(mode, x, y, city) > 1.5 && !onPath.has(y * G.w + x)) return false;
   }
   return true;
 }
 
-function smooth(start: { x: number; y: number }, pts: { x: number; y: number }[], mode: CostMode, onPath: Set<number>) {
+function smooth(start: { x: number; y: number }, pts: { x: number; y: number }[], mode: CostMode, onPath: Set<number>, city: CityDef) {
   if (pts.length < 2) return pts;
   const out: { x: number; y: number }[] = [];
   let anchor = start;
   let i = 0;
   while (i < pts.length) {
     let j = pts.length - 1;
-    while (j > i && !(lineClear(anchor.x, anchor.y, pts[j].x, pts[j].y) && lineCheap(anchor.x, anchor.y, pts[j].x, pts[j].y, mode, onPath))) j--;
+    while (j > i && !(lineClear(anchor.x, anchor.y, pts[j].x, pts[j].y) && lineCheap(anchor.x, anchor.y, pts[j].x, pts[j].y, mode, onPath, city))) j--;
     out.push(pts[j]);
     anchor = pts[j];
     i = j + 1;

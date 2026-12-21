@@ -4,77 +4,13 @@
 //
 // Coordinates are tiles inside the room. Rows 0-1 are the back wall (things hang on it), the
 // left/right columns are side walls, the bottom row is the front wall with the exit door at `exit`.
-import type { Avatar, Facing, Gender, HomeId, SaveState } from './types';
+import type { HomeId, SaveState } from './types';
 import type { Grid } from './pathfind';
 import { ACTIONS, actionsFor } from './actions';
-import { buildingById, type Building } from './world';
+import { buildingIn, venueOf, type Building, type CityDef, type Furn, type FurnKind, type Interior, type UseSpot, type VenueKind } from './city';
+import { ACTIVE_CITY } from './cities';
 
-export type FurnKind =
-  | 'counter' | 'case' | 'bar' | 'till' | 'taps' | 'coffee' | 'table' | 'chair' | 'stool' | 'shelf' | 'fridge' | 'sofa' | 'armchair' | 'bed' | 'tv'
-  | 'kitchen' | 'shower' | 'washer' | 'dryer' | 'pool' | 'fire' | 'desk' | 'pcs' | 'plant' | 'rug' | 'barberchair' | 'mirror' | 'books'
-  | 'treadmill' | 'weights' | 'ticketmachine' | 'barrier' | 'screens' | 'sign' | 'radiator' | 'bench' | 'quizmachine' | 'rack' | 'board'
-  | 'dog' | 'cat' | 'bike' | 'door' | 'meter' | 'mould' | 'window' | 'bin' | 'watercooler' | 'escalator' | 'map';
-
-export interface Furn {
-  k: FurnKind;
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  /** main colour */
-  c?: string;
-  /** label / sign text */
-  label?: string;
-  /** solid (default: true for most things, false for flat or wall-mounted ones) */
-  solid?: boolean;
-  /** tapping it uses this spot */
-  use?: string;
-}
-
-export type Special = 'jobs' | 'travel' | 'homes' | 'barber' | 'shift';
-export interface UseSpot {
-  id: string;
-  label: string;
-  emoji: string;
-  /** where you stand to use it */
-  at: [number, number];
-  face: Facing;
-  /** action ids done here (filtered to what exists at this place) */
-  actions?: string[];
-  /** also takes every action of the place that no other spot claims */
-  rest?: boolean;
-  special?: Special;
-}
-
-export interface Staff {
-  name: string;
-  role: string;
-  gender: Gender;
-  at: [number, number];
-  face: Facing;
-  look?: Partial<Avatar>;
-  bio: string;
-}
-
-export interface Interior {
-  /** the building id (also the multiplayer "room") */
-  id: string;
-  title: string;
-  w: number;
-  h: number;
-  floor: 'wood' | 'check' | 'carpet' | 'lino' | 'tile' | 'concrete';
-  floorC: [string, string];
-  wallC: string;
-  trimC: string;
-  exit: number;
-  furn: Furn[];
-  uses: UseSpot[];
-  staff: Staff[];
-  /** where locals stand / sit */
-  hang: [number, number][];
-  /** pub carpet, posh tiles… */
-  mood?: 'warm' | 'cool' | 'bright';
-}
+export type { Furn, FurnKind, Interior, Special, Staff, UseSpot } from './city';
 
 const NON_SOLID: FurnKind[] = ['rug', 'bench', 'armchair', 'sign', 'window', 'mould', 'board', 'mirror', 'map', 'till', 'taps', 'coffee', 'chair', 'stool', 'dog', 'cat', 'meter', 'door'];
 export const isSolidFurn = (f: Furn) => f.solid ?? !NON_SOLID.includes(f.k);
@@ -87,8 +23,13 @@ function shopShell(id: string, title: string, w: number, h: number, exit: number
 }
 
 const BREAD = '#c98a3e';
-export const INTERIORS: Record<string, Interior> = {
-  crumbs: shopShell('crumbs', 'Crumbs & Co.', 12, 9, 6, {
+/**
+ * Interior templates by venue kind. A building gets its venue's room with its
+ * own id/name; the city layers sign/staff/colour tweaks via
+ * CityDef.interiorFlavour. Chain branches (a Boro Crumbs) reuse these as-is.
+ */
+export const INTERIOR_TEMPLATES: Partial<Record<VenueKind, (b: Building) => Interior>> = {
+  bakery: (b) => shopShell(b.id, b.name, 12, 9, 6, {
     floor: 'check', floorC: ['#f3e9d6', '#d9c7a4'], wallC: '#2f56a0', trimC: '#ffd23f', mood: 'warm',
     furn: [
       F('shelf', 1, 2, 7, 1, { c: BREAD, solid: true }),
@@ -109,7 +50,7 @@ export const INTERIORS: Record<string, Interior> = {
     staff: [{ name: 'Shaz', role: 'Crumbs counter', gender: 'female', at: [4.6, 3.45], face: 'down', look: { outfit: 'tracksuit', outfitColor: '#2d5bd1', accessory: 'none', hair: 'bun' }, bio: 'Has served 40,000 sausage rolls. Remembers every regular’s order and judges it silently.' }],
     hang: [[1.5, 6.7], [3.5, 6.7], [8.5, 6.7], [10.5, 6.7], [5.5, 6.2], [7.5, 6.4], [3.2, 7.5]],
   }),
-  kwik: shopShell('kwik', 'Kwik Mart Food & Wine', 12, 9, 6, {
+  cornershop: (b) => shopShell(b.id, b.name, 12, 9, 6, {
     floor: 'lino', floorC: ['#e2e6df', '#d3d9d0'], wallC: '#2f8f4e', trimC: '#d92b2b',
     furn: [
       F('fridge', 1, 2, 3, 1, { use: 'fridges' }),
@@ -129,7 +70,7 @@ export const INTERIORS: Record<string, Interior> = {
     staff: [{ name: 'Raj', role: 'Kwik Mart owner', gender: 'male', at: [9.5, 4.45], face: 'down', look: { outfit: 'knit', outfitColor: '#8d6e63', hair: 'short', hairColor: '#9aa0a6', beard: 'beard' }, bio: 'Open 7am till late, 364 days a year. Knows everyone’s business and keeps most of it.' }],
     hang: [[3.5, 4], [4.5, 6.6], [1.5, 7], [7, 4], [6.5, 7.2]],
   }),
-  pret: shopShell('pret', 'Prêt-à-Pricey', 13, 9, 6, {
+  cafe: (b) => shopShell(b.id, b.name, 13, 9, 6, {
     floor: 'wood', floorC: ['#a87b54', '#93694a'], wallC: '#7b1730', trimC: '#f6e7c1', mood: 'warm',
     furn: [
       F('fridge', 1, 2, 2, 1, { use: 'counter' }),
@@ -153,7 +94,7 @@ export const INTERIORS: Record<string, Interior> = {
     staff: [{ name: 'Jules', role: 'Barista', gender: 'other', at: [5.5, 3.45], face: 'down', look: { outfit: 'knit', outfitColor: '#7b1730', hair: 'mohawk', hairColor: '#e05fa8' }, bio: 'Writes your name on the cup with total confidence and total inaccuracy.' }],
     hang: [[10.5, 4.6], [11.5, 4.6], [1.5, 6.7], [3.5, 6.7], [9.5, 6.7], [11.5, 6.7], [6.5, 6.6]],
   }),
-  jobcentre: shopShell('jobcentre', 'Jobcentre Minus', 13, 9, 6, {
+  jobcentre: (b) => shopShell(b.id, b.name, 13, 9, 6, {
     floor: 'tile', floorC: ['#c9cfd3', '#bcc3c8'], wallC: '#dfe3e1', trimC: '#00786f', mood: 'cool',
     furn: [
       F('sign', 4, 0, 5, 1, { label: 'NOW SERVING: 9', c: '#ff5a3c' }),
@@ -175,7 +116,7 @@ export const INTERIORS: Record<string, Interior> = {
     staff: [{ name: 'Sandra', role: 'Work coach', gender: 'female', at: [8.5, 2.6], face: 'down', look: { outfit: 'suit', outfitColor: '#2a9d8f', hair: 'bun', hairColor: '#4a2f1f', accessory: 'glasses' }, bio: 'Work coach. Has a photo of her cat on the monitor and a quiet belief in you.' }],
     hang: [[2.5, 5.9], [3.5, 5.9], [4.5, 5.9], [2.5, 7.9], [4.5, 7.9], [10.5, 5.5], [6.5, 6.5]],
   }),
-  pub: shopShell('pub', 'The Leaky Brolly', 16, 11, 8, {
+  pub: (b) => shopShell(b.id, b.name, 16, 11, 8, {
     floor: 'carpet', floorC: ['#6e2430', '#5a1c27'], wallC: '#2d4a37', trimC: '#c9a24a', mood: 'warm',
     furn: [
       F('shelf', 2, 2, 6, 1, { c: '#8fbf6a' }),
@@ -206,7 +147,7 @@ export const INTERIORS: Record<string, Interior> = {
     staff: [{ name: 'Mo', role: 'Landlady', gender: 'female', at: [5.5, 3.45], face: 'down', look: { outfit: 'knit', outfitColor: '#1e3a2b', hair: 'long', hairColor: '#b8462a', accessory: 'glasses' }, bio: 'Landlady of the Leaky Brolly since 2003. Has barred three people, one of them twice, and one of them her brother.' }],
     hang: [[3.5, 5.6], [5.4, 5.7], [7.5, 5.6], [10.5, 3.9], [13.5, 3.9], [1.5, 7.7], [4.5, 7.7], [5.5, 8.7], [7.5, 8.7], [13.5, 8.7], [9.5, 7], [12.5, 5.4]],
   }),
-  bookies: shopShell('bookies', 'LadBroke Bookmakers', 12, 9, 6, {
+  bookies: (b) => shopShell(b.id, b.name, 12, 9, 6, {
     floor: 'carpet', floorC: ['#1f4f3a', '#1a4532'], wallC: '#0f3a26', trimC: '#ffffff', mood: 'cool',
     furn: [
       F('screens', 1, 0, 6, 1, { use: 'screens' }),
@@ -226,7 +167,7 @@ export const INTERIORS: Record<string, Interior> = {
     staff: [{ name: 'Pam', role: 'Cashier', gender: 'female', at: [9.5, 2.6], face: 'down', look: { outfit: 'hoodie', outfitColor: '#0f7a3d', hair: 'short', hairColor: '#d9b44a' }, bio: 'Has seen every accumulator fail. Still says “good luck, love” and means it.' }],
     hang: [[1.5, 5.6], [3.5, 5.6], [5.5, 5.6], [7.5, 6.5], [3.5, 7.2]],
   }),
-  pawn: shopShell('pawn', 'Pawnderful', 11, 8, 5, {
+  pawn: (b) => shopShell(b.id, b.name, 11, 8, 5, {
     floor: 'lino', floorC: ['#d9cfb2', '#cdc2a2'], wallC: '#e2b33b', trimC: '#111111',
     furn: [
       F('shelf', 1, 2, 4, 1, { c: '#7f8c8d' }),
@@ -239,7 +180,7 @@ export const INTERIORS: Record<string, Interior> = {
     staff: [{ name: 'Del', role: 'Pawnbroker', gender: 'male', at: [5.5, 3.45], face: 'down', look: { outfit: 'suit', outfitColor: '#8d6e63', hair: 'bald', beard: 'tache', accessory: 'glasses' }, bio: '“Back in 5 mins” since 2019. Can value a bread maker from across the street.' }],
     hang: [[2.5, 6], [7.5, 6], [8.5, 5.4]],
   }),
-  pfc: shopShell('pfc', 'PFC · Peckwell Fried Chicken', 12, 9, 6, {
+  chicken: (b) => shopShell(b.id, b.name, 12, 9, 6, {
     floor: 'tile', floorC: ['#f1f1f1', '#e2e2e2'], wallC: '#c9221f', trimC: '#ffe066', mood: 'bright',
     furn: [
       F('kitchen', 1, 2, 6, 1, { c: '#b9bec4' }),
@@ -258,7 +199,7 @@ export const INTERIORS: Record<string, Interior> = {
     staff: [{ name: 'Kemal', role: 'Fryer', gender: 'male', at: [4.5, 3.45], face: 'down', look: { outfit: 'hoodie', outfitColor: '#c9221f', hair: 'fade', beard: 'stubble', accessory: 'cap' }, bio: 'Runs the fryer and the delivery riders. Says “two minutes, boss” and means eleven.' }],
     hang: [[1.5, 6.7], [4.5, 6.7], [8.5, 6.7], [7.5, 5.5], [10.5, 7.3]],
   }),
-  laundry: shopShell('laundry', 'Spin City Launderette', 12, 9, 6, {
+  launderette: (b) => shopShell(b.id, b.name, 12, 9, 6, {
     floor: 'check', floorC: ['#e9f2f6', '#cfe1e8'], wallC: '#4aa3c7', trimC: '#ffffff', mood: 'bright',
     furn: [
       F('washer', 1, 2, 5, 1, { use: 'washers' }),
@@ -276,7 +217,7 @@ export const INTERIORS: Record<string, Interior> = {
     staff: [{ name: 'Ray', role: 'Towel folder', gender: 'male', at: [8.5, 4.45], face: 'down', look: { outfit: 'knit', outfitColor: '#9aa0a6', hair: 'bald', beard: 'tache' }, bio: 'Has been folding the same towel since 2011. Said his own name out loud once. Big day.' }],
     hang: [[1.5, 5.9], [2.5, 5.9], [4.5, 5.9], [5.5, 7], [10.5, 6.6]],
   }),
-  garage: shopShell('garage', 'Peckwell Bus Garage', 14, 9, 7, {
+  busgarage: (b) => shopShell(b.id, b.name, 14, 9, 7, {
     floor: 'concrete', floorC: ['#9da3a8', '#949a9f'], wallC: '#8b2222', trimC: '#ffd23f', mood: 'cool',
     furn: [
       F('desk', 2, 3, 3, 1, { c: '#6d6d6d', use: 'office' }),
@@ -294,7 +235,7 @@ export const INTERIORS: Record<string, Interior> = {
     staff: [{ name: 'Dennis', role: 'Garage controller', gender: 'male', at: [3.5, 2.55], face: 'down', look: { outfit: 'hivis', hair: 'short', hairColor: '#9aa0a6', beard: 'beard' }, bio: 'Controller of the 436. Has heard “does this go to Peckwell?” 40,000 times. Still answers.' }],
     hang: [[8.5, 5.9], [10.5, 5.9], [1.5, 6.7], [4.5, 6.7], [6.5, 7.2]],
   }),
-  barber: shopShell('barber', 'Fade to Grey Barbers', 11, 8, 5, {
+  barber: (b) => shopShell(b.id, b.name, 11, 8, 5, {
     floor: 'check', floorC: ['#f2f2f2', '#2b2b2b'], wallC: '#20232a', trimC: '#e23b3b',
     furn: [
       F('mirror', 1, 0, 6, 1),
@@ -311,7 +252,7 @@ export const INTERIORS: Record<string, Interior> = {
     staff: [{ name: 'Dimitri', role: 'Barber', gender: 'male', at: [4.4, 2.9], face: 'down', look: { outfit: 'hoodie', outfitColor: '#20232a', hair: 'fade', beard: 'beard' }, bio: 'Skin fades and strong opinions about the back four. Will give you the same cut whatever you ask for.' }],
     hang: [[6.5, 5.9], [7.5, 5.9], [9.5, 5.9], [2.5, 5.5]],
   }),
-  charity: shopShell('charity', 'Second Chances', 12, 9, 6, {
+  charity: (b) => shopShell(b.id, b.name, 12, 9, 6, {
     floor: 'wood', floorC: ['#b89a74', '#a78a66'], wallC: '#3f8f6a', trimC: '#ffffff',
     furn: [
       F('books', 1, 2, 3, 1),
@@ -329,7 +270,7 @@ export const INTERIORS: Record<string, Interior> = {
     staff: [{ name: 'Margaret', role: 'Volunteer', gender: 'female', at: [10.5, 3.4], face: 'down', look: { outfit: 'knit', outfitColor: '#b07cc6', hair: 'curly', hairColor: '#9aa0a6', accessory: 'glasses' }, bio: 'Volunteer since 1998. Prices everything at £2.50 except the thing you want, which is £15.' }],
     hang: [[3, 4], [4.5, 7.6], [10.5, 7.2], [6.5, 7]],
   }),
-  library: shopShell('library', 'Peckwell Library', 15, 10, 7, {
+  library: (b) => shopShell(b.id, b.name, 15, 10, 7, {
     floor: 'carpet', floorC: ['#556c8a', '#4d6380'], wallC: '#a9785a', trimC: '#28334a', mood: 'warm',
     furn: [
       F('books', 1, 2, 4, 1, { use: 'books' }), F('books', 10, 2, 4, 1, { use: 'books' }),
@@ -351,7 +292,7 @@ export const INTERIORS: Record<string, Interior> = {
     staff: [{ name: 'Ade', role: 'Librarian', gender: 'male', at: [7.5, 2.55], face: 'down', look: { outfit: 'knit', outfitColor: '#28334a', hair: 'short', accessory: 'glasses' }, bio: 'Librarian. Can find any book, any form and any lost child. Shushes with love.' }],
     hang: [[1.5, 6.7], [3.5, 6.7], [11.5, 6.7], [13.5, 6.7], [5.5, 7.6], [9.5, 7.6], [6, 8.6]],
   }),
-  gym: shopShell('gym', 'PureGrind 24/7', 13, 9, 6, {
+  gym: (b) => shopShell(b.id, b.name, 13, 9, 6, {
     floor: 'concrete', floorC: ['#3a3d44', '#33363c'], wallC: '#2b2d33', trimC: '#ff6a00', mood: 'cool',
     furn: [
       F('counter', 1, 3, 3, 1, { c: '#ff6a00', use: 'reception' }),
@@ -373,7 +314,7 @@ export const INTERIORS: Record<string, Interior> = {
     staff: [{ name: 'Chad', role: 'Personal trainer', gender: 'male', at: [2.5, 2.55], face: 'down', look: { outfit: 'tracksuit', outfitColor: '#ff6a00', hair: 'fade', beard: 'stubble' }, bio: 'Personal trainer. Calls everyone “champ”. Has never once skipped leg day, and will tell you.' }],
     hang: [[6, 6.9], [8, 6.9], [4, 5.5], [8.5, 4.5], [2.5, 7.4]],
   }),
-  synergy: shopShell('synergy', 'Synergy House', 14, 9, 7, {
+  office: (b) => shopShell(b.id, b.name, 14, 9, 7, {
     floor: 'carpet', floorC: ['#8c99a6', '#84909c'], wallC: '#e6ebef', trimC: '#2d6cdf', mood: 'cool',
     furn: [
       F('counter', 5, 3, 4, 1, { c: '#2d6cdf', use: 'reception' }),
@@ -392,7 +333,7 @@ export const INTERIORS: Record<string, Interior> = {
     staff: [{ name: 'Kayleigh', role: 'Receptionist', gender: 'female', at: [7, 2.55], face: 'down', look: { outfit: 'suit', outfitColor: '#2d6cdf', hair: 'ponytail', hairColor: '#d9b44a' }, bio: 'Receptionist. Has a lanyard for every occasion. Knows where the good biscuits are hidden.' }],
     hang: [[1.5, 6.6], [2.5, 6.6], [11.5, 6.6], [12.5, 6.6], [6.5, 6.5], [8.5, 7]],
   }),
-  fleecems: shopShell('fleecems', 'Fleecems Lettings', 11, 8, 5, {
+  lettings: (b) => shopShell(b.id, b.name, 11, 8, 5, {
     floor: 'wood', floorC: ['#8a7a6a', '#7d6e60'], wallC: '#3b3b46', trimC: '#7a1fa2',
     furn: [
       F('board', 1, 0, 4, 1, { label: 'TO LET · TO LET', c: '#7a1fa2' }),
@@ -407,9 +348,10 @@ export const INTERIORS: Record<string, Interior> = {
   }),
 };
 
-// three Tube/Overground stations share a layout
-function station(id: string, title: string, colour: string): Interior {
-  return shopShell(id, title, 14, 9, 7, {
+// stations share a layout; line colour from the building's sign (flavour can override trimC)
+function station(b: Building): Interior {
+  const colour = ACTIVE_CITY.interiorFlavour?.[b.id]?.trimC ?? b.signFg;
+  return shopShell(b.id, b.name, 14, 9, 7, {
     floor: 'tile', floorC: ['#e4e1d8', '#d6d2c6'], wallC: '#f2efe6', trimC: colour, mood: 'bright',
     furn: [
       F('map', 1, 0, 4, 1, { use: 'machines' }),
@@ -428,9 +370,7 @@ function station(id: string, title: string, colour: string): Interior {
     hang: [[1.5, 6.9], [3.5, 6.9], [5, 6.5], [11, 6.5], [9.5, 7.5]],
   });
 }
-INTERIORS.broadway = station('broadway', 'Peckwell Broadway', '#1d3f9a');
-INTERIORS.albion = station('albion', 'Albion Road Overground', '#e8732a');
-INTERIORS.common = station('common', 'Peckwell Common', '#1d3f9a');
+INTERIOR_TEMPLATES.tube = station;
 
 /** Your own home. Furniture depends on which place you live in (and what you own). */
 function homeInterior(b: Building, home: HomeId, s: SaveState | null): Interior {
@@ -474,19 +414,40 @@ function homeInterior(b: Building, home: HomeId, s: SaveState | null): Interior 
 }
 
 // ------------------------------------------------------------------ lookup
+const roomCache = new WeakMap<CityDef, Map<string, Interior>>();
+/** Every walk-in room of a city, built from venue templates + flavour (cached, stable identity). */
+export function interiorsForCity(city: CityDef): Record<string, Interior> {
+  let cache = roomCache.get(city);
+  if (!cache) roomCache.set(city, (cache = new Map()));
+  const out: Record<string, Interior> = {};
+  for (const b of city.buildings) {
+    const tpl = INTERIOR_TEMPLATES[venueOf(b)];
+    if (!tpl) continue;
+    let r = cache.get(b.id);
+    if (!r) {
+      r = { ...tpl(b), ...city.interiorFlavour?.[b.id], id: b.id };
+      cache.set(b.id, r);
+    }
+    out[b.id] = r;
+  }
+  return out;
+}
+/** The active city's rooms (compatibility for engine/people/tests). */
+export const INTERIORS: Record<string, Interior> = interiorsForCity(ACTIVE_CITY);
+
 /** The interior you'd walk into through this building's door (null: menu only, e.g. someone else's house). */
-export function interiorFor(b: Building, s: SaveState | null): Interior | null {
+export function interiorFor(b: Building, s: SaveState | null, city: CityDef = ACTIVE_CITY): Interior | null {
   if (b.kind === 'spot') return null;
   if (b.kind === 'home') return s && b.homeId === s.home ? homeInterior(b, s.home, s) : null;
-  return INTERIORS[b.id] ?? null;
+  return interiorsForCity(city)[b.id] ?? null;
 }
 /** For tests/tools: every interior including all four home variants. */
-export function allInteriors(): Interior[] {
+export function allInteriors(city: CityDef = ACTIVE_CITY): Interior[] {
   const homes = (['sofa', 'flatshare', 'studio', 'onebed'] as HomeId[]).map((h) => {
     const b = { kestrel: 'kestrel', sofa: 'kestrel', flatshare: 'grimewood', studio: 'victoria', onebed: 'vantage' }[h];
-    return homeInterior(buildingById(b)!, h, null);
+    return homeInterior(buildingIn(city, b)!, h, null);
   });
-  return [...Object.values(INTERIORS), ...homes];
+  return [...Object.values(interiorsForCity(city)), ...homes];
 }
 
 /** The collision grid of a room (walls + solid furniture; the exit gap is open). */

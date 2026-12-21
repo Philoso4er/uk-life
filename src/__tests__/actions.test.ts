@@ -14,9 +14,11 @@ const WED_1100 = Date.UTC(2026, 6, 15, 10, 0);
 
 describe('timed actions', () => {
   it('every action lives somewhere real and lasts 4–40 seconds', () => {
-    const ids = new Set(places.map((p) => p.id).concat('home'));
+    const venues = new Set(places.map((p) => p.venue ?? p.kind));
+    const ids = new Set(places.map((p) => p.id));
     for (const a of ACTIONS) {
-      for (const p of [a.place].flat()) expect(ids.has(p), `${a.id} @ ${p}`).toBe(true);
+      for (const v of [a.venue].flat()) expect(venues.has(v), `${a.id} @ ${v}`).toBe(true);
+      for (const b of a.buildings ?? []) expect(ids.has(b), `${a.id} @ ${b}`).toBe(true);
       expect(secsFor(a)).toBeGreaterThanOrEqual(4);
       expect(secsFor(a)).toBeLessThanOrEqual(40);
       if (a.moodlet) expect(MOODLETS[a.moodlet], a.moodlet).toBeTruthy();

@@ -1,21 +1,22 @@
 import { drawAvatar, walkFrame } from './avatar';
 import { setRainLevel, sfx } from './audio';
 import { makeBots, makeWalkers, updateBot, type Bot } from './bots';
-import { ROADS, ZEBRAS, hitsAnyVehicle, stepVehicles, vehHalfW, zebraAt, type Car, type Person } from './traffic';
+import { hitsAnyVehicle, stepVehicles, vehHalfW, zebraAt, type Car, type Person } from './traffic';
 import { JOBS, catchUp, tick, type GameEvent } from './economy';
 import { activeMoodlets, effectiveMood } from './needs';
 import { london, now as realNow } from './time';
 import { SocialStore } from './social';
 import { NpcBrain } from './npcs';
-import { findPath, type Grid } from './pathfind';
-import { INTERIORS, WALL_MOUNTED, atExit, drawFurn, gridOf, interiorFor, prerenderInterior, spawnOf, useAt, type Interior, type UseSpot } from './interiors';
+import { findPath, streetGrid, type Grid } from './pathfind';
+import { WALL_MOUNTED, atExit, drawFurn, gridOf, interiorFor, interiorsForCity, prerenderInterior, spawnOf, useAt, type Interior, type UseSpot } from './interiors';
 import { RateLimiter, checkWishes, chatterLine, npcKey, playerKey, staffAvatar, staffKey, wantedPlace, type PersonRef } from './people';
 import { placeOpen } from './actions';
 import { newId } from './social';
 import { cleanMessage } from '../net/filter';
 import { FONT, billboardAt, drawBillboard, drawPigeon, drawTrain, drawVehicle, makeGlow, prerenderWorld } from './render';
 import type { Facing, JobId, SaveState, HomeId, GoalId } from './types';
-import { H, T, TILE, W, billboards, buildings, deliveryDoors, doorFront, inPark, isSolid, lamps, buildingById, places, spots, tiles, type Billboard, type Building } from './world';
+import { T, TILE, buildingIn, doorFrontOf, inParkOf, isSolidIn, type Billboard, type Building, type CityDef } from './city';
+import { ACTIVE_CITY } from './cities';
 import { MAX_SAY, type NetMode, type PlayerState, type SocialWire, type Transport } from '../net/types';
 
 export type ActWire = Extract<SocialWire, { t: 'act' }>;
@@ -134,6 +135,8 @@ const R = 0.28;
 
 export class Engine {
   save: SaveState;
+  /** the city this engine instance is simulating (one character, free travel — stage 3 switches it) */
+  readonly city: CityDef;
   private ctx: CanvasRenderingContext2D;
   private staticCanvas: HTMLCanvasElement | null = null;
   private staticScale = 2;
@@ -202,7 +205,8 @@ export class Engine {
   private sayIn = new RateLimiter(6, 20000);
   private drinkIn = new RateLimiter(3, 3600000);
 
-  constructor(private canvas: HTMLCanvasElement, save: SaveState, private cb: EngineCallbacks) {
+  constructor(private canvas: HTMLCanvasElement, save: SaveState, private cb: EngineCallbacks, city: CityDef = ACTIVE_CITY) {
+    this.city = city;
     this.save = save;
     this.netId = `${save.id}.${Math.random().toString(36).slice(2, 6)}`;
     this.ctx = canvas.getContext('2d', { alpha: false })!;
@@ -229,7 +233,7 @@ export class Engine {
     } catch {
       /* fallback font is fine */
     }
-    this.staticCanvas = prerenderWorld(this.staticScale);
+    this.staticCanvas = prerenderWorld(this.staticScale, this.city);
     window.addEventListener('resize', this.resize);
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
@@ -243,9 +247,9 @@ export class Engine {
     this.raf = requestAnimationFrame(this.frame);
     this.transport = transport;
     this.netMode = transport.mode;
-    const regulars = makeBots(transport.mode === 'online' ? 6 : 12, [this.save.name]);
+    const regulars = makeBots(transport.mode === 'online' ? 6 : 12, [this.save.name], this.city);
     for (const b of regulars) this.brain.setAvatar(b.name, b.avatar);
-    this.bots = [...regulars, ...makeWalkers(transport.mode === 'online' ? 4 : 6)];
+    this.bots = [...regulars, ...makeWalkers(transport.mode === 'online' ? 4 : 6, this.city)];
     this.scheduleLocals(true);
     this.social.sender = (m) => this.transport?.sendSocial(m);
     this.social.onIncoming = (kind, a, text) => this.cb.onIncoming?.(kind, a.name, text);
@@ -399,7 +403,7 @@ export class Engine {
   }
 
   walkTo(x: number, y: number, pending: string | null = null) {
-    const path = this.scene ? findPath(this.player.x, this.player.y, x, y, 'plain', this.scene.grid) : findPath(this.player.x, this.player.y, x, y, 'player');
+    const path = this.scene ? findPath(this.player.x, this.player.y, x, y, 'plain', this.scene.grid) : findPath(this.player.x, this.player.y, x, y, 'player', streetGrid(this.city), this.city);
     this.player.path = path ?? [];
     this.player.pending = path ? pending : null;
     this.player.stuck = 0;
@@ -407,7 +411,7 @@ export class Engine {
 
   /** First-session guide: point at this building (null to stop). */
   setGuideTarget(id: string | null) {
-    this.guideTarget = id ? buildingById(id) ?? null : null;
+    this.guideTarget = id ? buildingIn(this.city, id) ?? null : null;
   }
   private guideTarget: Building | null = null;
   private lastWalkFrame = -1;
@@ -424,7 +428,7 @@ export class Engine {
   // ------------------------------------------------------------ interiors
   /** Can you walk into this building (vs. just getting its menu)? */
   canEnter(b: Building) {
-    return !this.delivery && !!interiorFor(b, this.save) && placeOpen(b.id, london());
+    return !this.delivery && !!interiorFor(b, this.save, this.city) && placeOpen(b.id, london(), this.city);
   }
   private arriveDoor(b: Building) {
     if (this.canEnter(b)) this.enterBuilding(b);
@@ -437,7 +441,7 @@ export class Engine {
     return this.scene?.r ?? null;
   }
   enterBuilding(b: Building) {
-    const r = interiorFor(b, this.save);
+    const r = interiorFor(b, this.save, this.city);
     if (!r) return false;
     let canvas = this.roomCanvases.get(r.id + ':' + r.title + ':' + r.furn.length) ?? null;
     if (!canvas && typeof document !== 'undefined') {
@@ -456,7 +460,7 @@ export class Engine {
     p.moving = false;
     this.cam.x = p.x * TILE;
     this.cam.y = p.y * TILE;
-    const f = doorFront(b);
+    const f = doorFrontOf(b);
     this.save.pos = { x: f.x, y: f.y };
     this.nearby = null;
     this.roomLog = [];
@@ -478,7 +482,7 @@ export class Engine {
     if (!sc) return null;
     this.scene = null;
     this.nearUse = null;
-    const f = doorFront(sc.b);
+    const f = doorFrontOf(sc.b);
     const p = this.player;
     const pos = this.validSpawn(f.x, f.y);
     p.x = pos.x;
@@ -498,7 +502,7 @@ export class Engine {
   private gridFor(id: string) {
     let g = this.roomGrids.get(id);
     if (!g) {
-      g = gridOf(INTERIORS[id]);
+      g = gridOf(interiorsForCity(this.city)[id]);
       this.roomGrids.set(id, g);
     }
     return g;
@@ -646,7 +650,7 @@ export class Engine {
       const want = wantedPlace(b.name, t, this.overrides.get(b.name));
       if (b.inside && b.inside !== want) {
         // out the door
-        const f = doorFront(buildingById(b.inside));
+        const f = doorFrontOf(buildingIn(this.city, b.inside));
         b.inside = null;
         b.x = f.x;
         b.y = f.y;
@@ -658,7 +662,7 @@ export class Engine {
         if (!want) b.goal = null;
         continue;
       }
-      if (initial || !INTERIORS[want]) {
+      if (initial || !interiorsForCity(this.city)[want]) {
         this.botEnter(b, want);
         continue;
       }
@@ -670,7 +674,7 @@ export class Engine {
     }
   }
   private botEnter(b: Bot, place: string) {
-    const r = INTERIORS[place];
+    const r = interiorsForCity(this.city)[place];
     b.goal = null;
     b.path = [];
     if (!r) return;
@@ -689,7 +693,7 @@ export class Engine {
     this.dirty = true;
   }
   private updateIndoorBot(b: Bot, dt: number) {
-    const r = INTERIORS[b.inside!];
+    const r = interiorsForCity(this.city)[b.inside!];
     if (!r) {
       b.inside = null;
       return;
@@ -735,10 +739,10 @@ export class Engine {
   /** Locals heading somewhere walk to its door, then go in. */
   private steerLocal(b: Bot) {
     if (!b.goal || b.inside) return;
-    const f = doorFront(buildingById(b.goal));
+    const f = doorFrontOf(buildingIn(this.city, b.goal));
     if (Math.hypot(b.x - f.x, b.y - f.y) < 0.7) return this.botEnter(b, b.goal);
     if (!b.path.length && b.wait <= 0) {
-      const path = findPath(b.x, b.y, f.x, f.y, 'ped');
+      const path = findPath(b.x, b.y, f.x, f.y, 'ped', streetGrid(this.city), this.city);
       if (path) b.path = path;
       else this.botEnter(b, b.goal); // can't find a way: they pop in anyway
     }
@@ -773,9 +777,9 @@ export class Engine {
   }
   /** NPC regulars (and real players) hanging around a place, e.g. for getting a round in. */
   peopleNear(placeId: string, r = 9) {
-    const b = buildingById(placeId);
+    const b = buildingIn(this.city, placeId);
     if (!b) return 0;
-    const f = doorFront(b);
+    const f = doorFrontOf(b);
     let n = this.bots.filter((x) => !x.ambient && (x.inside ? x.inside === placeId : Math.hypot(x.x - f.x, x.y - f.y) < r)).length;
     for (const x of this.remotes.values()) if (x.p.room ? x.p.room === placeId : Math.hypot(x.rx - f.x, x.ry - f.y) < r) n++;
     return n;
@@ -793,8 +797,8 @@ export class Engine {
 
   startDelivery() {
     if (this.scene) this.exitScene(); // the bike's outside
-    const pfc = doorFront(buildingById('pfc'));
-    const pool = [...deliveryDoors].sort(() => Math.random() - 0.5).slice(0, 3);
+    const pfc = doorFrontOf(buildingIn(this.city, 'pfc'));
+    const pool = [...this.city.deliveryDoors].sort(() => Math.random() - 0.5).slice(0, 3);
     this.delivery = { stops: pool, index: 0, deadline: 0, limit: 0, earned: 0, onTime: 0 };
     this.setDropTimer(pfc.x, pfc.y);
     this.dirty = true;
@@ -808,7 +812,7 @@ export class Engine {
   private setDropTimer(fx: number, fy: number) {
     const d = this.delivery!;
     const s = d.stops[d.index];
-    const path = findPath(fx, fy, s.x, s.y);
+    const path = findPath(fx, fy, s.x, s.y, 'plain', streetGrid(this.city), this.city);
     let len = 0;
     let px = fx;
     let py = fy;
@@ -892,16 +896,16 @@ export class Engine {
       this.holding = { sx, sy };
       return;
     }
-    const bb = billboardAt(w.x, w.y);
+    const bb = billboardAt(w.x, w.y, this.city);
     if (bb) {
       this.cb.onBillboard(bb);
       return;
     }
     const tx = Math.floor(w.x);
     const ty = Math.floor(w.y);
-    const b = buildings.find((b) => tx >= b.x && tx < b.x + b.w && ty >= b.y && ty < b.y + b.h) ?? spots.find((sp) => Math.hypot(sp.x - w.x, sp.y - 0.6 - w.y) < 0.9);
+    const b = this.city.buildings.find((b) => tx >= b.x && tx < b.x + b.w && ty >= b.y && ty < b.y + b.h) ?? this.city.spots.find((sp) => Math.hypot(sp.x - w.x, sp.y - 0.6 - w.y) < 0.9);
     if (b) {
-      const f = doorFront(b);
+      const f = doorFrontOf(b);
       this.walkTo(f.x, f.y, b.id);
       this.tap = { x: f.x, y: f.y, t: this.t };
       return;
@@ -925,11 +929,11 @@ export class Engine {
       this.canvas.style.cursor = this.personAt(w.x, w.y) || useAt(this.scene.r, w.x, w.y) ? 'pointer' : 'default';
       return;
     }
-    const bb = billboardAt(w.x, w.y);
+    const bb = billboardAt(w.x, w.y, this.city);
     this.hoverBillboard = bb?.id ?? null;
     const tx = Math.floor(w.x);
     const ty = Math.floor(w.y);
-    const onBuilding = !!this.personAt(w.x, w.y) || buildings.some((b) => tx >= b.x && tx < b.x + b.w && ty >= b.y && ty < b.y + b.h) || spots.some((sp) => Math.hypot(sp.x - w.x, sp.y - 0.6 - w.y) < 0.9);
+    const onBuilding = !!this.personAt(w.x, w.y) || this.city.buildings.some((b) => tx >= b.x && tx < b.x + b.w && ty >= b.y && ty < b.y + b.h) || this.city.spots.some((sp) => Math.hypot(sp.x - w.x, sp.y - 0.6 - w.y) < 0.9);
     this.canvas.style.cursor = bb || onBuilding ? 'pointer' : 'default';
   };
 
@@ -955,7 +959,7 @@ export class Engine {
   private blocked(x: number, y: number) {
     const g = this.scene?.grid;
     if (g) return g.solid(Math.floor(x - R), Math.floor(y - 0.22)) || g.solid(Math.floor(x + R), Math.floor(y - 0.22)) || g.solid(Math.floor(x - R), Math.floor(y + 0.12)) || g.solid(Math.floor(x + R), Math.floor(y + 0.12));
-    return isSolid(Math.floor(x - R), Math.floor(y - 0.22)) || isSolid(Math.floor(x + R), Math.floor(y - 0.22)) || isSolid(Math.floor(x - R), Math.floor(y + 0.12)) || isSolid(Math.floor(x + R), Math.floor(y + 0.12));
+    return isSolidIn(this.city, Math.floor(x - R), Math.floor(y - 0.22)) || isSolidIn(this.city, Math.floor(x + R), Math.floor(y - 0.22)) || isSolidIn(this.city, Math.floor(x - R), Math.floor(y + 0.12)) || isSolidIn(this.city, Math.floor(x + R), Math.floor(y + 0.12));
   }
 
   private update(dt: number) {
@@ -997,7 +1001,7 @@ export class Engine {
                 this.cb.onUse?.(this.scene.b, u);
               }
             } else {
-              const b = places.find((b) => b.id === pend);
+              const b = this.city.places.find((b) => b.id === pend);
               if (b) this.arriveDoor(b);
             }
           }
@@ -1024,8 +1028,8 @@ export class Engine {
       };
       if (!this.blocked(p.x + mx, p.y) && !car(p.x + mx, p.y)) p.x += mx;
       if (!this.blocked(p.x, p.y + my) && !car(p.x, p.y + my)) p.y += my;
-      const MW = this.scene ? this.scene.r.w : W;
-      const MH = this.scene ? this.scene.r.h : H;
+      const MW = this.scene ? this.scene.r.w : this.city.size.w;
+      const MH = this.scene ? this.scene.r.h : this.city.size.h;
       p.x = Math.max(0.4, Math.min(MW - 0.4, p.x));
       p.y = Math.max(0.4, Math.min(MH - 0.2, p.y));
       const moved = Math.hypot(p.x - ox, p.y - oy);
@@ -1041,7 +1045,7 @@ export class Engine {
       p.moving = moved > 0.0005;
       // footsteps land on frames 0 and 4 of the walk cycle
       const wf = walkFrame(this.t);
-      if (p.moving && !this.delivery && wf !== this.lastWalkFrame && (wf === 0 || wf === 4)) sfx.step(!this.scene && tiles[Math.floor(p.y) * W + Math.floor(p.x)] === T.Grass ? 'grass' : 'pave');
+      if (p.moving && !this.delivery && wf !== this.lastWalkFrame && (wf === 0 || wf === 4)) sfx.step(!this.scene && this.city.tiles[Math.floor(p.y) * this.city.size.w + Math.floor(p.x)] === T.Grass ? 'grass' : 'pave');
       this.lastWalkFrame = wf;
       if (Math.abs(vx) > Math.abs(vy) * 1.1) p.facing = vx > 0 ? 'right' : 'left';
       else p.facing = vy > 0 ? 'down' : 'up';
@@ -1058,7 +1062,7 @@ export class Engine {
       const tNow = realNow();
       const dtMs = Math.max(0, Math.min(5000, tNow - this.lastTickReal));
       this.lastTickReal = tNow;
-      tick(this.save, { raining: this.raining, outdoors: !this.indoors && !this.scene, inPark: inPark(p.x, p.y), onShift: !!this.delivery, dtMs, active: !this.paused }, events);
+      tick(this.save, { raining: this.raining, outdoors: !this.indoors && !this.scene, inPark: inParkOf(this.city, p.x, p.y), onShift: !!this.delivery, dtMs, active: !this.paused }, events);
       this.social.pump(Date.now());
       if (this.bots.length) this.brain.tick(this.npcCtx());
       setRainLevel(this.rainLevel * (this.indoors || this.scene ? 0.3 : 1));
@@ -1113,8 +1117,8 @@ export class Engine {
         this.dirty = true;
       }
     }
-    for (const b of this.scene ? [] : places) {
-      const f = doorFront(b);
+    for (const b of this.scene ? [] : this.city.places) {
+      const f = doorFrontOf(b);
       const d = Math.hypot(f.x - p.x, (f.y - p.y) * 1.3);
       if (d < bd) {
         bd = d;
@@ -1132,7 +1136,7 @@ export class Engine {
       if (b.inside) this.updateIndoorBot(b, dt);
       else {
         this.steerLocal(b);
-        if (!b.inside) updateBot(b, dt, street);
+        if (!b.inside) updateBot(b, dt, street, this.city);
       }
     }
     const now = performance.now();
@@ -1159,8 +1163,8 @@ export class Engine {
     this.cam.y += (ty - this.cam.y) * k;
     const halfW = this.vw / 2 / this.zoom;
     const halfH = this.vh / 2 / this.zoom;
-    const ww = (this.scene ? this.scene.r.w : W) * TILE;
-    const wh = (this.scene ? this.scene.r.h + 0.6 : H) * TILE;
+    const ww = (this.scene ? this.scene.r.w : this.city.size.w) * TILE;
+    const wh = (this.scene ? this.scene.r.h + 0.6 : this.city.size.h) * TILE;
     this.cam.x = halfW * 2 >= ww ? ww / 2 : Math.max(halfW, Math.min(ww - halfW, this.cam.x));
     this.cam.y = halfH * 2 >= wh ? wh / 2 : Math.max(halfH, Math.min(wh - halfH, this.cam.y));
 
@@ -1255,8 +1259,8 @@ export class Engine {
   /** Someone's on a zebra, or waiting at its kerb wanting to cross: traffic should stop. */
   private zebraDemand(): boolean[] {
     const p = this.player;
-    return ZEBRAS.map((z, i) => {
-      const rd = ROADS[z.road];
+    return this.city.traffic.zebras.map((z, i) => {
+      const rd = this.city.traffic.roads[z.road];
       const inX = (x: number) => x >= z.x0 - 0.15 && x < z.x1 + 0.15;
       const onIt = (x: number, y: number) => inX(x) && y >= rd.y0 - 0.1 && y < rd.y1 + 0.1;
       if (!this.scene && onIt(p.x, p.y)) return true;
@@ -1265,7 +1269,7 @@ export class Engine {
       for (const b of this.bots) {
         if (b.inside) continue;
         if (onIt(b.x, b.y)) return true;
-        if (b.waitRoad === z.road && zebraAt(b.x, z.road) === i) return true;
+        if (b.waitRoad === z.road && zebraAt(b.x, z.road, this.city) === i) return true;
       }
       for (const r of this.remotes.values()) if (!r.p.room && onIt(r.rx, r.ry)) return true;
       return false;
@@ -1274,7 +1278,7 @@ export class Engine {
 
   private updateAmbient(dt: number) {
     // traffic: brake for anyone in the road, stop at zebras when someone's crossing or waiting
-    stepVehicles(this.vehicles, this.pedestrians(), this.zebraDemand(), dt);
+    stepVehicles(this.vehicles, this.pedestrians(), this.zebraDemand(), dt, this.city);
     // pigeons
     for (const g of this.pigeons) {
       if (g.fly > 0) {
@@ -1282,7 +1286,7 @@ export class Engine {
         g.x += g.vx * dt;
         g.y += g.vy * dt;
         if (g.fly <= 0) {
-          if (isSolid(Math.floor(g.x), Math.floor(g.y)) || g.x < 1 || g.x > W - 1 || g.y < 3 || g.y > H - 1) g.fly = 0.6;
+          if (isSolidIn(this.city, Math.floor(g.x), Math.floor(g.y)) || g.x < 1 || g.x > this.city.size.w - 1 || g.y < 3 || g.y > this.city.size.h - 1) g.fly = 0.6;
         }
       } else {
         const scare = (!this.scene && Math.hypot(g.x - this.player.x, g.y - this.player.y) < 1.4) || this.bots.some((b) => !b.inside && Math.hypot(g.x - b.x, g.y - b.y) < 0.9);
@@ -1301,7 +1305,7 @@ export class Engine {
     // train
     if (this.train.x > -9000) {
       this.train.x += 360 * dt;
-      if (this.train.x > W * TILE + 50) {
+      if (this.train.x > this.city.size.w * TILE + 50) {
         this.train.x = -9999;
         this.train.next = this.t + 30 + Math.random() * 40;
       }
@@ -1345,7 +1349,7 @@ export class Engine {
 
     // tap marker
     // spot markers (park bits, bus stop)
-    for (const sp of spots) if (vis(sp.x * TILE, sp.y * TILE)) this.spotMarker(sp, this.nearby === sp);
+    for (const sp of this.city.spots) if (vis(sp.x * TILE, sp.y * TILE)) this.spotMarker(sp, this.nearby === sp);
 
     if (this.tap && this.t - this.tap.t < 0.6) {
       const k = (this.t - this.tap.t) / 0.6;
@@ -1357,7 +1361,7 @@ export class Engine {
     }
     // nearby door highlight
     if (this.nearby) {
-      const f = doorFront(this.nearby);
+      const f = doorFrontOf(this.nearby);
       ctx.fillStyle = `rgba(255,230,90,${0.25 + Math.sin(this.t * 5) * 0.1})`;
       ctx.beginPath();
       ctx.ellipse(f.x * TILE, (f.y - 0.1) * TILE, 15, 7, 0, 0, Math.PI * 2);
@@ -1381,7 +1385,7 @@ export class Engine {
     }
 
     // guide arrow bobbing over the door you're meant to go to
-    const gt = !this.delivery && this.guideTarget ? doorFront(this.guideTarget) : null;
+    const gt = !this.delivery && this.guideTarget ? doorFrontOf(this.guideTarget) : null;
     if (gt && this.nearby !== this.guideTarget) {
       const bounce = Math.abs(Math.sin(this.t * 3.2)) * -7;
       const gx = gt.x * TILE;
@@ -1406,7 +1410,7 @@ export class Engine {
       ctx.fill();
     }
 
-    for (const bb of billboards) if (vis(bb.x * TILE, bb.y * TILE, 200)) drawBillboard(ctx, bb, this.t, this.hoverBillboard === bb.id);
+    for (const bb of this.city.billboards) if (vis(bb.x * TILE, bb.y * TILE, 200)) drawBillboard(ctx, bb, this.t, this.hoverBillboard === bb.id);
 
     // pigeons (grounded)
     for (const g of this.pigeons) if (g.fly <= 0 && vis(g.x * TILE, g.y * TILE)) drawPigeon(ctx, g.x * TILE, g.y * TILE, this.t + g.phase, false, g.flip);
@@ -1462,7 +1466,7 @@ export class Engine {
     // flying pigeons above people
     for (const g of this.pigeons) if (g.fly > 0 && vis(g.x * TILE, g.y * TILE)) drawPigeon(ctx, g.x * TILE, g.y * TILE, this.t, true, g.flip);
 
-    // night + lamps (follows the real sky over London, give or take the season)
+    // night + this.city.lamps (follows the real sky over London, give or take the season)
     const c = london();
     const h = c.hh + c.mm / 60;
     const summer = c.month >= 4 && c.month <= 9;
@@ -1477,7 +1481,7 @@ export class Engine {
         ctx.setTransform(S, 0, 0, S, -left * S, -top * S);
         ctx.globalCompositeOperation = 'lighter';
         ctx.globalAlpha = dark * 0.85;
-        for (const l of lamps) if (vis(l.x * TILE, l.y * TILE, 120)) ctx.drawImage(this.glow, l.x * TILE - 70, l.y * TILE - 70 - 20, 140, 140);
+        for (const l of this.city.lamps) if (vis(l.x * TILE, l.y * TILE, 120)) ctx.drawImage(this.glow, l.x * TILE - 70, l.y * TILE - 70 - 20, 140, 140);
         ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
       }
@@ -1486,11 +1490,11 @@ export class Engine {
     // name tags & bubbles on top of the lighting
     ctx.setTransform(S, 0, 0, S, -left * S, -top * S);
     for (const e of ents) e.tag();
-    // "👥 3" over buildings with people inside
-    for (const b of buildings) {
+    // "👥 3" over this.city.buildings with people inside
+    for (const b of this.city.buildings) {
       const n = this.occupancy(b.id);
       if (!n) continue;
-      const f = doorFront(b);
+      const f = doorFrontOf(b);
       if (vis(f.x * TILE, f.y * TILE)) this.badge(f.x + 0.85, f.y - 1.3, `👥 ${n}`);
     }
 

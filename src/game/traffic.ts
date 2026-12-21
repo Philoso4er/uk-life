@@ -1,55 +1,65 @@
 // Road rules (layout from the active city's def; Peckwell today). Pedestrians keep to the pavement, cross at zebras or at the junction, and
 // look for a gap first; drivers ease off for anyone in the road and stop for people waiting at a zebra.
 // Everything here is pure data + maths so it can be unit-tested without a canvas.
-import { T, type Road, type Zebra } from './city';
+import { T, type CityDef, type Road, type Zebra } from './city';
 import { ACTIVE_CITY } from './cities';
 import type { Vehicle } from './render';
 
 export type { Road, Zebra };
-const W = ACTIVE_CITY.size.w;
-const tiles = ACTIVE_CITY.tiles;
 
-/** Albion Road (north) and the High Street — layout lives in the city def. They drive on the left: eastbound in the top lane. */
+/** Active city's roads (compatibility); new code passes a CityDef. They drive on the left: eastbound in the top lane. */
 export const ROADS = ACTIVE_CITY.traffic.roads;
 export const ZEBRAS = ACTIVE_CITY.traffic.zebras;
-/** The cross street (Station Approach) has no through traffic; the junction mouths line up with the main roads' pavements. */
-const CROSS = ACTIVE_CITY.traffic.crossStreet;
-const CROSS_X0 = CROSS?.x0 ?? -1;
-const CROSS_X1 = CROSS?.x1 ?? -1;
-const CROSS_KERB_ROWS = new Set(CROSS?.kerbRows ?? []);
 
-export const roadAt = (y: number) => {
-  for (let i = 0; i < ROADS.length; i++) if (y >= ROADS[i].y0 && y < ROADS[i].y1) return i;
+export const roadAt = (y: number, city: CityDef = ACTIVE_CITY) => {
+  const roads = city.traffic.roads;
+  for (let i = 0; i < roads.length; i++) if (y >= roads[i].y0 && y < roads[i].y1) return i;
   return -1;
 };
-export const zebraAt = (x: number, road: number) => ZEBRAS.findIndex((z) => z.road === road && x >= z.x0 - 0.15 && x < z.x1 + 0.15);
+export const zebraAt = (x: number, road: number, city: CityDef = ACTIVE_CITY) =>
+  city.traffic.zebras.findIndex((z) => z.road === road && x >= z.x0 - 0.15 && x < z.x1 + 0.15);
 
 // ---------------------------------------------------------------- path costs
 export type CostMode = 'plain' | 'ped' | 'player';
-const pedCost = new Float32Array(tiles.length);
-const playerCost = new Float32Array(tiles.length);
-(function build() {
+const costCache = new WeakMap<CityDef, { ped: Float32Array; player: Float32Array }>();
+function costsFor(city: CityDef) {
+  let c = costCache.get(city);
+  if (c) return c;
+  const W = city.size.w;
+  const tiles = city.tiles;
+  // The cross street (Peckwell: Station Approach) has no through traffic; the
+  // junction mouths line up with the main roads' pavements.
+  const cross = city.traffic.crossStreet;
+  const cx0 = cross?.x0 ?? -1;
+  const cx1 = cross?.x1 ?? -1;
+  const kerbRows = new Set(cross?.kerbRows ?? []);
+  const ped = new Float32Array(tiles.length);
+  const player = new Float32Array(tiles.length);
   for (let i = 0; i < tiles.length; i++) {
     const x = i % W;
     const y = (i / W) | 0;
     const t = tiles[i];
-    const r = roadAt(y + 0.5);
-    let ped = t === T.Grass ? 2 : t === T.Soil ? 3 : 1;
+    const r = roadAt(y + 0.5, city);
+    let p = t === T.Grass ? 2 : t === T.Soil ? 3 : 1;
     let pl = 1;
     if (r >= 0) {
-      pl = zebraAt(x + 0.5, r) >= 0 ? 1 : 2.2;
-      ped = zebraAt(x + 0.5, r) >= 0 ? 1.5 : x === CROSS_X0 - 1 || x === CROSS_X1 ? 3 : 30;
-    } else if (CROSS && x >= CROSS_X0 && x < CROSS_X1 && y >= CROSS.minY) {
-      ped = CROSS_KERB_ROWS.has(y) ? 1.2 : 8;
+      pl = zebraAt(x + 0.5, r, city) >= 0 ? 1 : 2.2;
+      p = zebraAt(x + 0.5, r, city) >= 0 ? 1.5 : x === cx0 - 1 || x === cx1 ? 3 : 30;
+    } else if (cross && x >= cx0 && x < cx1 && y >= cross.minY) {
+      p = kerbRows.has(y) ? 1.2 : 8;
     }
-    pedCost[i] = ped;
-    playerCost[i] = pl;
+    ped[i] = p;
+    player[i] = pl;
   }
-})();
-export function tileCost(mode: CostMode, x: number, y: number) {
+  c = { ped, player };
+  costCache.set(city, c);
+  return c;
+}
+export function tileCost(mode: CostMode, x: number, y: number, city: CityDef = ACTIVE_CITY) {
   if (mode === 'plain') return 1;
-  const i = y * W + x;
-  return mode === 'ped' ? pedCost[i] : playerCost[i];
+  const c = costsFor(city);
+  const i = y * city.size.w + x;
+  return mode === 'ped' ? c.ped[i] : c.player[i];
 }
 
 // ---------------------------------------------------------------- vehicles
@@ -83,7 +93,8 @@ const COMFORT = 7;
  * says someone's on or waiting at zebra i. Drivers pick a speed they can stop from in the space ahead,
  * and never move into anyone.
  */
-export function stepVehicles(vs: Car[], people: Person[], zebraDemand: boolean[], dt: number) {
+export function stepVehicles(vs: Car[], people: Person[], zebraDemand: boolean[], dt: number, city: CityDef = ACTIVE_CITY) {
+  const W = city.size.w;
   for (const v of vs) {
     const half = vehHalf(v.kind);
     const hw = vehHalfW(v.kind);
@@ -99,8 +110,8 @@ export function stepVehicles(vs: Car[], people: Person[], zebraDemand: boolean[]
       if (ahead < -half) continue; // already behind the front bumper's sweep
       space = Math.min(space, ahead - half - PERSON_R - 0.9);
     }
-    const road = roadAt(v.y);
-    ZEBRAS.forEach((z, i) => {
+    const road = roadAt(v.y, city);
+    city.traffic.zebras.forEach((z, i) => {
       if (z.road !== road || !zebraDemand[i]) return;
       const edge = v.dir > 0 ? z.x0 : z.x1;
       const ahead = (edge - v.x) * v.dir - half;
@@ -133,8 +144,8 @@ export function stepVehicles(vs: Car[], people: Person[], zebraDemand: boolean[]
  * A car is fine if it has already passed, or it's stopped a decent way off, or it's far enough away
  * that we'll be across (with a second to spare) before it gets here.
  */
-export function gapClear(vs: Car[], road: number, x0: number, x1: number, speed: number, laneDist = 2.2) {
-  const r = ROADS[road];
+export function gapClear(vs: Car[], road: number, x0: number, x1: number, speed: number, laneDist = 2.2, city: CityDef = ACTIVE_CITY) {
+  const r = city.traffic.roads[road];
   const xa = Math.min(x0, x1) - 0.5;
   const xb = Math.max(x0, x1) + 0.5;
   const crossTime = Math.hypot(x1 - x0, laneDist) / Math.max(0.5, speed);

@@ -1,4 +1,31 @@
-import { H, T, TILE, W, bandstand, benches, billboards, buildings, idx, lamps, pond, tiles, trees, type Billboard, type Building } from './world';
+import { T, TILE, tileIndex, type Billboard, type Building, type CityDef } from './city';
+import { ACTIVE_CITY } from './cities';
+
+// The city currently being drawn. prerenderWorld/billboardAt set it; drawing is
+// synchronous, so module state is safe (same pattern as pathfind's grid).
+let C: CityDef = ACTIVE_CITY;
+let W = C.size.w;
+let H = C.size.h;
+let tiles = C.tiles;
+let buildings = C.buildings;
+let trees = C.trees;
+let lamps = C.lamps;
+let benches = C.benches;
+let pond = C.pond!;
+let bandstand = C.bandstand!;
+const idx = (x: number, y: number) => tileIndex(C, x, y);
+function useCity(city: CityDef) {
+  C = city;
+  W = city.size.w;
+  H = city.size.h;
+  tiles = city.tiles;
+  buildings = city.buildings;
+  trees = city.trees;
+  lamps = city.lamps;
+  benches = city.benches;
+  pond = city.pond!;
+  bandstand = city.bandstand!;
+}
 
 export const FONT = '"Rubik", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
@@ -25,7 +52,8 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxW: number, size
 }
 
 /** Pre-render the static world (ground, buildings, trees) at `scale` device px per world px. */
-export function prerenderWorld(scale: number): HTMLCanvasElement {
+export function prerenderWorld(scale: number, city: CityDef = ACTIVE_CITY): HTMLCanvasElement {
+  useCity(city);
   const c = document.createElement('canvas');
   c.width = Math.round(W * TILE * scale);
   c.height = Math.round(H * TILE * scale);
@@ -865,4 +893,4 @@ export function makeGlow(): HTMLCanvasElement {
   return c;
 }
 
-export const billboardAt = (wx: number, wy: number) => billboards.find((b) => wx >= b.x - 0.2 && wx <= b.x + b.w + 0.2 && wy >= b.y - 0.2 && wy <= b.y + b.h + 0.3);
+export const billboardAt = (wx: number, wy: number, city: CityDef = ACTIVE_CITY) => city.billboards.find((b) => wx >= b.x - 0.2 && wx <= b.x + b.w + 0.2 && wy >= b.y - 0.2 && wy <= b.y + b.h + 0.3);

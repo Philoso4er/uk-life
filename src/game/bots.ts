@@ -1,8 +1,9 @@
 import { avatarForName, randomAvatar } from './avatar';
-import { findPath } from './pathfind';
-import { ROADS, gapClear, hitsAnyVehicle, roadAt, type Car } from './traffic';
+import { findPath, streetGrid } from './pathfind';
+import { gapClear, hitsAnyVehicle, roadAt, type Car } from './traffic';
 import type { Avatar, Facing, Gender } from './types';
-import { H, NPC_SPOTS, T, W, isSolid, tiles } from './world';
+import { T, isSolidIn, type CityDef } from './city';
+import { ACTIVE_CITY } from './cities';
 
 export const BOT_NAMES = ['Big Tel', 'Auntie Bev', 'Tomasz', 'Priya', 'Gary & dog', 'Josh (Fleecems)', 'Nan', 'Kev', 'Siobhan', 'Femi', 'Hamza', 'Posh Rupert'];
 /** Each local's gender (and so their pronouns and build). Their look is still seeded by name. */
@@ -106,40 +107,43 @@ const freshBot = (id: string, name: string, avatar: Avatar, x: number, y: number
 });
 
 /** Named regulars. Each name always has the same face, so the feed, DMs and the street agree. */
-export function makeBots(n: number, exclude: string[] = []): Bot[] {
+export function makeBots(n: number, exclude: string[] = [], city: CityDef = ACTIVE_CITY): Bot[] {
   const ex = new Set(exclude.map((x) => x.trim().toLowerCase()));
   const names = BOT_NAMES.filter((x) => !ex.has(x.toLowerCase()))
     .sort(() => Math.random() - 0.5)
     .slice(0, n);
   return names.map((name, i) => {
-    const s = NPC_SPOTS[(i * 5) % NPC_SPOTS.length];
+    const s = city.npcSpots[(i * 5) % city.npcSpots.length];
     return freshBot('npc-' + i, name, npcAvatar(name), s.x, s.y, 1.6 + Math.random() * 1.1);
   });
 }
 
 /** Unnamed passers-by who mostly just walk the high streets (and cross them). */
-export function makeWalkers(n: number): Bot[] {
+export function makeWalkers(n: number, city: CityDef = ACTIVE_CITY): Bot[] {
   return Array.from({ length: n }, (_, i) => {
-    const s = pavementPoint();
+    const s = pavementPoint(city);
     return freshBot('walker-' + i, '', randomAvatar(), s.x, s.y, 1.5 + Math.random() * 1.0, true);
   });
 }
 
-function pavementPoint() {
+function pavementPoint(city: CityDef) {
+  const { w: W, h: H } = city.size;
+  // bias towards the main roads so people actually cross them
+  const rows = city.traffic.pavementRows ?? city.traffic.roads.flatMap((r) => [r.y0 - 1, r.y1]);
   for (let k = 0; k < 200; k++) {
-    // bias towards the two main roads so people actually cross them
-    const y = Math.random() < 0.75 ? [9, 12, 18, 19, 22, 23][Math.floor(Math.random() * 6)] : Math.floor(Math.random() * H);
+    const y = Math.random() < 0.75 && rows.length ? rows[Math.floor(Math.random() * rows.length)] : Math.floor(Math.random() * H);
     const x = 1 + Math.floor(Math.random() * (W - 2));
-    const t = tiles[y * W + x];
-    if ((t === T.Pave || t === T.Plaza) && roadAt(y + 0.5) < 0 && !isSolid(x, y)) return { x: x + 0.5, y: y + 0.5 };
+    const t = city.tiles[y * W + x];
+    if ((t === T.Pave || t === T.Plaza) && roadAt(y + 0.5, city) < 0 && !isSolidIn(city, x, y)) return { x: x + 0.5, y: y + 0.5 };
   }
-  return { x: 5, y: 19.5 };
+  return { x: city.spawn.x, y: city.spawn.y };
 }
 
 /** Distance from the kerb edge that walkers wait at. */
 export const KERB = 0.35;
 
-export function updateBot(b: Bot, dt: number, street: StreetView) {
+export function updateBot(b: Bot, dt: number, street: StreetView, city: CityDef = ACTIVE_CITY) {
+  const ROADS = city.traffic.roads;
   if (b.wait > 0) {
     b.wait -= dt;
     b.moving = false;
@@ -147,8 +151,8 @@ export function updateBot(b: Bot, dt: number, street: StreetView) {
   }
   if (!b.path.length) {
     b.phone = false;
-    const target = b.ambient && Math.random() < 0.8 ? pavementPoint() : NPC_SPOTS[Math.floor(Math.random() * NPC_SPOTS.length)];
-    const p = findPath(b.x, b.y, target.x + (Math.random() - 0.5) * 0.6, target.y, 'ped');
+    const target = b.ambient && Math.random() < 0.8 ? pavementPoint(city) : city.npcSpots[Math.floor(Math.random() * city.npcSpots.length)];
+    const p = findPath(b.x, b.y, target.x + (Math.random() - 0.5) * 0.6, target.y, 'ped', streetGrid(city), city);
     b.path = p ?? [];
     if (!b.path.length) b.wait = 1;
     return;
@@ -174,7 +178,7 @@ export function updateBot(b: Bot, dt: number, street: StreetView) {
         const far = fromNorth ? rd.y1 : rd.y0;
         const k = Math.abs(dy) > 1e-3 ? (far - b.y) / dy : 1;
         const exitX = k >= 0 && k <= 1 ? b.x + dx * k : t.x;
-        if (gapClear(street.vehicles, r, b.x, exitX, b.speed, rd.y1 - rd.y0 + KERB * 2)) {
+        if (gapClear(street.vehicles, r, b.x, exitX, b.speed, rd.y1 - rd.y0 + KERB * 2, city)) {
           b.crossing = r;
           b.kerb = 0;
           b.waitRoad = -1;
@@ -195,7 +199,7 @@ export function updateBot(b: Bot, dt: number, street: StreetView) {
         }
       }
     }
-  } else if (roadAt(b.y) < 0) {
+  } else if (roadAt(b.y, city) < 0) {
     const rd = ROADS[b.crossing];
     if (b.y < rd.y0 - KERB - 0.05 || b.y > rd.y1 + KERB + 0.05) b.crossing = -1;
   }

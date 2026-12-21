@@ -3,7 +3,7 @@
 // rules, relationships, minigames, net transport) stay city-agnostic and read
 // the active city. Stage 1 of the Middlesbrough plan: Peckwell extracted with
 // zero behaviour change; world.ts is a compatibility shim over PECKWELL.
-import type { HomeId, JobId } from './types';
+import type { Avatar, Facing, Gender, HomeId, JobId } from './types';
 
 export const TILE = 32;
 
@@ -41,11 +41,31 @@ export type BuildingKind =
   | 'spot'
   | 'decor';
 
+/**
+ * Venue template key: which action set / interior template a place uses.
+ * Usually the building kind; `decor` and `spot` are too coarse (a library and
+ * a pawn shop are both decor), so those buildings name a finer venue.
+ * A Boro bakery is kind+venue 'bakery' and reuses the bakery template as-is.
+ */
+export type VenueKind =
+  | BuildingKind
+  | 'library'
+  | 'launderette'
+  | 'charity'
+  | 'pawn'
+  | 'terrace'
+  | 'pond'
+  | 'bandstand'
+  | 'allotments'
+  | 'busstop';
+
 export interface Building {
   id: string;
   name: string;
   sign: string;
   kind: BuildingKind;
+  /** action/interior template; defaults to `kind` (see VenueKind) */
+  venue?: VenueKind;
   x: number;
   y: number;
   w: number;
@@ -136,6 +156,88 @@ export interface Job {
   desc: string;
 }
 
+// ------------------------------------------------------------ interiors (data shapes)
+// The room data model lives here so a CityDef can carry per-building flavour
+// overrides; templates + drawing live in interiors.ts, which re-exports these.
+export type FurnKind =
+  | 'counter' | 'case' | 'bar' | 'till' | 'taps' | 'coffee' | 'table' | 'chair' | 'stool' | 'shelf' | 'fridge' | 'sofa' | 'armchair' | 'bed' | 'tv'
+  | 'kitchen' | 'shower' | 'washer' | 'dryer' | 'pool' | 'fire' | 'desk' | 'pcs' | 'plant' | 'rug' | 'barberchair' | 'mirror' | 'books'
+  | 'treadmill' | 'weights' | 'ticketmachine' | 'barrier' | 'screens' | 'sign' | 'radiator' | 'bench' | 'quizmachine' | 'rack' | 'board'
+  | 'dog' | 'cat' | 'bike' | 'door' | 'meter' | 'mould' | 'window' | 'bin' | 'watercooler' | 'escalator' | 'map';
+
+export interface Furn {
+  k: FurnKind;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** main colour */
+  c?: string;
+  /** label / sign text */
+  label?: string;
+  /** solid (default: true for most things, false for flat or wall-mounted ones) */
+  solid?: boolean;
+  /** tapping it uses this spot */
+  use?: string;
+}
+
+export type Special = 'jobs' | 'travel' | 'homes' | 'barber' | 'shift';
+export interface UseSpot {
+  id: string;
+  label: string;
+  emoji: string;
+  /** where you stand to use it */
+  at: [number, number];
+  face: Facing;
+  /** action ids done here (filtered to what exists at this place) */
+  actions?: string[];
+  /** also takes every action of the place that no other spot claims */
+  rest?: boolean;
+  special?: Special;
+}
+
+export interface Staff {
+  name: string;
+  role: string;
+  gender: Gender;
+  at: [number, number];
+  face: Facing;
+  look?: Partial<Avatar>;
+  bio: string;
+}
+
+export interface Interior {
+  /** the building id (also the multiplayer "room") */
+  id: string;
+  title: string;
+  w: number;
+  h: number;
+  floor: 'wood' | 'check' | 'carpet' | 'lino' | 'tile' | 'concrete';
+  floorC: [string, string];
+  wallC: string;
+  trimC: string;
+  exit: number;
+  furn: Furn[];
+  uses: UseSpot[];
+  staff: Staff[];
+  /** where locals stand / sit */
+  hang: [number, number][];
+  /** pub carpet, posh tiles… */
+  mood?: 'warm' | 'cool' | 'bright';
+}
+
+/** Per-city wording/price tweaks over a shared venue action template. */
+export interface ActionFlavour {
+  label?: string;
+  note?: string;
+  emoji?: string;
+  cost?: number;
+  lines?: string[];
+}
+
+/** Per-building tweaks over a shared venue interior template. */
+export type InteriorFlavour = Partial<Omit<Interior, 'id'>>;
+
 export interface CityDef {
   id: string; // 'peckwell' | 'middlesbrough' | …
   name: string; // 'Peckwell, London'
@@ -165,6 +267,8 @@ export interface CityDef {
     zebras: Zebra[];
     /** north–south cross street with no through traffic, if the city has one */
     crossStreet?: { x0: number; x1: number; kerbRows: number[]; minY: number };
+    /** pavement rows ambient walkers favour (defaults to the roads' kerb rows) */
+    pavementRows?: number[];
   };
   homes: Record<HomeId, Home>;
   jobs: Record<JobId, Job>;
@@ -184,6 +288,14 @@ export interface CityDef {
   };
   /** Supabase Realtime channel for this city's presence/broadcast */
   channel: string;
+  /**
+   * Flavour overrides over the shared venue templates, keyed by action id
+   * (or `actionId@buildingId` for one building). This is where a city's
+   * local jokes/prices live — e.g. Peckwell's £7.20 pint, Oyster top-up.
+   */
+  actionFlavour?: Record<string, ActionFlavour>;
+  /** Per-building interior overrides over the venue template, keyed by building id. */
+  interiorFlavour?: Record<string, InteriorFlavour>;
 }
 
 // ------------------------------------------------------------ generic helpers
@@ -203,3 +315,6 @@ export const inParkOf = (city: CityDef, x: number, y: number) =>
   !!city.park && x >= city.park.x0 && x < city.park.x1 && y >= city.park.y0 && y < city.park.y1;
 
 export const buildingIn = (city: CityDef, id: string) => city.places.find((b) => b.id === id)!;
+
+/** Which action/interior template a place uses. */
+export const venueOf = (b: Building): VenueKind => b.venue ?? b.kind;

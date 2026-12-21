@@ -60,7 +60,7 @@ describe('Jobcentre opening hours', () => {
     expect(placeOpen('jobcentre', T(0, 8))).toBe(false);
     expect(placeOpen('jobcentre', T(4, 17))).toBe(false);
     expect(placeOpen('jobcentre', T(5, 12))).toBe(false);
-    expect(PLACE_HOURS.jobcentre.label).toMatch(/9am/);
+    expect(PLACE_HOURS.jobcentre!.label).toMatch(/9am/);
   });
   it('blocks the counter when shut, but the window board and online claim still work', () => {
     expect(blockReason(s, a('ticket'), ctx(T(6, 12)))).toMatch(/Shut/);
