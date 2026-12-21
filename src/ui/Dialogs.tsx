@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { INTERCITY_FARE, jobTitle, levelPay, money, shiftAvailability } from '../game/economy';
 import { ACTIVE_CITY, CITY_OPTIONS } from '../game/cities';
+import { journeyLabel } from '../game/worldmap';
 import type { CityDef } from '../game/city';
 import type { SaveState, HomeId, JobId } from '../game/types';
 import type { Billboard } from '../game/world';
@@ -117,6 +118,7 @@ export function TravelList({
   onTravel,
   city = ACTIVE_CITY,
   onTravelCity,
+  onOpenWorldMap,
 }: {
   from: string;
   snap: Snapshot;
@@ -124,6 +126,7 @@ export function TravelList({
   city?: CityDef;
   /** intercity train to another playable city (station menu, stage 3) */
   onTravelCity?: (cityId: string) => void;
+  onOpenWorldMap?: () => void;
 }) {
   const here = city.stations.find((s) => s.id === from)!;
   const fare = city.travelFare;
@@ -156,12 +159,15 @@ export function TravelList({
       </ul>
       {snap.oyster < fare ? <p className="warn">The barrier beeps at you. “SEEK ASSISTANCE.” Top up at {city.id === 'peckwell' ? 'Kwik Mart' : 'the corner shop'}.</p> : null}
       <div className="section-label">🚆 Further afield</div>
+      {onOpenWorldMap ? (
+        <button className="btn btn-ghost wide" onClick={onOpenWorldMap}>🗺️ See the UK map, districts & who’s where</button>
+      ) : null}
       <ul className="item-list">
         {elsewhere.map((c) => (
           <li key={c.id} className={'item' + (c.available ? '' : ' locked')}>
             <div className="item-main">
               <div className="item-name">{c.name}</div>
-              <div className="item-note">{c.available ? `${c.tagline} One character, free travel — your home and job here will be waiting when you get back.` : `${c.tagline} Trains aren't running yet (engineering works, obviously).`}</div>
+              <div className="item-note">{c.available ? `${c.tagline} ${journeyLabel(city.id, c.id)} · ${snap.worldCounts[c.id] ?? 0} online there now. One character, free travel — your home and job here will be waiting when you get back.` : `${c.tagline} Trains aren't running yet (engineering works, obviously).`}</div>
             </div>
             <button className="btn btn-primary" disabled={!c.available || snap.money < INTERCITY_FARE} onClick={() => onTravelCity?.(c.id)}>
               {c.available ? `Train · ${money(INTERCITY_FARE)}` : 'Coming soon'}

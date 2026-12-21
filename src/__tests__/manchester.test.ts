@@ -27,11 +27,19 @@ describe('Manchester city def', () => {
       expect(CITY_OPTIONS.find((c) => c.id === id)?.available).toBe(false);
   });
 
-  it('has ~30 venues, spawn at Piccadilly, Manchester economy between Boro and Peckwell', () => {
+  it('has ~40 venues, spawn at Piccadilly, Manchester economy between Boro and Peckwell', () => {
     const venues = M.buildings.filter((b) => b.kind !== 'home');
-    expect(venues.length).toBeGreaterThanOrEqual(28);
-    expect(venues.length).toBeLessThanOrEqual(32);
-    expect(M.size).toEqual({ w: 64, h: 48 });
+    expect(venues.length).toBeGreaterThanOrEqual(38);
+    expect(venues.length).toBeLessThanOrEqual(42);
+    // Append-only expansion: original 64×48 slice plus Didsbury & Chorlton
+    // rows to the south. No pre-expansion coordinate moved, so saved
+    // pos/posByCity values stay valid.
+    expect(M.size).toEqual({ w: 64, h: 60 });
+    expect(M.buildings.find((b) => b.id === 'piccadilly')).toMatchObject({ x: 34, y: 5 });
+    expect(M.buildings.find((b) => b.id === 'curry-mile')).toMatchObject({ x: 34, y: 36 });
+    for (const id of ['didsbury-books', 'burton-cafe', 'chorlton-deli', 'didsbury-arms'])
+      expect(M.buildings.find((b) => b.id === id)?.y).toBeGreaterThanOrEqual(48);
+    expect(M.spots.map((s) => s.id)).toContain('tramstop-didsbury');
     expect(M.spawn).toEqual(doorFrontOf(M.buildings.find((b) => b.id === 'piccadilly')!));
     expect(M.economy.pint).toBe(4.5);
     expect(M.economy.fare).toBe(2);

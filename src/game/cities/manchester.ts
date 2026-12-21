@@ -10,7 +10,7 @@ import { T, type Billboard, type Building, type CityDef, type Furn, type Home, t
 import type { HomeId, JobId } from '../types';
 
 const W = 64;
-const H = 48;
+const H = 60; // 48 original rows + 12 appended southern rows (Didsbury & Chorlton); existing coordinates never move
 
 const B = (b: Building) => b;
 
@@ -60,6 +60,16 @@ export const buildings: Building[] = [
   B({ id: 'depot-manc', name: 'Tram & Bus Depot', sign: 'TRAM & BUS DEPOT', kind: 'tube', venue: 'busgarage', tube: 'depot-manc', x: 42, y: 36, w: 8, h: 5, door: 4, facade: '#8b2222', roof: '#3c3f44', signBg: '#f2b705', signFg: '#111111', blurb: 'Home of the 142 and the trams. Drivers wanted. Must tolerate “does this go to town?” on a bus that says MANCHESTER.' }),
   B({ id: 'terrace-manc1', name: 'Fallowfield Terrace', sign: '', kind: 'decor', venue: 'terrace', x: 51, y: 36, w: 5, h: 5, door: 2, facade: '#b5654a', roof: '#4f4545', signBg: '#000', signFg: '#fff', blurb: 'Student terrace. Bins out on the wrong day, every week, with confidence.' }),
   B({ id: 'terrace-manc2', name: 'Fallowfield Terrace', sign: '', kind: 'decor', venue: 'terrace', x: 57, y: 36, w: 5, h: 5, door: 2, facade: '#a85a45', roof: '#4f4545', signBg: '#000', signFg: '#fff', blurb: 'A sofa in the front garden. It has been there since freshers’ week. It lives there now.' }),
+
+  // ---- Didsbury & Chorlton (appended district, south of the canal; north-facing) ----
+  B({ id: 'didsbury-books', face: 'N', name: 'Didsbury-ish Books & Charity', sign: 'BOOKS & CHARITY', kind: 'decor', venue: 'charity', x: 2, y: 50, w: 6, h: 5, door: 3, facade: '#3f8f6a', roof: '#57575d', signBg: '#ffffff', signFg: '#3f8f6a', blurb: 'Charity-shop gold: first editions, a wedding dress, and a jumper that definitely belonged to a lecturer.' }),
+  B({ id: 'burton-cafe', face: 'N', name: 'Burton Road-ish Café', sign: 'BURTON ROAD-ISH CAFÉ', kind: 'cafe', x: 9, y: 50, w: 6, h: 5, door: 3, facade: '#7b1730', roof: '#4b4b52', signBg: '#7b1730', signFg: '#f6e7c1', awning: '#7b1730', blurb: 'Leafy high-street café. Flat whites, prams in formation, laptops writing the next big thing.' }),
+  B({ id: 'chorlton-deli', face: 'N', name: 'Chorlton-ish Deli & Grocer', sign: 'CHORLTON-ISH DELI', kind: 'cornershop', x: 16, y: 50, w: 6, h: 5, door: 3, facade: '#2f8f4e', roof: '#55585e', signBg: '#14532d', signFg: '#ffffff', awning: '#2f8f4e', blurb: 'Sourdough, olives, emergency oat milk and a cheese counter with strong opinions.' }),
+  B({ id: 'didsbury-arms', face: 'N', name: 'The Didsbury-ish Arms', sign: 'DIDSBURY-ISH ARMS', kind: 'pub', x: 34, y: 50, w: 7, h: 5, door: 3, facade: '#4a2c14', roof: '#3d2b1f', signBg: '#2d1a0a', signFg: '#e4c46a', blurb: 'Leafy local. Sunday roasts, quiz Tuesdays, and a dog called Moss who runs the beer garden.' }),
+  B({ id: 'spin-didsbury', face: 'N', name: 'Spin City Launderette (Didsbury-ish)', sign: 'SPIN CITY LAUNDERETTE', kind: 'decor', venue: 'launderette', x: 42, y: 50, w: 5, h: 5, door: 2, facade: '#4aa3c7', roof: '#5a5d63', signBg: '#ffffff', signFg: '#1b6d8f', blurb: 'One machine works. The other is “resting”. Students from Fallowfield-ish make the pilgrimage.' }),
+  B({ id: 'terrace-dids1', face: 'N', name: 'Didsbury-ish Terrace', sign: '', kind: 'decor', venue: 'terrace', x: 48, y: 50, w: 5, h: 5, door: 2, facade: '#b5654a', roof: '#4f4545', signBg: '#000', signFg: '#fff', blurb: 'Bay windows, a skip, and a house price that makes Fallowfield-ish students go quiet.' }),
+  B({ id: 'terrace-dids2', face: 'N', name: 'Chorlton-ish Terrace', sign: '', kind: 'decor', venue: 'terrace', x: 54, y: 50, w: 5, h: 5, door: 2, facade: '#c27a55', roof: '#4f4545', signBg: '#000', signFg: '#fff', blurb: 'Bikes in the hall, herbs on the step, bins out on the correct day. Show-offs.' }),
+  B({ id: 'kwik-didsbury', face: 'N', name: 'Kwik Mart (Didsbury-ish)', sign: 'KWIK MART', kind: 'cornershop', x: 59, y: 50, w: 4, h: 5, door: 2, facade: '#2f8f4e', roof: '#55585e', signBg: '#d92b2b', signFg: '#ffffff', awning: '#2f8f4e', blurb: 'Corner shop for the leafy streets. Milk, bread, emergency purple pop.' }),
 ];
 
 const spot = (id: string, venue: VenueKind, name: string, x: number, y: number, emoji: string, blurb: string): Building => ({ id, name, sign: '', kind: 'spot', venue, x, y, w: 0, h: 0, door: 0, facade: '#000', roof: '#000', signBg: '#000', signFg: '#fff', blurb, emoji });
@@ -76,6 +86,9 @@ export const spots: Building[] = [
   spot('bandstand', 'bandstand', 'Castlefield-ish Bowl', 51.5, 46.8, '🎸', 'Outdoor bowl by the canal. Gigs in summer, five-a-side the rest of the year, jumpers for goalposts.'),
   spot('beetham-view', 'landmark', 'Beetham-ish Tower (view)', 7.5, 4.5, '🏙️', 'The tower-ish over Deansgate-ish. It hums in high wind, allegedly. It definitely looms.'),
   spot('wheel-view', 'landmark', 'The Wheel-ish (view)', 54.5, 4.5, '🎡', 'The big wheel-ish. Best view of the rain in Manchester, which is saying something.'),
+  spot('tramstop-didsbury', 'tramstop', 'Didsbury-ish Tram Stop', 32.5, 49.4, '🚊', 'End of the line south. Leafy, calm, and the board still says 2 minutes. The board is an optimist.'),
+  spot('fletcher-moss', 'landmark', 'Fletcher Moss-ish Gardens', 46.5, 58.6, '🌿', 'Botanical calm by the river-ish: rockeries, rare trees, and dog walkers who know every path.'),
+  spot('chorlton-green', 'landmark', 'Chorlton-ish Green', 10.5, 58.6, '🌳', 'Village green energy inside the city: cricket-ish, picnics, and one very confident squirrel.'),
 ];
 export const places: Building[] = [...buildings, ...spots];
 
@@ -86,6 +99,7 @@ export const billboards: Billboard[] = [
   { id: 'bb-market', name: 'Market Street Panel', x: 34.5, y: 20.1, w: 5, h: 1.9, price: 69, footfall: '~15,000 shoppers / week', blurb: 'On the shuffle route. They cannot avoid it. They have tried.' },
   { id: 'bb-oxford', name: 'Oxford Road Panel', x: 19.5, y: 29.1, w: 5, h: 1.8, price: 49, footfall: '~12,000 students / week', blurb: 'Society stalls below, your brand above. Free pens not included.' },
   { id: 'bb-canal', name: 'Canal Towpath Panel', x: 54, y: 40.1, w: 5, h: 2, price: 55, footfall: '~9,000 dog walkers & joggers / week', blurb: 'At the canal gate. Rain-proof, unlike everyone walking past it.' },
+  { id: 'bb-didsbury', name: 'Burton Road-ish Panel', x: 44, y: 49.1, w: 5, h: 1.8, price: 45, footfall: '~8,000 café-goers & dog walkers / week', blurb: 'Over the leafy high street. Pram traffic alone justifies it.' },
 ];
 
 export const stations: Station[] = [
@@ -93,6 +107,7 @@ export const stations: Station[] = [
   { id: 'tramstop-gardens', name: 'Piccadilly Gardens', line: 'Met-ish tram', color: '#f2b705' },
   { id: 'tramstop-market', name: 'Market Street', line: 'Met-ish tram', color: '#f2b705' },
   { id: 'depot-manc', name: 'Tram & Bus Depot', line: '142 & trams', color: '#14532d' },
+  { id: 'tramstop-didsbury', name: 'Didsbury-ish', line: 'Met-ish tram', color: '#f2b705' },
 ];
 export const MANC_FARE = 2;
 
@@ -152,6 +167,21 @@ export const bandstand = { x: 50, y: 43, w: 4, h: 4 };
       if (dx * dx + dy * dy <= 1.05) tiles[idx(x, y)] = T.Water;
     }
   fill(bandstand.x, bandstand.y, bandstand.x + bandstand.w - 1, bandstand.y + bandstand.h - 1, T.Solid);
+  // ---- Didsbury & Chorlton (appended rows 48–59; nothing above row 48 moves) ----
+  fill(50, 47, 51, 47, T.Path); // east canal bridge
+  fill(0, 48, W - 1, 48, T.Path); // towpath
+  fill(0, 49, W - 1, 49, T.Pave); // high-street pavement (doors face north onto it)
+  fill(0, 55, W - 1, 55, T.Pave);
+  fill(0, 56, W - 1, 57, T.Road); // Burton Road-ish
+  fill(0, 58, W - 1, 58, T.Pave);
+  fill(0, 59, W - 1, 59, T.Grass); // Fletcher Moss-ish / green edge
+  fill(29, 48, 29, 58, T.Pave); // tram spine continues south
+  fill(32, 48, 32, 58, T.Pave);
+  fill(30, 49, 31, 58, T.Road);
+  fill(29, 56, 32, 57, T.Road);
+  fill(23, 50, 28, 54, T.Plaza); // market square west of the tram spine
+  fill(0, 50, 1, 54, T.Pave);
+  fill(63, 50, 63, 54, T.Pave);
   // Buildings
   for (const b of buildings) fill(b.x, b.y, b.x + b.w - 1, b.y + b.h - 1, T.Building);
   // Billboard legs at Piccadilly Gardens
@@ -173,6 +203,8 @@ export const bandstand = { x: 50, y: 43, w: 4, h: 4 };
   parkTrees.forEach(([x, y]) => addTree(x, y, 0.8 + ((x * 7 + y) % 3) * 0.1));
   [59, 61].forEach((x) => addTree(x, 38, 0.7));
   addTree(24, 15, 0.7); addTree(28, 16, 0.7); addTree(25, 17, 0.6); addTree(27, 14, 0.6);
+  [2, 6, 14, 20, 26, 38, 44, 52, 58, 62].forEach((x) => addTree(x, 59, 0.85));
+  [4, 24, 40, 56].forEach((x) => addTree(x, 48, 0.65));
 
   for (let x = 3; x < W; x += 7) {
     if (x < 29 || x > 32) {
@@ -180,10 +212,12 @@ export const bandstand = { x: 50, y: 43, w: 4, h: 4 };
       lamps.push({ x: x + 3.5, y: 13.7 });
       lamps.push({ x: x + 0.5, y: 26.3 });
       lamps.push({ x: x + 3.5, y: 35.3 });
+      lamps.push({ x: x + 0.5, y: 49.3 });
+      lamps.push({ x: x + 3.5, y: 58.3 });
     }
   }
   [[26.5, 19.2], [30.5, 16], [30.5, 33], [14, 44], [51, 44], [8, 4.4], [56, 4.4]].forEach(([x, y]) => lamps.push({ x, y }));
-  benches.push({ x: 25, y: 18.4 }, { x: 27.5, y: 21.4 }, { x: 24.5, y: 19.4 }, { x: 14, y: 20.4 }, { x: 20, y: 44 }, { x: 44, y: 45.6 }, { x: 56, y: 45.6 }, { x: 30.5, y: 38 });
+  benches.push({ x: 25, y: 18.4 }, { x: 27.5, y: 21.4 }, { x: 24.5, y: 19.4 }, { x: 14, y: 20.4 }, { x: 20, y: 44 }, { x: 44, y: 45.6 }, { x: 56, y: 45.6 }, { x: 30.5, y: 38 }, { x: 12, y: 58.4 }, { x: 46, y: 58.4 }, { x: 20, y: 48.4 });
 })();
 
 const doorFront = (b: Building) => (b.kind === 'spot' ? { x: b.x, y: b.y } : { x: b.x + b.door + 0.5, y: b.face === 'N' ? b.y - 0.55 : b.y + b.h + 0.55 });
@@ -194,6 +228,7 @@ export const deliveryDoors: { name: string; x: number; y: number }[] = [
   ...buildings.filter((b) => b.kind === 'home' || b.id.startsWith('terrace') || b.kind === 'uni').map((b) => ({ name: b.name.replace("Mo's sofa · ", ''), ...doorFront(b) })),
   { name: 'Canal towpath bench', x: 44, y: 45.4 },
   { name: 'The library steps', ...doorFront(buildingById('central-library-manc')) },
+  { name: 'Fletcher Moss-ish bench', x: 46, y: 58.4 },
 ];
 
 export const NPC_SPOTS = [
@@ -222,12 +257,15 @@ export const JOBS: Record<JobId, Job> = {
 export const ROADS = [
   { y0: 11, y1: 13, lanes: [{ y: 11.5, dir: 1 as const }, { y: 12.5, dir: -1 as const }] },
   { y0: 27, y1: 29, lanes: [{ y: 27.5, dir: 1 as const }, { y: 28.5, dir: -1 as const }] },
+  { y0: 56, y1: 58, lanes: [{ y: 56.5, dir: 1 as const }, { y: 57.5, dir: -1 as const }] },
 ];
 export const ZEBRAS = [
   { x0: 14, x1: 16, road: 0 },
   { x0: 44, x1: 46, road: 0 },
   { x0: 14, x1: 16, road: 1 },
   { x0: 44, x1: 46, road: 1 },
+  { x0: 14, x1: 16, road: 2 },
+  { x0: 44, x1: 46, road: 2 },
 ];
 
 // ------------------------------------------------------------------ the cast
@@ -335,7 +373,7 @@ export const MANCHESTER: CityDef = {
   tagline: 'Rain, trams, rice and three. £4.50 pints.',
   size: { w: W, h: H },
   travelFare: MANC_FARE,
-  park: { x0: 0, y0: 42, x1: W - 1, y1: H - 1 },
+  park: { x0: 0, y0: 42, x1: W - 1, y1: 48 },
   tiles,
   buildings,
   spots,
@@ -355,8 +393,8 @@ export const MANCHESTER: CityDef = {
   traffic: {
     roads: ROADS,
     zebras: ZEBRAS,
-    crossStreet: { x0: 29, x1: 32, kerbRows: [10, 13, 19, 20, 26, 29, 35, 41], minY: 4 },
-    pavementRows: [4, 10, 13, 19, 20, 26, 29, 35, 41],
+    crossStreet: { x0: 29, x1: 32, kerbRows: [10, 13, 19, 20, 26, 29, 35, 41, 49, 55, 58], minY: 4 },
+    pavementRows: [4, 10, 13, 19, 20, 26, 29, 35, 41, 49, 55, 58],
   },
   economy: { pint: 4.5, fare: MANC_FARE, currencyLabel: 'tram pass', rentScale: 0.75 },
   strings: {
@@ -376,7 +414,7 @@ export const MANCHESTER: CityDef = {
     tower: { x: 4, label: 'BEETHAM-ISH TOWER' },
     wheel: { x: 58, label: 'THE WHEEL-ISH' },
     tram: [
-      { points: [[30.5, 4], [30.5, 41]] },
+      { points: [[30.5, 4], [30.5, 58]] },
       { points: [[63, 19.6], [30.5, 19.6]] },
     ],
     labels: [
@@ -389,6 +427,8 @@ export const MANCHESTER: CityDef = {
       { x: 16, y: 35.7, text: 'FALLOWFIELD-ISH' },
       { x: 46, y: 35.7, text: 'CURRY MILE-ISH' },
       { x: 44, y: 44.2, text: 'THE CANAL' },
+      { x: 14, y: 49.7, text: 'DIDSBURY & CHORLTON' },
+      { x: 46, y: 58.7, text: 'FLETCHER MOSS-ISH', size: 10 },
     ],
   },
   fakeAds: [
@@ -398,6 +438,7 @@ export const MANCHESTER: CityDef = {
     { head: 'GIG INSTITUTE', sub: 'Doors 7pm · rain queue included', bg: ['#1c1c22', '#0d0d11'], fg: '#e05fa8' },
     { head: 'PUREGRIND 24/7', sub: 'Student deal · squat rack not included', bg: ['#ff6a00', '#cc5500'], fg: '#111111' },
     { head: 'MANCHESTER COUNCIL-ISH', sub: 'Bin day is Tuesday. Probably.', bg: ['#1f3b2c', '#14271c'], fg: '#e9f5e1' },
+    { head: 'DIDSBURY-ISH BOOKS', sub: 'Charity-shop gold · wedding dress £8', bg: ['#3f8f6a', '#2c6b4f'], fg: '#ffffff' },
   ],
   guide: { bakery: 'crumbs-manc', jobcentre: 'jobcentre-manc', pub: 'su-manc', bakeryName: 'Crumbs & Co.', pubName: 'The SU Bar' },
   busStops: [
@@ -407,6 +448,8 @@ export const MANCHESTER: CityDef = {
     { id: 'manc-uni-library', name: 'Manc Uni Library', note: 'Deadline week HQ' },
     { id: 'fallowfield-share', name: 'Fallowfield-ish', note: 'Student houses, Mo’s sofa' },
     { id: 'depot-manc', name: 'Tram & Bus Depot', note: 'End of the line. Cheers drive.' },
+    { id: 'tramstop-didsbury', name: 'Didsbury-ish', note: 'Leafy south, Fletcher Moss-ish' },
+    { id: 'didsbury-arms', name: 'Burton Road-ish', note: 'Cafés, deli, the Arms' },
   ],
   stories: [
     { id: 'manc-rain', emoji: '🌧️', title: 'Proper Rain Week', blurb: 'It is raining in Manchester. Properly raining. Brollies up, coats on, and getting out and about pays extra for bravery.', bonusCat: 'life', bonus: 3 },
@@ -462,6 +505,7 @@ export const MANCHESTER: CityDef = {
     'manc-uni-library': { title: 'Manc Uni Library', staff: [{ name: 'Dr. Okafor', role: 'Librarian', gender: 'female', at: [4.5, 2.55], face: 'down', bio: 'Deadline week general. Shhh.' }] },
     'lecture-manc': { title: 'Manc Uni Lecture Block', staff: [{ name: 'Dr. Okafor', role: 'Lecturer', gender: 'female', at: [4.5, 2.55], face: 'down', bio: 'Register? Never met her.' }] },
     'met-uni': { title: 'Met-ish Uni', staff: [{ name: 'Society Sam', role: 'Societies officer', gender: 'male', at: [4.5, 2.55], face: 'down', bio: 'Three societies, one clipboard.' }] },
+    'didsbury-arms': pubInterior('The Didsbury-ish Arms', 'Ruth', 'Landlady', 'female', 'Leafy local, Sunday roasts, and Moss the dog in the beer garden.', 'ROASTS · QUIZ TUE', 'Moss'),
   },
   npcs: {
     personas,
@@ -495,10 +539,10 @@ export const MANCHESTER: CityDef = {
       'Rice-and-Three Ravi': [{ from: 11, to: 23, place: 'curry-mile' }],
       'Glitter Gary': [{ from: 12, to: 17, place: 'canal-street' }, { from: 17, to: 23, place: 'village-ish' }],
       'Josh (Fleecems Manc)': [{ from: 9, to: 17, place: 'fleecems-manc' }, { from: 17, to: 19, place: 'fallowfield-share' }],
-      'Night-Shift Nadia': [{ from: 8, to: 12, place: 'pond' }, { from: 12, to: 16, place: 'crumbs-manc' }],
+      'Night-Shift Nadia': [{ from: 8, to: 12, place: 'pond' }, { from: 12, to: 16, place: 'crumbs-manc' }, { from: 16, to: 18, place: 'fletcher-moss' }],
       Mo: [{ from: 10, to: 16, place: 'met-uni' }, { from: 16, to: 22, place: 'fallowfield-sofa' }],
     },
-    invitePlaces: ['su-manc', 'crumbs-manc', 'drizzle-coffee', 'gig-institute', 'nq-records'],
+    invitePlaces: ['su-manc', 'crumbs-manc', 'drizzle-coffee', 'gig-institute', 'nq-records', 'didsbury-arms', 'burton-cafe'],
     about: {
       'Auntie Maz': ['I know Manchester like the back of my hand, love. Gardens, canal, rice and three — that’s the holy trinity.'],
       'Red Baz': ['Red side since I was nine. Derby week I’m unbearable. Pigeons owe me chips.'],
@@ -537,6 +581,8 @@ export const MANCHESTER: CityDef = {
       'manc-uni-library': ['“Is that plug socket free?”', '“Shhh.”', '“4,000 words to go. Send help.”'],
       piccadilly: ['“London train’s delayed. Obviously.”', '“Mind the rain.”'],
       'depot-manc': ['“Does this go to town?”', '“Cheers drive.”'],
+      'didsbury-arms': ['“Roast on Sunday?”', '“Moss is in the beer garden again.”'],
+      'burton-cafe': ['“Flat white, extra hot.”', '“That’s my laptop table.”'],
     },
     ladderWorth: {
       'Auntie Maz': 3200, 'Red Baz': 1100, 'Blue Sal': 2400, 'Tram Driver Deb': 2100,

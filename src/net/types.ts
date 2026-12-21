@@ -55,6 +55,8 @@ export interface NetHandlers {
   onLeave(id: string): void;
   onSocial(m: SocialWire): void;
   onCount(n: number): void;
+  /** live headcount per playable city, from the global presence channel */
+  onWorldCounts?(counts: Record<string, number>): void;
   onStatus?(s: string): void;
 }
 
@@ -63,6 +65,8 @@ export interface Transport {
   start(me: PlayerState, h: NetHandlers): Promise<void>;
   sendState(p: PlayerState): void;
   sendSocial(m: SocialWire): void;
+  /** refresh presence payload without a position broadcast, where supported */
+  retrack?(p: PlayerState): void;
   stop(): void;
 }
 

@@ -1,0 +1,235 @@
+import { useEffect, useRef, useState } from 'react';
+import { T, type CityDef, type Point } from '../game/city';
+import { INTERCITY_FARE, money } from '../game/economy';
+import { RAIL_LINKS, WORLD_NODES, districtFor, journeyLabel, nodeCity, worldNode, type WorldNode } from '../game/worldmap';
+import { Modal } from './Dialogs';
+
+// Stylised Great Britain + Northern Ireland silhouette, hand-drawn for the
+// game (no map tiles / third-party geography). Coordinates are in the same
+// 0–100 space as the city nodes in worldmap.ts.
+const GB_PATH =
+  'M38 4 L46 2 L52 7 L50 13 L56 16 L54 22 L59 25 L62 31 L66 34 L64 40 L67 46 L65 54 L68 60 L66 68 L70 74 L66 82 L61 86 L57 92 L50 90 L45 94 L39 90 L35 94 L30 88 L34 82 L28 78 L31 71 L25 67 L29 60 L24 54 L29 47 L25 40 L31 34 L28 27 L34 21 L31 14 L37 10 Z';
+const NI_PATH = 'M12 34 L20 31 L24 36 L21 43 L14 44 L10 39 Z';
+
+function CityMinimap({ city, playerPos, showPlayer }: { city: CityDef; playerPos: Point; showPlayer: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    const scale = 8;
+    canvas.width = city.size.w * scale;
+    canvas.height = city.size.h * scale;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const colours: Record<number, string> = {
+      [T.Grass]: '#2e5d3a',
+      [T.Pave]: '#8b93a3',
+      [T.Road]: '#3c4250',
+      [T.Building]: '#6b7280',
+      [T.Water]: '#2f6f9f',
+      [T.Tree]: '#1f4630',
+      [T.Path]: '#b8a888',
+      [T.Rail]: '#565d6b',
+      [T.Plaza]: '#a8a29a',
+      [T.Fence]: '#4a4038',
+      [T.Hedge]: '#24513a',
+      [T.Soil]: '#6b4a2f',
+      [T.Solid]: '#555b66',
+    };
+    for (let y = 0; y < city.size.h; y++)
+      for (let x = 0; x < city.size.w; x++) {
+        ctx.fillStyle = colours[city.tiles[y * city.size.w + x]] ?? '#333';
+        ctx.fillRect(x * scale, y * scale, scale, scale);
+      }
+    // buildings in their facade colours, spots as dots, stations ringed
+    for (const b of city.buildings) {
+      ctx.fillStyle = b.facade;
+      ctx.fillRect(b.x * scale + 1, b.y * scale + 1, b.w * scale - 2, b.h * scale - 2);
+      ctx.strokeStyle = 'rgba(0,0,0,.45)';
+      ctx.strokeRect(b.x * scale + 1, b.y * scale + 1, b.w * scale - 2, b.h * scale - 2);
+    }
+    for (const s of city.spots) {
+      ctx.fillStyle = '#ffd23f';
+      ctx.beginPath();
+      ctx.arc(s.x * scale, s.y * scale, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const st of city.stations) {
+      const b = city.places.find((p) => p.id === st.id);
+      if (!b) continue;
+      const cx = (b.kind === 'spot' ? b.x : b.x + b.w / 2) * scale;
+      const cy = (b.kind === 'spot' ? b.y : b.y + b.h / 2) * scale;
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = st.color;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (showPlayer) {
+      const x = playerPos.x * scale;
+      const y = playerPos.y * scale;
+      ctx.fillStyle = 'rgba(255,210,63,.35)';
+      ctx.beginPath();
+      ctx.arc(x, y, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffd23f';
+      ctx.strokeStyle = '#1b1b1b';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x, y, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }, [city, playerPos.x, playerPos.y, showPlayer]);
+  return <canvas ref={ref} className="city-minimap" role="img" aria-label={`Map of ${city.name}: ${city.size.w} by ${city.size.h} tiles`} />;
+}
+
+export function WorldMap({
+  currentCityId,
+  money: balance,
+  counts,
+  netMode,
+  netStatus,
+  playerPos,
+  travelBlocked,
+  onTravel,
+  onClose,
+}: {
+  currentCityId: string;
+  money: number;
+  counts: Record<string, number>;
+  netMode: string;
+  netStatus: string;
+  playerPos: Point;
+  travelBlocked?: string;
+  onTravel: (cityId: string) => void;
+  onClose: () => void;
+}) {
+  const [selectedId, setSelectedId] = useState(currentCityId);
+  const selected: WorldNode = worldNode(selectedId);
+  const city = nodeCity(selected);
+  const here = selected.id === currentCityId;
+  const live = netMode === 'online' && netStatus === 'online';
+  const countLabel = (n: WorldNode) => {
+    if (!n.available) return 'Coming soon';
+    const c = counts[n.id];
+    if (live) return `${c ?? 0} online`;
+    if (netMode === 'local') return c ? `${c} tab${c === 1 ? '' : 's'} here` : 'No tabs here';
+    return 'Offline';
+  };
+  const currentDistrict = districtFor(currentCityId, playerPos);
+  const canTravel = selected.available && !here && balance >= INTERCITY_FARE && !travelBlocked;
+
+  return (
+    <Modal
+      title="🗺️ UK Life map"
+      sub={`You are in ${worldNode(currentCityId).name}${currentDistrict ? ` · ${currentDistrict.name}` : ''}. One character, every city.`}
+      onClose={onClose}
+      className="world-map-modal"
+    >
+      <div className="world-map" role="group" aria-label="Map of the United Kingdom with UK Life cities">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden>
+          <path d={NI_PATH} className="uk-land uk-land-ni" />
+          <path d={GB_PATH} className="uk-land" />
+          {RAIL_LINKS.map(([a, b]) => {
+            const na = worldNode(a);
+            const nb = worldNode(b);
+            const active = (a === currentCityId && b === selectedId) || (b === currentCityId && a === selectedId);
+            return (
+              <line
+                key={`${a}-${b}`}
+                x1={na.map.x}
+                y1={na.map.y}
+                x2={nb.map.x}
+                y2={nb.map.y}
+                className={'rail-link' + (active ? ' active' : '') + (!na.available || !nb.available ? ' soon' : '')}
+              />
+            );
+          })}
+          <text x="43" y="18" className="uk-region">SCOTLAND</text>
+          <text x="34" y="62" className="uk-region">WALES</text>
+          <text x="52" y="58" className="uk-region">ENGLAND</text>
+          <text x="7" y="50" className="uk-region">NI</text>
+        </svg>
+        {WORLD_NODES.map((n) => (
+          <button
+            key={n.id}
+            className={
+              'world-node' +
+              (n.id === selectedId ? ' selected' : '') +
+              (n.id === currentCityId ? ' here' : '') +
+              (!n.available ? ' soon' : '') +
+              (n.map.x >= 55 ? ' east' : '')
+            }
+            style={{ left: `${n.map.x}%`, top: `${n.map.y}%` }}
+            onClick={() => setSelectedId(n.id)}
+            aria-pressed={n.id === selectedId}
+            aria-label={`${n.name}, ${countLabel(n)}${n.id === currentCityId ? ', you are here' : ''}`}
+          >
+            <span className="world-node-dot" aria-hidden>{n.id === currentCityId ? '📍' : n.available ? '●' : '○'}</span>
+            <span className="world-node-label">
+              {n.shortName}
+              <small>{countLabel(n)}</small>
+            </span>
+          </button>
+        ))}
+      </div>
+
+      <div className="world-detail" aria-live="polite">
+        <div className="world-detail-head">
+          <div>
+            <h3>{selected.name}</h3>
+            <p className="muted small">{selected.region} · {selected.landmark}</p>
+          </div>
+          <span className={'pill ' + (selected.available ? 'pill-on' : '')}>{here ? 'You are here' : countLabel(selected)}</span>
+        </div>
+        <p>{selected.tagline}</p>
+        <div className="district-chips" aria-label={`${selected.shortName} districts`}>
+          {selected.districts.map((d) => (
+            <span key={d.name} className="district-chip" title={d.blurb}>{d.name}</span>
+          ))}
+        </div>
+        {city ? (
+          <>
+            <CityMinimap city={city} playerPos={playerPos} showPlayer={here} />
+            <p className="muted small">
+              {city.size.w}×{city.size.h} tiles · {city.buildings.length} buildings · {city.stations.length} stations
+              {here && currentDistrict ? ` · you are in ${currentDistrict.name}` : ''}
+            </p>
+          </>
+        ) : (
+          <p className="notice">Trains aren’t running yet (engineering works, obviously). Districts above are the planned slice.</p>
+        )}
+        {!here && selected.available ? (
+          <>
+            <button className="btn btn-primary wide" disabled={!canTravel} onClick={() => onTravel(selected.id)}>
+              🚆 Travel to {selected.shortName} · {money(INTERCITY_FARE)} · {journeyLabel(currentCityId, selected.id)}
+            </button>
+            {travelBlocked ? <p className="warn">{travelBlocked}</p> : null}
+            {!travelBlocked && balance < INTERCITY_FARE ? <p className="warn">Advance single is {money(INTERCITY_FARE)}. The ticket machine is judging your balance.</p> : null}
+            <p className="muted small">Your home, job and exact spot in {worldNode(currentCityId).shortName} will be waiting when you come back. Rent still bills every city on Monday.</p>
+          </>
+        ) : null}
+      </div>
+
+      <ul className="item-list world-list">
+        {WORLD_NODES.map((n) => (
+          <li key={n.id} className={'item' + (!n.available ? ' locked' : '')}>
+            <div className="item-main">
+              <div className="item-name">{n.id === currentCityId ? '📍 ' : ''}{n.name}</div>
+              <div className="item-note">{n.region} · {n.districts.map((d) => d.name).join(' · ')}</div>
+            </div>
+            <button className="btn btn-ghost btn-small" onClick={() => setSelectedId(n.id)}>
+              {n.id === currentCityId ? 'Here' : countLabel(n)}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="muted small">Stylised game map, not to scale. Player counts are live presence where available; NPC locals keep every city alive either way.</p>
+    </Modal>
+  );
+}

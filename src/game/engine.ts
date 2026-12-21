@@ -99,6 +99,10 @@ export interface Snapshot {
   netMode: NetMode;
   netStatus: string;
   online: number;
+  /** live players per city from global presence (world map); self included */
+  worldCounts: Record<string, number>;
+  /** player tile position, for the city minimap marker */
+  pos: { x: number; y: number };
   localPeers: number;
   npcs: number;
   nearby: { id: string; name: string; spot: boolean } | null;
@@ -191,6 +195,7 @@ export class Engine {
   private netMode: NetMode = 'offline';
   private netStatus = 'offline';
   private online = 1;
+  private worldCounts: Record<string, number> = {};
   private lastSent = { x: 0, y: 0, facing: 'down' as Facing, moving: false, at: 0, room: '' };
   readonly social: SocialStore;
   readonly brain: NpcBrain;
@@ -309,6 +314,10 @@ export class Engine {
           this.online = n;
           this.dirty = true;
         },
+        onWorldCounts: (counts) => {
+          this.worldCounts = counts;
+          this.dirty = true;
+        },
         onStatus: (s) => {
           this.netStatus = s === 'SUBSCRIBED' ? 'online' : s.toLowerCase();
           this.dirty = true;
@@ -383,6 +392,8 @@ export class Engine {
       netMode: this.netMode,
       netStatus: this.netStatus,
       online: this.online,
+      worldCounts: { ...this.worldCounts },
+      pos: { x: this.player.x, y: this.player.y },
       localPeers: this.remotes.size,
       npcs: this.bots.length,
       nearby: this.nearby ? { id: this.nearby.id, name: this.nearby.name, spot: this.nearby.kind === 'spot' } : null,

@@ -77,6 +77,9 @@ export class LocalTransport implements Transport {
     this.me = p;
     this.post({ t: 'state', p });
   }
+  retrack(p: PlayerState) {
+    this.sendState(p);
+  }
   sendSocial(m: SocialWire) {
     this.post({ t: 'social', m });
   }

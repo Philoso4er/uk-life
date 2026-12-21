@@ -25,6 +25,8 @@ import { track } from '../game/analytics';
 import { checkReminders } from '../game/pwa';
 import { dailyTasksFor } from '../game/retention';
 import { COMPLIMENTS, shortName, touchRel, type PersonRef } from '../game/people';
+import { WorldMap } from './WorldMap';
+import { districtFor } from '../game/worldmap';
 
 type Dialog = { kind: 'building'; b: Building; use?: UseSpot } | { kind: 'billboard'; bb: Billboard } | { kind: 'barber' } | { kind: 'shift'; job: JobId };
 
@@ -71,6 +73,7 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
   const [travel, setTravel] = useState<{ icon: string; text: string } | null>(null);
   const [person, setPerson] = useState<PersonRef | null>(null);
   const [hereOpen, setHereOpen] = useState(false);
+  const [worldMapOpen, setWorldMapOpen] = useState(false);
   const phoneRef = useRef(phone);
   phoneRef.current = phone;
 
@@ -281,7 +284,7 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
   const social = useSyncExternalStore(engine?.social.subscribe ?? noopSub, engine?.social.getSnapshot ?? nullSnap) as SocialSnapshot | null;
 
   // pause the world whenever something modal is up
-  const modalUp = !!dialog || !!phone || cards.length > 0 || !!travel || !!person || hereOpen;
+  const modalUp = !!dialog || !!phone || cards.length > 0 || !!travel || !!person || hereOpen || worldMapOpen;
   useEffect(() => {
     engine?.setPaused(modalUp);
   }, [engine, modalUp]);
@@ -319,7 +322,8 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
       const typing = ['INPUT', 'TEXTAREA'].includes((document.activeElement as HTMLElement | null)?.tagName ?? '');
       if (ev.key === 'Escape') {
         if (cards.length) return;
-        if (person) setPerson(null);
+        if (worldMapOpen) setWorldMapOpen(false);
+        else if (person) setPerson(null);
         else if (hereOpen) setHereOpen(false);
         else if (phone) setPhone(null);
         else if (dialog && dialog.kind !== 'shift') setDialog(null);
@@ -327,10 +331,11 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
         ev.preventDefault();
         setPhone('natter');
       } else if (!typing && !modalUp && (ev.key === 'p' || ev.key === 'P')) setPhone('home');
+      else if (!typing && !modalUp && (ev.key === 'm' || ev.key === 'M')) setWorldMapOpen(true);
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [dialog, phone, cards.length, modalUp, person, hereOpen]);
+  }, [dialog, phone, cards.length, modalUp, person, hereOpen, worldMapOpen]);
 
   showEventRef.current = (id: string) => {
     const def = EVENT_BY_ID[id];
@@ -487,7 +492,8 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
   };
   const travelCity = (destId: string) => {
     const dest = cityById(destId);
-    if (dest.id === city.id || s.money < INTERCITY_FARE || !onTravelCity) return;
+    if (dest.id === city.id || s.money < INTERCITY_FARE || !onTravelCity || snap.delivery) return;
+    setWorldMapOpen(false);
     s.money = Math.round((s.money - INTERCITY_FARE) * 100) / 100;
     passTime(s, 170, { raining: false, outdoors: false }); // 2h50, compressed
     sfx.chime();
@@ -590,7 +596,7 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
                   </ul>
                 </>
               ) : (
-                <TravelList from={b.tube!} snap={snap} onTravel={travelTo} city={city} onTravelCity={travelCity} />
+                <TravelList from={b.tube!} snap={snap} onTravel={travelTo} city={city} onTravelCity={travelCity} onOpenWorldMap={() => setWorldMapOpen(true)} />
               ),
             }
           ))}
@@ -701,10 +707,21 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
         <button className="round-btn zoom-btn" onClick={() => engine.zoomBy(1 / 1.25)} aria-label="Zoom out">－</button>
       </div>
       <div className="bottom-bar">
-        <button className="round-btn" onClick={() => setPhone('natter')} aria-label="Natter">
-          💬
-          {social.feedUnread ? <span className="badge">{social.feedUnread > 9 ? '9+' : social.feedUnread}</span> : null}
-        </button>
+        <div className="bottom-cluster">
+          <button className="round-btn" onClick={() => setPhone('natter')} aria-label="Natter">
+            💬
+            {social.feedUnread ? <span className="badge">{social.feedUnread > 9 ? '9+' : social.feedUnread}</span> : null}
+          </button>
+          <button
+            className="round-btn map-btn"
+            onClick={() => setWorldMapOpen(true)}
+            aria-label={`UK map. You are in ${city.name}${districtFor(city.id, s.pos) ? `, ${districtFor(city.id, s.pos)!.name}` : ''}`}
+            title="UK map (M)"
+            data-testid="world-map-btn"
+          >
+            🗺️
+          </button>
+        </div>
         <div className="action-slot">
           {snap.scene && !modalUp ? (
             snap.nearUse ? (
@@ -730,6 +747,19 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
         </button>
       </div>
       {content}
+      {worldMapOpen ? (
+        <WorldMap
+          currentCityId={city.id}
+          money={s.money}
+          counts={{ ...snap.worldCounts, [city.id]: Math.max(snap.worldCounts[city.id] ?? 0, snap.netMode === 'online' ? snap.online : snap.localPeers + 1) }}
+          netMode={snap.netMode}
+          netStatus={snap.netStatus}
+          playerPos={s.pos}
+          travelBlocked={snap.delivery ? 'Finish or end your delivery shift before travelling.' : undefined}
+          onTravel={travelCity}
+          onClose={() => setWorldMapOpen(false)}
+        />
+      ) : null}
       {hereOpen && snap.scene && !dialog ? (
         <HereSheet
           engine={engine}
