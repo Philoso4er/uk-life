@@ -209,6 +209,13 @@ export function newSave(name: string, avatar: Avatar, cityId: string = ACTIVE_CI
     follows: [],
     wishes: {},
     owned: { items: [], btl: 0, allotment: null, hustle: null },
+    retention: {
+      daily: { day: '', base: {}, done: [], bonus: false },
+      week: { key: '', baseEarned: 0, payday: false },
+      mayor: { term: '', vote: '', standing: false, lastWinner: '', lastTerm: '' },
+      ladderOptIn: true,
+      ladderSeen: 0,
+    },
   };
 }
 

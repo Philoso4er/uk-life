@@ -21,6 +21,9 @@ import { GUIDE_STEPS, guideFinished, guideStep, skipGuide } from '../game/guide'
 import { Phone, type PhoneApp } from './Phone';
 import { HereSheet, ProfileCard, RoomBar } from './People';
 import { actionsAt, interiorFor, type UseSpot } from '../game/interiors';
+import { track } from '../game/analytics';
+import { checkReminders } from '../game/pwa';
+import { dailyTasksFor } from '../game/retention';
 import { COMPLIMENTS, shortName, touchRel, type PersonRef } from '../game/people';
 
 type Dialog = { kind: 'building'; b: Building; use?: UseSpot } | { kind: 'billboard'; bb: Billboard } | { kind: 'barber' } | { kind: 'shift'; job: JobId };
@@ -91,7 +94,10 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
       const e = engineRef.current;
       for (const x of ev) {
         if (x.type === 'toast') toast(x.text, x.tone);
-        else if (x.type === 'goal') toast(`✓ Goal: ${GOALS.find((g) => g.id === x.id)?.label}`, 'good');
+        else if (x.type === 'goal') {
+          toast(`✓ Goal: ${GOALS.find((g) => g.id === x.id)?.label}`, 'good');
+          track('goal_done', { goal: x.id });
+        }
         else if (x.type === 'moodlet') {
           const m = MOODLETS[x.id];
           if (m) toast(`${m.emoji} ${m.name} (${m.mood > 0 ? '+' : ''}${m.mood} mood)`, m.mood >= 0 ? 'good' : 'bad');
@@ -282,6 +288,22 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
   useEffect(() => {
     engine?.setIndoors(dialog?.kind === 'building' && dialog.b.kind !== 'spot');
   }, [engine, dialog]);
+
+  // local appointment reminders (opt-in, checked on launch + every minute)
+  useEffect(() => {
+    if (!engine) return;
+    const check = () => {
+      const t = london();
+      const save = engine.save;
+      checkReminders(t, {
+        rentDue: Object.values(save.cityLife).some((l) => l.home !== 'sofa'),
+        dailyLeft: dailyTasksFor(t.dateKey).filter((x) => !save.retention.daily.done.includes(x.id)).length,
+      });
+    };
+    check();
+    const id = setInterval(check, 60000);
+    return () => clearInterval(id);
+  }, [engine]);
 
   // older saves: a one-off nudge that gender & pronouns now exist (they start as Other, they/them)
   useEffect(() => {

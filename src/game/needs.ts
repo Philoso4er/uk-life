@@ -76,6 +76,7 @@ export const MOODLETS: Record<string, MoodletDef> = Object.fromEntries(
     M('landlord_life', '🧐', 'Landlord Energy', 5, 240, 'You said “it’s the market” out loud. You are becoming Nigel.'),
     M('new_kettle', '✨', 'Treated Yourself', 9, 240, 'New thing! Brief, perfect happiness.'),
     M('telly_tax', '📺', 'Licence Paranoia', -5, 180, 'You flinch every time a van drives past.'),
+    M('mayor', '🎖️', 'Mayor of Peckwell', 8, 7 * 1440, 'You wear the sash. People nod at you by the bins. Power suits you.'),
   ].map((m) => [m.id, m]),
 );
 

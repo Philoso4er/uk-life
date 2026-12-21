@@ -2966,3 +2966,14 @@ kbd {
   .hud-money { font-size: 1.05rem; }
   .zoom-btns { bottom: calc(88px + var(--safe-bottom, 0px)); }
 }
+
+/* Tier 2: Today app (daily 3 / rhythm / mayor / ladder) */
+.widget-wide { grid-column: 1 / -1; }
+.goals li.today-row { background: rgba(255, 210, 63, 0.12); border-radius: 10px; }
+.rhythm-main { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.mayor-side { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
+.board { list-style: none; margin: 8px 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.board li { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 10px; background: rgba(255,255,255,0.05); }
+.board li.you { background: rgba(255, 210, 63, 0.16); outline: 1px solid rgba(255, 210, 63, 0.45); }
+.board-rank { font-weight: 800; width: 1.6em; text-align: center; opacity: 0.75; }
+.board-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -74,6 +74,49 @@ export interface CityLifeState {
   jobXp: number;
 }
 
+/**
+ * Tier 2 retention state: Daily 3, the weekly rhythm, the mayoral vote and
+ * the visible ladder. All dates are London date keys; the week key is the
+ * Monday of the current week. Task sets / candidates / story arcs are derived
+ * deterministically from those keys, so only progress needs storing.
+ */
+export interface RetentionState {
+  daily: {
+    /** London date the current Daily 3 belongs to ('' = not started) */
+    day: string;
+    /** stat baseline captured when the day started; progress = now - base */
+    base: Record<string, number>;
+    /** task ids already paid out today */
+    done: string[];
+    /** all-three bonus paid today */
+    bonus: boolean;
+  };
+  week: {
+    /** Monday date key of the current week ('' = not started) */
+    key: string;
+    /** stats.earned when the week started (for the Friday payday bonus) */
+    baseEarned: number;
+    /** Friday payday bonus paid this week */
+    payday: boolean;
+  };
+  mayor: {
+    /** week key of the term you're voting/standing in */
+    term: string;
+    /** candidate id you voted for ('you' or an NPC name), '' = not voted */
+    vote: string;
+    /** you are standing for mayor this term */
+    standing: boolean;
+    /** winner of the last resolved term ('' = none yet) */
+    lastWinner: string;
+    /** week key that winner won */
+    lastTerm: string;
+  };
+  /** appear on other players' leaderboards (broadcasts net worth + tier) */
+  ladderOptIn: boolean;
+  /** highest ladder tier index already celebrated with a toast */
+  ladderSeen: number;
+}
+
 export interface SaveState {
   version: 3;
   /** city id you're currently in ('peckwell' | 'middlesbrough' | …) */
@@ -146,4 +189,6 @@ export interface SaveState {
   /** lifetime wish id -> real ms completed */
   wishes: Record<string, number>;
   owned: { items: string[]; btl: number; allotment: null | { planted: number; crop: string }; hustle: null | { stock: string[]; listings: { item: string; price: number; sellAt: number; haggled?: boolean }[] } };
+  // tier 2: retention (daily 3 / weekly rhythm / mayor / ladder)
+  retention: RetentionState;
 }

@@ -11,6 +11,7 @@ import { findPath, streetGrid, type Grid } from './pathfind';
 import { WALL_MOUNTED, atExit, drawFurn, gridOf, interiorFor, interiorsForCity, prerenderInterior, spawnOf, useAt, type Interior, type UseSpot } from './interiors';
 import { RateLimiter, checkWishes, chatterLine, npcKey, playerKey, staffAvatar, staffKey, wantedPlace, type PersonRef } from './people';
 import { placeOpen } from './actions';
+import { ladderTier } from './retention'; // also registers the Tier 2 retention tick hook
 import { newId } from './social';
 import { cleanMessage } from '../net/filter';
 import { FONT, billboardAt, drawBillboard, drawPigeon, drawTrain, drawVehicle, makeGlow, prerenderWorld } from './render';
@@ -810,6 +811,10 @@ export class Engine {
   onlinePlayers() {
     return [...this.remotes.values()].filter((r) => r.p.pid).map((r) => ({ pid: r.p.pid!, name: r.p.name, avatar: r.p.avatar }));
   }
+  /** Online players who opted into the ladder (net worth shared via presence). */
+  ladderPlayers() {
+    return [...this.remotes.values()].filter((r) => r.p.worth != null).map((r) => ({ name: r.p.name, worth: r.p.worth }));
+  }
   npcCtx() {
     const t = london();
     const f = this.save.flags;
@@ -1268,6 +1273,8 @@ export class Engine {
       room: this.scene?.b.id,
       mood: Math.round(effectiveMood(s, this.raining)),
       status: s.job ? `${this.city.jobs[s.job].title}${s.jobLevel > 1 ? ` (level ${s.jobLevel})` : ''}` : 'Looking for work',
+      // leaderboard presence: only broadcast if the player opted in
+      ...(s.retention.ladderOptIn ? { worth: ladderTier(s).worth, tier: ladderTier(s).name } : {}),
     };
   }
 

@@ -7,6 +7,7 @@ import { Creator } from './ui/Creator';
 import { Game } from './ui/Game';
 import { cleanName } from './net/filter';
 import { accountSync } from './net/sync';
+import { track } from './game/analytics';
 
 type Screen = 'title' | 'create' | 'game';
 
@@ -16,6 +17,7 @@ export default function App() {
   const [cityId, setCityId] = useState<string>(() => (save && isKnownCity(save.city) ? save.city : ACTIVE_CITY.id));
   const [saveEpoch, setSaveEpoch] = useState(0);
   useEffect(() => {
+    track('app_open', { returning: !!save });
     accountSync.onSaveReplaced = (s) => {
       setSave(s);
       setCityId(s.city);
@@ -51,6 +53,7 @@ export default function App() {
         initialName={save?.name}
         onBack={() => setScreen('title')}
         onDone={(name, avatar) => {
+          track('character_created', { city: cityId });
           const s = newSave(cleanName(name), avatar, cityId);
           writeSave(s);
           setSave(s);

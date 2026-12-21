@@ -2,7 +2,10 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { BTL_DEPOSIT, BTL_RENT, CROP_BY_ID, PLOT_RENT, STATUS_ITEMS, buyStatus, cropLeft } from '../game/owning';
 import { EMERGENCY_CREDIT, UC_SEARCHES, UC_WORK_ALLOWANCE, meterDaily, ucAward } from '../game/events';
 import type { Engine, Snapshot } from '../game/engine';
-import { GOALS, LEVEL_PAY, completeGoal, jobTitle, levelPay, money, nextLevelXp, shiftAvailability, weeklyBills, type GameEvent } from '../game/economy';
+import { GOALS, LEVEL_PAY, completeGoal, jobTitle, levelPay, money, nextLevelXp, shiftAvailability, weeklyBills, writeSave, type GameEvent } from '../game/economy';
+import { RHYTHM, castVote, dailyTasksFor, ladderTier, leaderboard, mayorPoll, standForMayor, storyForWeek, streakMult, taskProgress, weekKeyOf } from '../game/retention';
+import { analyticsEnabled, analyticsOptedOut, setAnalyticsOptOut } from '../game/analytics';
+import { checkReminders, notifyOptedIn, notifySupported, pwa, setNotifyOptIn } from '../game/pwa';
 import { NEEDS, moodPayMult } from '../game/needs';
 import { CONTACTS, PERSONAS, contactAuthor } from '../game/npcs';
 import type { Author, Post, SocialSnapshot } from '../game/social';
@@ -16,7 +19,7 @@ import { AccountPanel } from './Account';
 import { WISHES, levelOf } from '../game/people';
 import { cityById } from '../game/cities';
 
-export type PhoneApp = 'home' | 'natter' | 'messages' | 'new' | 'work' | 'bank' | 'goals' | 'me' | 'settings' | 'shop' | 'stuff' | `thread:${string}`;
+export type PhoneApp = 'home' | 'today' | 'natter' | 'messages' | 'new' | 'work' | 'bank' | 'goals' | 'me' | 'settings' | 'shop' | 'stuff' | `thread:${string}`;
 
 const ago = (ts: number) => {
   const s = Math.max(0, (Date.now() - ts) / 1000);
@@ -62,7 +65,7 @@ export function Phone({
   const social = useSyncExternalStore(engine.social.subscribe, engine.social.getSnapshot);
   const t = london(snap.now);
   const back = () => setApp(app.startsWith('thread:') ? 'messages' : app === 'new' ? 'messages' : 'home');
-  const title: Record<string, string> = { natter: 'Natter', messages: 'Messages', new: 'New message', work: 'Work', bank: 'Bank', goals: 'Goals', me: 'Me', settings: 'Settings', shop: 'Amazin’', stuff: 'My Stuff' };
+  const title: Record<string, string> = { today: 'Today', natter: 'Natter', messages: 'Messages', new: 'New message', work: 'Work', bank: 'Bank', goals: 'Goals', me: 'Me', settings: 'Settings', shop: 'Amazin’', stuff: 'My Stuff' };
   const peer = app.startsWith('thread:') ? social.authors[app.slice(7)] ?? engine.social.author(app.slice(7)) : null;
 
   return (
@@ -90,7 +93,9 @@ export function Phone({
         ) : null}
         <div className={'phone-screen app-' + app.split(':')[0]}>
           {app === 'home' ? (
-            <Home snap={snap} social={social} setApp={setApp} onClose={onClose} />
+            <Home engine={engine} snap={snap} social={social} setApp={setApp} onClose={onClose} />
+          ) : app === 'today' ? (
+            <Today engine={engine} snap={snap} toast={toast} />
           ) : app === 'natter' ? (
             <Natter engine={engine} social={social} onEvents={onEvents} toast={toast} openDM={(id) => setApp(`thread:${id}`)} />
           ) : app === 'messages' ? (
@@ -121,10 +126,12 @@ export function Phone({
 }
 
 // ------------------------------------------------------------------ home screen
-function Home({ snap, social, setApp, onClose }: { snap: Snapshot; social: SocialSnapshot; setApp: (a: PhoneApp) => void; onClose: () => void }) {
+function Home({ engine, snap, social, setApp, onClose }: { engine: Engine; snap: Snapshot; social: SocialSnapshot; setApp: (a: PhoneApp) => void; onClose: () => void }) {
   const t = london(snap.now);
   const goalsLeft = GOALS.filter((g) => !snap.goals[g.id]).length;
+  const dailyLeft = dailyTasksFor(t.dateKey).filter((x) => !engine.save.retention.daily.done.includes(x.id)).length;
   const apps: { id: PhoneApp; icon: string; label: string; badge?: number; bg: string }[] = [
+    { id: 'today', icon: '📅', label: 'Today', badge: dailyLeft || undefined, bg: 'linear-gradient(135deg,#f7971e,#ffd200)' },
     { id: 'natter', icon: '💬', label: 'Natter', badge: social.feedUnread, bg: 'linear-gradient(135deg,#ff7a59,#ff3d6e)' },
     { id: 'messages', icon: '✉️', label: 'Messages', badge: social.dmUnread, bg: 'linear-gradient(135deg,#3ddc84,#11998e)' },
     { id: 'work', icon: '💼', label: 'Work', bg: 'linear-gradient(135deg,#5b8cff,#3a56d4)' },
@@ -155,6 +162,10 @@ function Home({ snap, social, setApp, onClose }: { snap: Snapshot; social: Socia
         ))}
       </div>
       <div className="widgets">
+        <button className="widget widget-wide" onClick={() => setApp('today')}>
+          <span className="muted small">🎯 Daily 3 · {storyForWeek(weekKeyOf(t.dateKey)).emoji} {storyForWeek(weekKeyOf(t.dateKey)).title}</span>
+          <b>{dailyLeft ? `${3 - dailyLeft}/3 done — ${dailyLeft} to go` : 'All three done. Legend.'}</b>
+        </button>
         <button className="widget" onClick={() => setApp('bank')}>
           <span className="muted small">Rent day</span>
           <b>{snap.home === 'sofa' ? 'Free (Dave)' : `in ${fmtDuration(msUntilRent(snap.now))}`}</b>
@@ -167,6 +178,136 @@ function Home({ snap, social, setApp, onClose }: { snap: Snapshot; social: Socia
       <button className="btn btn-ghost phone-pocket" onClick={onClose}>
         Put phone away
       </button>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Today (Tier 2 retention)
+function Today({ engine, snap, toast }: { engine: Engine; snap: Snapshot; toast: (t: string, tone?: 'good' | 'bad' | 'info') => void }) {
+  const save = engine.save;
+  const [, force] = useState(0);
+  const t = london(snap.now);
+  const city = cityById(save.city);
+  const weekKey = weekKeyOf(t.dateKey);
+  const story = storyForWeek(weekKey);
+  const tasks = dailyTasksFor(t.dateKey);
+  const mult = streakMult(save);
+  const mayor = save.retention.mayor;
+  const poll = mayorPoll(save, weekKey);
+  const pollTotal = Math.max(1, poll.reduce((a, c) => a + c.votes, 0));
+  const tier = ladderTier(save);
+  const board = leaderboard(save, engine.ladderPlayers(), weekKey);
+  const myRank = board.findIndex((e) => e.kind === 'you') + 1;
+  const act = (fn: () => void) => {
+    fn();
+    writeSave(save);
+    engine.touch();
+    force((n) => n + 1);
+  };
+  const rhythmState = (dayIdx: number): string => {
+    if (dayIdx === 0) return save.home === 'sofa' && !Object.values(save.cityLife).some((l) => l.home !== 'sofa') ? 'Free (Dave)' : t.dayIdx === 0 ? 'Today!' : `in ${fmtDuration(msUntilRent(snap.now))}`;
+    if (dayIdx === 1) return t.dayIdx === 1 ? 'Tonight!' : 'Tuesday';
+    if (dayIdx === 4) return save.retention.week.payday ? '✓ Paid' : t.dayIdx >= 4 ? 'Lands when you check in' : 'Friday';
+    if (dayIdx === 5) return save.flags.showDay && weekKeyOf(String(save.flags.showDay)) === weekKey ? '✓ Entered' : t.dayIdx === 5 ? 'Today, allotments' : 'Saturday';
+    return save.flags.roastDay && weekKeyOf(String(save.flags.roastDay)) === weekKey ? '✓ Roasted' : t.dayIdx === 6 ? 'Today!' : 'Sunday';
+  };
+  return (
+    <div className="app-pad" data-testid="today">
+      <div className="section-label">🎯 Daily 3 · resets midnight{mult > 1 ? ` · 🔥 streak x${mult.toFixed(1)} rewards` : ''}</div>
+      <ul className="wishes">
+        {tasks.map((task) => {
+          const done = save.retention.daily.done.includes(task.id);
+          const prog = Math.min(task.target, taskProgress(save, task));
+          const reward = Math.round((task.reward + (story.bonusCat === task.cat ? story.bonus : 0)) * mult * 100) / 100;
+          return (
+            <li key={task.id} className={done ? 'done' : ''}>
+              <span className="wish-emoji">{task.emoji}</span>
+              <span className="wish-main">
+                <b>{task.label}</b>
+                <span className="muted small">{task.hint} Reward: {money(reward)}{story.bonusCat === task.cat ? ` (incl. ${story.emoji} week bonus)` : ''}</span>
+                <span className="rel-track">
+                  <span className="rel-fill" style={{ width: `${Math.round((done ? 1 : prog / task.target) * 100)}%` }} />
+                </span>
+              </span>
+              <span className="wish-count">{done ? '✓' : task.money ? `${money(prog)}/${money(task.target)}` : `${prog}/${task.target}`}</span>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="muted small">{save.retention.daily.bonus ? '🎯 All-three bonus claimed. Same time tomorrow.' : `Finish all three for a ${money(Math.round(12 * mult * 100) / 100)} bonus.`}</p>
+
+      <div className="section-label">{story.emoji} {story.title} · this week in {city.shortName}</div>
+      <p className="muted small">{story.blurb}</p>
+      <ul className="goals">
+        {RHYTHM.map((r) => (
+          <li key={r.dayIdx} className={t.dayIdx === r.dayIdx ? 'today-row' : ''}>
+            <span className="tick">{r.emoji}</span>
+            <span className="rhythm-main">
+              <b>{DOW_LONG[r.dayIdx]} · {r.label}</b>
+              <span className="muted small">{r.hint}</span>
+            </span>
+            <span className="wish-count">{rhythmState(r.dayIdx)}</span>
+          </li>
+        ))}
+      </ul>
+
+      <div className="section-label">🗳️ Mayor of {city.shortName} · weekly vote, result Monday</div>
+      {mayor.lastWinner ? <p className="muted small">Current mayor: <b>{mayor.lastWinner}</b>{mayor.lastWinner === save.name ? ' (you! 🎖️)' : ''}</p> : null}
+      <ul className="wishes">
+        {poll.map((c) => (
+          <li key={c.id} className={mayor.vote === c.id ? 'done' : ''}>
+            <span className="wish-emoji">{c.you ? '🪧' : '🎩'}</span>
+            <span className="wish-main">
+              <b>{c.name}{c.you ? ' (you)' : ''}</b>
+              <span className="muted small">{c.bio}</span>
+              <span className="rel-track">
+                <span className="rel-fill" style={{ width: `${Math.round((c.votes / pollTotal) * 100)}%` }} />
+              </span>
+            </span>
+            <span className="mayor-side">
+              <span className="wish-count">{Math.round((c.votes / pollTotal) * 100)}%</span>
+              <button className="btn btn-ghost btn-small" disabled={mayor.vote === c.id} onClick={() => act(() => { castVote(save, c.id); toast(`🗳️ Vote cast for ${c.name}`, 'good'); })}>
+                {mayor.vote === c.id ? 'Voted ✓' : 'Vote'}
+              </button>
+            </span>
+          </li>
+        ))}
+      </ul>
+      <button className="btn btn-ghost" onClick={() => act(() => { standForMayor(save, !mayor.standing); toast(mayor.standing ? '🪧 You’re standing for Mayor! Mates = votes.' : 'Stood down. The sash dream dies.', 'info'); })}>
+        {mayor.standing ? 'Withdraw candidacy' : '🪧 Stand for Mayor yourself'}
+      </button>
+      <p className="muted small">Winner gets the sash{mayor.standing ? ' and a £50 allowance if it’s you' : ''}. Your support grows with mates and streak.</p>
+
+      <div className="section-label">{tier.emoji} The {city.shortName} Ladder · you’re #{myRank}</div>
+      <div className="stats">
+        <Row k="Your tier" v={`${tier.emoji} ${tier.name} · net worth ${money(tier.worth)}`} />
+        {tier.next ? <Row k="Next tier" v={`${tier.next.emoji} ${tier.next.name} at ${money(tier.next.at)} (${money(tier.next.at - tier.worth)} to go)`} /> : <Row k="Next tier" v="Top of the ladder. 👑" />}
+      </div>
+      <ol className="board">
+        {board.slice(0, 10).map((e, i) => (
+          <li key={e.kind + e.name} className={e.kind === 'you' ? 'you' : ''}>
+            <span className="board-rank">{i + 1}</span>
+            <span className="board-name">
+              <b>{e.name}</b> <span className="muted small">{e.tier}{e.kind === 'player' ? ' · real player' : e.kind === 'npc' ? ' · local' : ' · you'}</span>
+            </span>
+            <b>{money(e.worth)}</b>
+          </li>
+        ))}
+        {myRank > 10 ? (
+          <li className="you">
+            <span className="board-rank">{myRank}</span>
+            <span className="board-name"><b>{save.name}</b> <span className="muted small">{tier.name} · you</span></span>
+            <b>{money(tier.worth)}</b>
+          </li>
+        ) : null}
+      </ol>
+      <label className="toggle-row">
+        <span>
+          <b>Appear on other players’ ladders</b>
+          <span className="muted small">Shares your net worth + tier with players online. Off = invisible, still ranked locally.</span>
+        </span>
+        <input type="checkbox" checked={save.retention.ladderOptIn} onChange={(e) => act(() => (save.retention.ladderOptIn = e.target.checked))} />
+      </label>
     </div>
   );
 }
@@ -728,6 +869,7 @@ function Me({ engine, save, snap }: { engine: Engine; save: SaveState; snap: Sna
       </div>
       <div className="section-label">Life so far</div>
       <div className="stats">
+        <Row k="Ladder tier" v={`${ladderTier(save).emoji} ${ladderTier(save).name} · net worth ${money(ladderTier(save).worth)}`} />
         <Row k="Daily streak" v={`${save.streak.count} day${save.streak.count === 1 ? '' : 's'} (best ${save.streak.best})`} />
         <Row k="Sausage rolls" v={String(save.stats.sausageRolls)} />
         <Row k="Pints" v={String(save.stats.pints)} />
@@ -737,6 +879,72 @@ function Me({ engine, save, snap }: { engine: Engine; save: SaveState; snap: Sna
         <Row k="Natter posts" v={String(save.stats.posts)} />
       </div>
     </div>
+  );
+}
+
+/** Tier 2: install prompt, local notification opt-in, analytics opt-out. */
+function SettingsExtras({ engine }: { engine: Engine }) {
+  const [, force] = useState(0);
+  useEffect(() => pwa.subscribe(() => force((n) => n + 1)), []);
+  const [notify, setNotify] = useState(notifyOptedIn());
+  const [optOut, setOptOut] = useState(analyticsOptedOut());
+  return (
+    <>
+      {pwa.isInstalled() ? (
+        <p className="muted small">📲 UK Life is installed on this device. Lovely.</p>
+      ) : pwa.canInstall() ? (
+        <div className="btn-row">
+          <button className="btn" onClick={() => void pwa.promptInstall().then(() => force((n) => n + 1))}>
+            📲 Install UK Life
+          </button>
+        </div>
+      ) : (
+        <p className="muted small">📲 Tip: add UK Life to your home screen (browser menu → Add to Home Screen) for the full app feel + offline Peckwell.</p>
+      )}
+      {notifySupported() ? (
+        <label className="toggle-row">
+          <span>
+            <b>Reminders</b>
+            <span className="muted small">Rent tomorrow, quiz tonight, payday, unfinished Daily 3. Local only — no push server, nothing leaves your phone.</span>
+          </span>
+          <input
+            type="checkbox"
+            aria-label="Reminders"
+            checked={notify}
+            onChange={(e) => {
+              const on = e.target.checked;
+              void setNotifyOptIn(on).then((ok) => {
+                setNotify(ok && on);
+                if (ok && on) {
+                  const save = engine.save;
+                  const t = london();
+                  checkReminders(t, { rentDue: Object.values(save.cityLife).some((l) => l.home !== 'sofa'), dailyLeft: dailyTasksFor(t.dateKey).filter((x) => !save.retention.daily.done.includes(x.id)).length });
+                }
+              });
+            }}
+          />
+        </label>
+      ) : null}
+      <label className="toggle-row">
+        <span>
+          <b>Anonymous usage stats</b>
+          <span className="muted small">
+            {analyticsEnabled() || !optOut
+              ? 'Helps us see where new players get stuck. Anonymous counts only — never your name, email or save.'
+              : 'Off. Nothing is sent.'}
+          </span>
+        </span>
+        <input
+          type="checkbox"
+          aria-label="Anonymous usage stats"
+          checked={!optOut}
+          onChange={(e) => {
+            setAnalyticsOptOut(!e.target.checked);
+            setOptOut(!e.target.checked);
+          }}
+        />
+      </label>
+    </>
   );
 }
 
@@ -767,6 +975,7 @@ function Settings({ engine, social, onQuit, onReset }: { engine: Engine; social:
         </span>
         <input type="checkbox" checked={social.allowDMs} onChange={(e) => engine.social.setAllowDMs(e.target.checked)} />
       </label>
+      <SettingsExtras engine={engine} />
       <div className="section-label">Gender & pronouns</div>
       <IdentityEditor engine={engine} />
       <div className="section-label">Muted ({social.muted.length})</div>

@@ -21,6 +21,10 @@ export interface PlayerState {
   mood?: number;
   /** short status line (job etc.), shown on your profile card */
   status?: string;
+  /** net worth for the leaderboard — only sent if the player opted in */
+  worth?: number;
+  /** ladder tier name, sent alongside worth */
+  tier?: string;
 }
 
 /** Things you can do to another player. Canned only: no free text crosses the wire here. */
@@ -90,6 +94,8 @@ export function sanitizePlayer(raw: unknown): PlayerState | null {
     room: okId(p.room, 24) ? p.room : undefined,
     mood: Number.isFinite(Number(p.mood)) && p.mood != null ? Math.max(0, Math.min(100, Math.round(Number(p.mood)))) : undefined,
     status: typeof p.status === 'string' ? cleanMessage(p.status, 40) || undefined : undefined,
+    worth: Number.isFinite(Number(p.worth)) && p.worth != null ? Math.max(0, Math.min(10_000_000, Math.round(Number(p.worth)))) : undefined,
+    tier: typeof p.tier === 'string' ? cleanMessage(p.tier, 32) || undefined : undefined,
   };
 }
 
