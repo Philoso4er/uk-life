@@ -1,33 +1,22 @@
-// Road rules for Peckwell. Pedestrians keep to the pavement, cross at zebras or at the junction, and
+// Road rules (layout from the active city's def; Peckwell today). Pedestrians keep to the pavement, cross at zebras or at the junction, and
 // look for a gap first; drivers ease off for anyone in the road and stop for people waiting at a zebra.
 // Everything here is pure data + maths so it can be unit-tested without a canvas.
-import { T, W, tiles } from './world';
+import { T, type Road, type Zebra } from './city';
+import { ACTIVE_CITY } from './cities';
 import type { Vehicle } from './render';
 
-export interface Road {
-  y0: number; // first lane row
-  y1: number; // one past the last lane row
-  lanes: { y: number; dir: 1 | -1 }[];
-}
-/** Albion Road (north) and the High Street. They drive on the left: eastbound in the top lane. */
-export const ROADS: Road[] = [
-  { y0: 10, y1: 12, lanes: [{ y: 10.5, dir: 1 }, { y: 11.5, dir: -1 }] },
-  { y0: 20, y1: 22, lanes: [{ y: 20.5, dir: 1 }, { y: 21.5, dir: -1 }] },
-];
-export interface Zebra {
-  x0: number;
-  x1: number; // exclusive
-  road: number;
-}
-export const ZEBRAS: Zebra[] = [
-  { x0: 10, x1: 12, road: 1 },
-  { x0: 30, x1: 32, road: 1 },
-  { x0: 29, x1: 31, road: 0 },
-];
+export type { Road, Zebra };
+const W = ACTIVE_CITY.size.w;
+const tiles = ACTIVE_CITY.tiles;
+
+/** Albion Road (north) and the High Street — layout lives in the city def. They drive on the left: eastbound in the top lane. */
+export const ROADS = ACTIVE_CITY.traffic.roads;
+export const ZEBRAS = ACTIVE_CITY.traffic.zebras;
 /** The cross street (Station Approach) has no through traffic; the junction mouths line up with the main roads' pavements. */
-const CROSS_X0 = 23;
-const CROSS_X1 = 25;
-const CROSS_KERB_ROWS = new Set([9, 12, 18, 19, 22, 23, 28]);
+const CROSS = ACTIVE_CITY.traffic.crossStreet;
+const CROSS_X0 = CROSS?.x0 ?? -1;
+const CROSS_X1 = CROSS?.x1 ?? -1;
+const CROSS_KERB_ROWS = new Set(CROSS?.kerbRows ?? []);
 
 export const roadAt = (y: number) => {
   for (let i = 0; i < ROADS.length; i++) if (y >= ROADS[i].y0 && y < ROADS[i].y1) return i;
@@ -50,7 +39,7 @@ const playerCost = new Float32Array(tiles.length);
     if (r >= 0) {
       pl = zebraAt(x + 0.5, r) >= 0 ? 1 : 2.2;
       ped = zebraAt(x + 0.5, r) >= 0 ? 1.5 : x === CROSS_X0 - 1 || x === CROSS_X1 ? 3 : 30;
-    } else if (x >= CROSS_X0 && x < CROSS_X1 && y >= 3) {
+    } else if (CROSS && x >= CROSS_X0 && x < CROSS_X1 && y >= CROSS.minY) {
       ped = CROSS_KERB_ROWS.has(y) ? 1.2 : 8;
     }
     pedCost[i] = ped;

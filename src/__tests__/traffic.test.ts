@@ -109,5 +109,5 @@ describe('a busy street', () => {
     // traffic still flows
     expect(vs.some((v) => v.cur > 1)).toBe(true);
     expect(ROADS.length).toBe(2);
-  });
+  }, 30_000); // 4 simulated minutes; ~5s wall-clock, flaky at the 5s default under parallel load
 });

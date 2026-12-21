@@ -1,10 +1,12 @@
-import type { Avatar, GoalId, HomeId, JobId, SaveState, SkillId } from './types';
-import { SPAWN } from './world';
+import type { Avatar, GoalId, HomeId, SaveState, SkillId } from './types';
+import type { Job } from './city';
+import { ACTIVE_CITY } from './cities';
 import { sanitizeAvatar } from './avatar';
 import { addDays, london, now, rentKey } from './time';
 import { addMoodlet, applyFx, clamp, passTime } from './needs';
 
 export { clamp };
+const SPAWN = ACTIVE_CITY.spawn;
 
 export const DAY_MIN = 1440;
 export const money = (n: number) => (n < 0 ? '-' : '') + '£' + Math.abs(n).toFixed(2).replace(/\.00$/, '');
@@ -17,46 +19,11 @@ export const actionSecs = (mins: number) => Math.round(Math.max(4, Math.min(40, 
 export const LIFE_SPEED_ACTIVE = 4;
 export const CATCHUP_CAP_MIN = 12 * 60;
 
-// ------------------------------------------------------------------ homes
-export interface Home {
-  id: HomeId;
-  name: string;
-  building: string;
-  rent: number;
-  councilTax: number;
-  sleepEnergy: number;
-  sleepMood: number;
-  landlord: string;
-  pitch: string;
-  dampRate: number; // damp points per day if neglected
-}
-export const HOMES: Record<HomeId, Home> = {
-  sofa: { id: 'sofa', name: "Dave's sofa", building: 'kestrel', rent: 0, councilTax: 0, sleepEnergy: 75, sleepMood: -6, landlord: 'Dave', pitch: 'Free, if you count your dignity as free. Dave pays the council tax and mentions it often.', dampRate: 0 },
-  flatshare: { id: 'flatshare', name: 'Box room, Grimewood Court', building: 'grimewood', rent: 165, councilTax: 21, sleepEnergy: 100, sleepMood: 0, landlord: 'Nigel (Landlord)', pitch: '"Cosy" box room in a 6-bed flatshare. Bills not included. Prepayment meter. Window faces a wall.', dampRate: 9 },
-  studio: { id: 'studio', name: 'Studio, Victoria Terrace', building: 'victoria', rent: 295, councilTax: 29, sleepEnergy: 100, sleepMood: 8, landlord: 'PropertyHub Solutions Ltd', pitch: 'Your own front door! The kitchen is also the bedroom is also the lounge. Key meter by the door.', dampRate: 6 },
-  onebed: { id: 'onebed', name: 'One-bed, The Vantage', building: 'vantage', rent: 520, councilTax: 44, sleepEnergy: 100, sleepMood: 20, landlord: 'Marcus (Concierge)', pitch: 'Floor-to-ceiling windows, a gym, a concierge called Marcus. Smart meter (it is not smart).', dampRate: 2 },
-};
-
-// ------------------------------------------------------------------ jobs + career ladders
-export interface Job {
-  id: JobId;
-  title: string;
-  titles: string[]; // 5 rungs
-  employer: string;
-  building: string;
-  pay: number;
-  hours: number;
-  unlockShifts: number;
-  energy: number;
-  hunger: number;
-  desc: string;
-}
-export const JOBS: Record<JobId, Job> = {
-  barista: { id: 'barista', title: 'Barista', titles: ['Barista', 'Senior Barista', 'Shift Lead', 'Assistant Manager', 'Store Manager'], employer: 'Prêt-à-Pricey', building: 'pret', pay: 52, hours: 4, unlockShifts: 0, energy: 22, hunger: 16, desc: 'Make oat flat whites for people who are "literally dying". Spell their names wrong.' },
-  rider: { id: 'rider', title: 'Delivery Rider', titles: ['Delivery Rider', 'Rider (has a better bike)', 'Top Rider', 'Dispatch Lead', 'Head of Last-Mile Synergy'], employer: 'PFC Fried Chicken', building: 'pfc', pay: 0, hours: 3, unlockShifts: 0, energy: 26, hunger: 18, desc: 'Cycle chicken to doors around Peckwell. Paid per drop, plus tips if the chips are still warm.' },
-  temp: { id: 'temp', title: 'Office Temp', titles: ['Office Temp', 'Admin Assistant', 'Executive Assistant', 'Project Coordinator', 'Head of Synergy'], employer: 'Synergy House', building: 'synergy', pay: 68, hours: 5, unlockShifts: 1, energy: 20, hunger: 18, desc: 'Triage the inbox. Reply to the boss, archive the cake emails, report the phishing.' },
-  bus: { id: 'bus', title: 'Bus Driver', titles: ['Bus Driver', 'Senior Driver', 'Route Specialist', 'Garage Supervisor', 'Controller of the 436'], employer: 'Peckwell Bus Garage', building: 'garage', pay: 86, hours: 6, unlockShifts: 3, energy: 28, hunger: 22, desc: 'Drive the 436. Stop at the stops. Answer "does this go to Peckwell?" with saintly patience.' },
-};
+// Homes/jobs are per-city data (see cities/peckwell.ts); re-exported here so
+// existing imports keep working. Same HomeId/JobId tiers in every city.
+export type { Home, Job } from './city';
+export const HOMES = ACTIVE_CITY.homes;
+export const JOBS = ACTIVE_CITY.jobs;
 export const LEVEL_XP = [0, 20, 50, 95, 155];
 export const LEVEL_PAY = [1, 1.25, 1.55, 1.9, 2.35];
 export const SHIFT_COOLDOWN_MIN = 45;

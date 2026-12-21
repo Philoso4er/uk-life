@@ -1,4 +1,5 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
+import { ACTIVE_CITY } from '../game/cities';
 import { sanitizePlayer, sanitizeSocial, type NetHandlers, type PlayerState, type SocialWire, type Transport } from './types';
 
 /**
@@ -14,7 +15,7 @@ export class SupabaseTransport implements Transport {
   private me!: PlayerState;
   private ready = false;
 
-  constructor(private url: string, private key: string, private room = 'uklife:peckwell') {}
+  constructor(private url: string, private key: string, private room = ACTIVE_CITY.channel) {}
 
   async start(me: PlayerState, h: NetHandlers) {
     this.me = me;
