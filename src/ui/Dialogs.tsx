@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { HOMES, JOBS, jobTitle, levelPay, money, shiftAvailability } from '../game/economy';
+import { INTERCITY_FARE, jobTitle, levelPay, money, shiftAvailability } from '../game/economy';
+import { ACTIVE_CITY, CITY_OPTIONS } from '../game/cities';
+import type { CityDef } from '../game/city';
 import type { SaveState, HomeId, JobId } from '../game/types';
-import { TUBE_FARE, stations, type Billboard } from '../game/world';
+import type { Billboard } from '../game/world';
 import type { Snapshot } from '../game/engine';
 
 export function Modal({ title, sub, onClose, children, className = '' }: { title: React.ReactNode; sub?: React.ReactNode; onClose: () => void; children: React.ReactNode; className?: string }) {
@@ -23,13 +25,13 @@ export function Modal({ title, sub, onClose, children, className = '' }: { title
   );
 }
 
-export function ShiftBanner({ jobId, save, onStart }: { jobId: JobId; save: SaveState; onStart: () => void }) {
-  const j = JOBS[jobId];
+export function ShiftBanner({ jobId, save, onStart, city = ACTIVE_CITY }: { jobId: JobId; save: SaveState; onStart: () => void; city?: CityDef }) {
+  const j = city.jobs[jobId];
   const avail = shiftAvailability(save);
   return (
     <div className="shift-banner">
       <div>
-        <b>You work here!</b> {jobTitle(save)} · {j.hours}h shift · {jobId === 'rider' ? 'paid per drop + tips' : `up to ${money(Math.round(j.pay * 1.3 * levelPay(save)))}`}
+        <b>You work here!</b> {jobTitle(save, city)} · {j.hours}h shift · {jobId === 'rider' ? 'paid per drop + tips' : `up to ${money(Math.round(j.pay * 1.3 * levelPay(save)))}`}
         {!avail.ok ? <div className="warn">{avail.reason}</div> : null}
       </div>
       <button className="btn btn-go" disabled={!avail.ok} onClick={onStart}>
@@ -39,11 +41,11 @@ export function ShiftBanner({ jobId, save, onStart }: { jobId: JobId; save: Save
   );
 }
 
-export function JobsList({ save, onTake }: { save: SaveState; onTake: (j: JobId) => void }) {
+export function JobsList({ save, onTake, city = ACTIVE_CITY }: { save: SaveState; onTake: (j: JobId) => void; city?: CityDef }) {
   return (
     <>
       <ul className="item-list">
-        {Object.values(JOBS).map((j) => {
+        {Object.values(city.jobs).map((j) => {
           const locked = save.shifts < j.unlockShifts;
           const current = save.job === j.id;
           return (
@@ -72,12 +74,12 @@ export function JobsList({ save, onTake }: { save: SaveState; onTake: (j: JobId)
   );
 }
 
-export function HomesList({ save, onRent, onSofa }: { save: SaveState; onRent: (h: HomeId) => void; onSofa: () => void }) {
+export function HomesList({ save, onRent, onSofa, city = ACTIVE_CITY }: { save: SaveState; onRent: (h: HomeId) => void; onSofa: () => void; city?: CityDef }) {
   return (
     <>
       <ul className="item-list">
         {(['flatshare', 'studio', 'onebed'] as HomeId[]).map((id) => {
-          const h = HOMES[id];
+          const h = city.homes[id];
           const current = save.home === id;
           const upfront = h.rent * 2;
           return (
@@ -108,19 +110,34 @@ export function HomesList({ save, onRent, onSofa }: { save: SaveState; onRent: (
   );
 }
 
-export function TravelList({ from, snap, onTravel }: { from: string; snap: Snapshot; onTravel: (id: string) => void }) {
-  const here = stations.find((s) => s.id === from)!;
+export function TravelList({
+  from,
+  snap,
+  onTravel,
+  city = ACTIVE_CITY,
+  onTravelCity,
+}: {
+  from: string;
+  snap: Snapshot;
+  onTravel: (id: string) => void;
+  city?: CityDef;
+  /** intercity train to another playable city (station menu, stage 3) */
+  onTravelCity?: (cityId: string) => void;
+}) {
+  const here = city.stations.find((s) => s.id === from)!;
+  const fare = city.travelFare;
+  const elsewhere = CITY_OPTIONS.filter((c) => c.id !== city.id);
   return (
     <>
       <div className="oyster">
         <div className="oyster-card">
-          <span>OYSTER-ISH</span>
+          <span>{city.economy.currencyLabel.toUpperCase()}-ISH</span>
           <b>{money(snap.oyster)}</b>
         </div>
-        <span className="muted small">{here.line}. Top up at Kwik Mart.</span>
+        <span className="muted small">{here.line}. Top up at {city.id === 'peckwell' ? 'Kwik Mart' : 'the corner shop'}.</span>
       </div>
       <ul className="item-list">
-        {stations
+        {city.stations
           .filter((s) => s.id !== from)
           .map((s) => (
             <li key={s.id} className="item">
@@ -130,13 +147,28 @@ export function TravelList({ from, snap, onTravel }: { from: string; snap: Snaps
                 </div>
                 <div className="item-note">{s.line} · about 12 minutes, signals permitting</div>
               </div>
-              <button className="btn btn-primary" disabled={snap.oyster < TUBE_FARE} onClick={() => onTravel(s.id)}>
-                Tap in · {money(TUBE_FARE)}
+              <button className="btn btn-primary" disabled={snap.oyster < fare} onClick={() => onTravel(s.id)}>
+                Tap in · {money(fare)}
               </button>
             </li>
           ))}
       </ul>
-      {snap.oyster < TUBE_FARE ? <p className="warn">The barrier beeps at you. “SEEK ASSISTANCE.” Top up at Kwik Mart.</p> : null}
+      {snap.oyster < fare ? <p className="warn">The barrier beeps at you. “SEEK ASSISTANCE.” Top up at {city.id === 'peckwell' ? 'Kwik Mart' : 'the corner shop'}.</p> : null}
+      <div className="section-label">🚆 Further afield</div>
+      <ul className="item-list">
+        {elsewhere.map((c) => (
+          <li key={c.id} className={'item' + (c.available ? '' : ' locked')}>
+            <div className="item-main">
+              <div className="item-name">{c.name}</div>
+              <div className="item-note">{c.available ? `${c.tagline} One character, free travel — your home and job here will be waiting when you get back.` : `${c.tagline} Trains aren't running yet (engineering works, obviously).`}</div>
+            </div>
+            <button className="btn btn-primary" disabled={!c.available || snap.money < INTERCITY_FARE} onClick={() => onTravelCity?.(c.id)}>
+              {c.available ? `Train · ${money(INTERCITY_FARE)}` : 'Coming soon'}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {elsewhere.some((c) => c.available) && snap.money < INTERCITY_FARE ? <p className="warn">Advance single is {money(INTERCITY_FARE)}. The ticket machine is judging your balance.</p> : null}
     </>
   );
 }
@@ -148,12 +180,12 @@ export const BUS_STOPS: { id: string; name: string; note: string }[] = [
   { id: 'allotments', name: 'Inkerman Allotments', note: 'Nan’s turf. Mind the marrows.' },
   { id: 'common', name: 'Peckwell Common station', note: 'The far end of the park.' },
 ];
-export function BusList({ snap, onRide }: { snap: Snapshot; onRide: (id: string) => void }) {
+export function BusList({ snap, onRide, city = ACTIVE_CITY }: { snap: Snapshot; onRide: (id: string) => void; city?: CityDef }) {
   return (
     <>
       <div className="oyster">
         <div className="oyster-card">
-          <span>OYSTER-ISH</span>
+          <span>{city.economy.currencyLabel.toUpperCase()}-ISH</span>
           <b>{money(snap.oyster)}</b>
         </div>
         <span className="muted small">Hopper fare: {money(BUS_FARE)} wherever you go. Upstairs, front seat, obviously.</span>
@@ -206,10 +238,10 @@ export function EventCard({ emoji, kicker, title, children, choices }: { emoji: 
   );
 }
 
-export function BillboardDialog({ bb, onClose }: { bb: Billboard; onClose: () => void }) {
+export function BillboardDialog({ bb, onClose, city = ACTIVE_CITY }: { bb: Billboard; onClose: () => void; city?: CityDef }) {
   const [asked, setAsked] = useState(false);
   return (
-    <Modal title={bb.name} sub="Advertising slot · Peckwell" onClose={onClose} className="billboard-modal">
+    <Modal title={bb.name} sub={`Advertising slot · ${city.shortName}`} onClose={onClose} className="billboard-modal">
       <div className="bb-preview">
         <div className="bb-board">
           <b>YOUR AD HERE</b>

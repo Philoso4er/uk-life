@@ -53,8 +53,37 @@ export interface Rel {
   name?: string;
 }
 
+/**
+ * The slice of a life that belongs to one city: where you were standing,
+ * where you live (and what it costs you) and where you work. The top-level
+ * SaveState fields of the same names are mirrors of the current city's entry,
+ * so every existing system keeps reading s.home / s.job / s.pos unchanged.
+ */
+export interface CityLifeState {
+  pos: { x: number; y: number };
+  home: HomeId;
+  rent: number;
+  arrears: number;
+  meter: number;
+  heating: boolean;
+  damp: number;
+  job: JobId | null;
+  jobLevel: number;
+  jobXp: number;
+}
+
 export interface SaveState {
-  version: 2;
+  version: 3;
+  /** city id you're currently in ('peckwell' | 'middlesbrough' | …) */
+  city: string;
+  /** last position per city, so travelling back puts you where you left */
+  posByCity: Record<string, { x: number; y: number }>;
+  /** home tier per city */
+  homeByCity: Record<string, HomeId>;
+  /** job per city (null = unemployed there) */
+  jobByCity: Record<string, JobId | null>;
+  /** full per-city life (pos/home/job + rent/meter/damp/job progress) */
+  cityLife: Record<string, CityLifeState>;
   id: string;
   name: string;
   avatar: Avatar;

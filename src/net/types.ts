@@ -1,6 +1,6 @@
 import type { Avatar, Facing } from '../game/types';
 import { sanitizeAvatar } from '../game/avatar';
-import { H, W } from '../game/world';
+import { cityById, isKnownCity } from '../game/cities';
 import { cleanMessage, cleanName, MAX_DM, MAX_POST } from './filter';
 
 export interface PlayerState {
@@ -12,6 +12,8 @@ export interface PlayerState {
   y: number;
   facing: Facing;
   moving: boolean;
+  /** city id they're in; missing = a pre-stage-3 client, i.e. Peckwell */
+  city?: string;
   bike?: boolean;
   /** building id when inside one (x/y are then room coordinates) */
   room?: string;
@@ -26,14 +28,19 @@ export const WIRE_ACTS = ['wave', 'compliment', 'drink', 'follow', 'invite', 'ac
 export type WireAct = (typeof WIRE_ACTS)[number];
 
 /** Everything social that crosses the wire: Natter posts/replies/likes and private messages. */
+/**
+ * Natter posts/likes, room chat and tap-to-interact are per-city (tagged with
+ * `city`, carried on that city's channel). DMs are global: no city tag, carried
+ * on the global channel so they reach you wherever you've travelled to.
+ */
 export type SocialWire =
-  | { t: 'post'; id: string; from: string; name: string; text: string; ts: number; replyTo?: string; avatar?: Avatar }
-  | { t: 'like'; id: string; from: string; post: string }
+  | { t: 'post'; id: string; from: string; name: string; text: string; ts: number; replyTo?: string; avatar?: Avatar; city?: string }
+  | { t: 'like'; id: string; from: string; post: string; city?: string }
   | { t: 'dm'; id: string; from: string; name: string; to: string; text: string; ts: number }
   /** a tap-to-interact action aimed at one player (to = their network id) */
-  | { t: 'act'; id: string; from: string; name: string; to: string; kind: WireAct; n?: number; place?: string }
-  /** room chat: a short line said out loud inside a building, to whoever's in there */
-  | { t: 'say'; id: string; from: string; name: string; room: string; text: string; ts: number };
+  | { t: 'act'; id: string; from: string; name: string; to: string; kind: WireAct; n?: number; place?: string; city?: string }
+  /** room chat: a short line said out loud inside a building, to whoever's in there (room ids are city-scoped) */
+  | { t: 'say'; id: string; from: string; name: string; room: string; text: string; ts: number; city?: string };
 
 export const MAX_SAY = 100;
 
@@ -62,9 +69,13 @@ const okId = (v: unknown, max = 48): v is string => typeof v === 'string' && v.l
 export function sanitizePlayer(raw: unknown): PlayerState | null {
   const p = raw as Partial<PlayerState> | null;
   if (!p || !okId(p.id)) return null;
+  // unknown city = a newer build's city we can't render; drop rather than
+  // show their ghost at Peckwell coordinates. Missing city = legacy Peckwell.
+  if (p.city != null && !isKnownCity(p.city)) return null;
+  const city = cityById(typeof p.city === 'string' ? p.city : 'peckwell');
   const x = Number(p.x);
   const y = Number(p.y);
-  if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > W || y > H) return null;
+  if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > city.size.w || y > city.size.h) return null;
   return {
     id: p.id,
     pid: okId(p.pid) ? p.pid : undefined,
@@ -74,6 +85,7 @@ export function sanitizePlayer(raw: unknown): PlayerState | null {
     y,
     facing: FACINGS.includes(p.facing as Facing) ? (p.facing as Facing) : 'down',
     moving: !!p.moving,
+    city: city.id,
     bike: !!p.bike,
     room: okId(p.room, 24) ? p.room : undefined,
     mood: Number.isFinite(Number(p.mood)) && p.mood != null ? Math.max(0, Math.min(100, Math.round(Number(p.mood)))) : undefined,
@@ -89,9 +101,9 @@ export function sanitizeSocial(raw: unknown): SocialWire | null {
   if (m.t === 'post') {
     const text = cleanMessage(String(m.text ?? ''), MAX_POST);
     if (!text) return null;
-    return { t: 'post', id: m.id, from: m.from, name: cleanName(String(m.name ?? '')), text, ts, replyTo: okId(m.replyTo) ? m.replyTo : undefined, avatar: m.avatar ? sanitizeAvatar(m.avatar) : undefined };
+    return { t: 'post', id: m.id, from: m.from, name: cleanName(String(m.name ?? '')), text, ts, replyTo: okId(m.replyTo) ? m.replyTo : undefined, avatar: m.avatar ? sanitizeAvatar(m.avatar) : undefined, city: okId(m.city, 32) ? (m.city as string) : undefined };
   }
-  if (m.t === 'like') return okId(m.post) ? { t: 'like', id: m.id, from: m.from, post: m.post } : null;
+  if (m.t === 'like') return okId(m.post) ? { t: 'like', id: m.id, from: m.from, post: m.post, city: okId(m.city, 32) ? (m.city as string) : undefined } : null;
   if (m.t === 'dm') {
     if (!okId(m.to)) return null;
     const text = cleanMessage(String(m.text ?? ''), MAX_DM);
@@ -101,13 +113,13 @@ export function sanitizeSocial(raw: unknown): SocialWire | null {
   if (m.t === 'act') {
     if (!okId(m.to) || !WIRE_ACTS.includes(m.kind as WireAct)) return null;
     const n = Number(m.n);
-    return { t: 'act', id: m.id, from: m.from, name: cleanName(String(m.name ?? '')), to: m.to, kind: m.kind as WireAct, n: Number.isInteger(n) && n >= 0 && n < 20 ? n : undefined, place: okId(m.place, 24) ? m.place : undefined };
+    return { t: 'act', id: m.id, from: m.from, name: cleanName(String(m.name ?? '')), to: m.to, kind: m.kind as WireAct, n: Number.isInteger(n) && n >= 0 && n < 20 ? n : undefined, place: okId(m.place, 24) ? m.place : undefined, city: okId(m.city, 32) ? (m.city as string) : undefined };
   }
   if (m.t === 'say') {
     if (!okId(m.room, 24)) return null;
     const text = cleanMessage(String(m.text ?? ''), MAX_SAY);
     if (!text) return null;
-    return { t: 'say', id: m.id, from: m.from, name: cleanName(String(m.name ?? '')), room: m.room, text, ts };
+    return { t: 'say', id: m.id, from: m.from, name: cleanName(String(m.name ?? '')), room: m.room, text, ts, city: okId(m.city, 32) ? (m.city as string) : undefined };
   }
   return null;
 }

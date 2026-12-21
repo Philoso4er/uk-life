@@ -1,10 +1,40 @@
-// City registry. One character per user, free to travel between cities —
-// stage 3 adds city select/travel and per-city channels; until then Peckwell
-// is the only (and therefore active) city.
+// City registry. One character per user, free to travel between cities.
+// CITIES are playable CityDefs; COMING_SOON_CITIES are announced places with
+// no def yet (shown disabled in city select / station travel). Adding a city
+// = adding its def to CITIES and removing it from COMING_SOON_CITIES.
 import type { CityDef } from '../city';
 import { PECKWELL } from './peckwell';
 
 export { PECKWELL };
 export const CITIES: CityDef[] = [PECKWELL];
+/** Default/fallback city (title screen, legacy saves, unknown ids). */
 export const ACTIVE_CITY: CityDef = PECKWELL;
+export const isKnownCity = (id: unknown): id is string => typeof id === 'string' && CITIES.some((c) => c.id === id);
 export const cityById = (id: string): CityDef => CITIES.find((c) => c.id === id) ?? PECKWELL;
+
+/** A place shown in city select / intercity travel, playable or not. */
+export interface CityOption {
+  id: string;
+  name: string;
+  shortName: string;
+  tagline: string;
+  available: boolean;
+}
+
+export const COMING_SOON_CITIES: CityOption[] = [
+  {
+    id: 'middlesbrough',
+    name: 'Middlesbrough',
+    shortName: 'Middlesbrough',
+    tagline: 'Parmos, the Transporter Bridge and student life on Linthorpe Road.',
+    available: false,
+  },
+];
+
+export const CITY_OPTIONS: CityOption[] = [
+  ...CITIES.map((c) => ({ id: c.id, name: c.name, shortName: c.shortName, tagline: c.tagline, available: true })),
+  ...COMING_SOON_CITIES.filter((c) => !isKnownCity(c.id)),
+];
+
+/** Supabase Realtime channel for cross-city DMs (Natter/presence stay per-city). */
+export const GLOBAL_CHANNEL = 'uklife:global';

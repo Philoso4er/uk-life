@@ -2,9 +2,11 @@ import { useMemo } from 'react';
 import type { SaveState } from '../game/types';
 import { money, jobTitle } from '../game/economy';
 import { hasRealtime } from '../net';
+import { CITY_OPTIONS, cityById } from '../game/cities';
 import { AvatarCanvas } from './AvatarCanvas';
 
-export function Title({ save, onContinue, onNew }: { save: SaveState | null; onContinue: () => void; onNew: () => void }) {
+export function Title({ save, cityId, onSelectCity, onContinue, onNew }: { save: SaveState | null; cityId: string; onSelectCity: (id: string) => void; onContinue: () => void; onNew: () => void }) {
+  const selected = CITY_OPTIONS.find((c) => c.id === cityId) ?? CITY_OPTIONS[0];
   const tagline = useMemo(() => {
     const t = [
       'Rent is due. It is always due.',
@@ -51,19 +53,37 @@ export function Title({ save, onContinue, onNew }: { save: SaveState | null; onC
             <div>
               <strong>{save.name}</strong>
               <div className="muted">
-                {money(save.money)} · {jobTitle(save)} · {save.home === 'sofa' ? "on Dave's sofa" : 'renting'}{save.streak.count > 1 ? ` · 🔥 ${save.streak.count}` : ''}
+                {money(save.money)} · {jobTitle(save)} · {cityById(save.city).shortName} · {save.home === 'sofa' ? "on Dave's sofa" : 'renting'}{save.streak.count > 1 ? ` · 🔥 ${save.streak.count}` : ''}
               </div>
             </div>
           </div>
         ) : null}
+        <div className="city-select" role="radiogroup" aria-label="Choose your city">
+          {CITY_OPTIONS.map((c) => (
+            <button
+              key={c.id}
+              role="radio"
+              aria-checked={c.id === cityId}
+              className={'city-option' + (c.id === cityId ? ' on' : '')}
+              disabled={!c.available}
+              onClick={() => onSelectCity(c.id)}
+            >
+              <span className="city-option-main">
+                <b>{c.name}</b>
+                <span className="muted">{c.tagline}</span>
+              </span>
+              <span className={c.available ? 'pill pill-on' : 'pill'}>{c.available ? (c.id === cityId ? 'Selected' : 'Playable') : 'Coming soon'}</span>
+            </button>
+          ))}
+        </div>
         <div className="title-buttons">
           {save ? (
             <button className="btn btn-primary btn-big" onClick={onContinue} autoFocus>
-              Carry on
+              Carry on in {selected.shortName}
             </button>
           ) : null}
           <button className={save ? 'btn btn-ghost' : 'btn btn-primary btn-big'} onClick={onNew} autoFocus={!save}>
-            {save ? 'New character' : 'Move to Peckwell'}
+            {save ? 'New character' : cityById(selected.id).strings.moveIn}
           </button>
         </div>
         <div className="title-foot">

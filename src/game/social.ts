@@ -21,6 +21,8 @@ export interface Post {
   likes: number;
   liked: boolean;
   replyTo?: string;
+  /** city this was posted in; missing = legacy Peckwell post */
+  city?: string;
 }
 export interface DM {
   id: string;
@@ -63,6 +65,7 @@ interface Persisted {
   reported: string[];
   allowDMs: boolean;
   feedSeenAt: number;
+  feedSeenByCity?: Record<string, number>;
 }
 
 export class SocialStore {
@@ -72,7 +75,9 @@ export class SocialStore {
   private muted = new Set<string>();
   private reported = new Set<string>();
   private allowDMs = true;
-  private feedSeenAt = 0;
+  private feedSeenByCity: Record<string, number> = {};
+  /** Natter is per-city; DMs (threads) are global. */
+  readonly cityId: string;
   private listeners = new Set<() => void>();
   private snap!: SocialSnapshot;
   private saveTimer = 0;
@@ -88,7 +93,8 @@ export class SocialStore {
   onIncoming: ((kind: 'dm' | 'post', author: Author, text: string) => void) | null = null;
   me: Author;
 
-  constructor(private storageKey: string, me: { id: string; name: string; avatar: Avatar }) {
+  constructor(private storageKey: string, me: { id: string; name: string; avatar: Avatar }, cityId = 'peckwell') {
+    this.cityId = cityId;
     this.me = { id: me.id, name: me.name, handle: handleOf(me.name), kind: 'me', avatar: me.avatar };
     this.load();
     this.authors[this.me.id] = this.me;
@@ -110,13 +116,13 @@ export class SocialStore {
   private rebuild() {
     const muted = this.muted;
     const threads = [...this.threads.values()].filter((t) => !muted.has(t.peerId)).sort((a, b) => (b.msgs.at(-1)?.ts ?? 0) - (a.msgs.at(-1)?.ts ?? 0));
-    const posts = this.posts.filter((p) => !muted.has(p.authorId) && !this.reported.has(p.id));
+    const posts = this.posts.filter((p) => (p.city ?? 'peckwell') === this.cityId && !muted.has(p.authorId) && !this.reported.has(p.id));
     this.snap = {
       me: this.me,
       authors: { ...this.authors },
       posts,
       threads: threads.map((t) => ({ ...t, msgs: [...t.msgs] })),
-      feedUnread: posts.filter((p) => !p.replyTo && p.ts > this.feedSeenAt && p.authorId !== this.me.id).length,
+      feedUnread: posts.filter((p) => !p.replyTo && p.ts > (this.feedSeenByCity[this.cityId] ?? 0) && p.authorId !== this.me.id).length,
       dmUnread: threads.reduce((a, t) => a + t.unread, 0),
       muted: [...muted],
       reported: [...this.reported],
@@ -134,14 +140,14 @@ export class SocialStore {
       this.muted = new Set(d.muted ?? []);
       this.reported = new Set(d.reported ?? []);
       this.allowDMs = d.allowDMs ?? true;
-      this.feedSeenAt = d.feedSeenAt ?? 0;
+      this.feedSeenByCity = d.feedSeenByCity && typeof d.feedSeenByCity === 'object' ? d.feedSeenByCity : { peckwell: d.feedSeenAt ?? 0 };
     } catch {
       /* corrupt: start fresh */
     }
   }
   persist() {
     try {
-      const d: Persisted = { posts: this.posts.slice(0, MAX_POSTS), threads: [...this.threads.values()], authors: this.authors, muted: [...this.muted], reported: [...this.reported], allowDMs: this.allowDMs, feedSeenAt: this.feedSeenAt };
+      const d: Persisted = { posts: this.posts, threads: [...this.threads.values()], authors: this.authors, muted: [...this.muted], reported: [...this.reported], allowDMs: this.allowDMs, feedSeenAt: this.feedSeenByCity.peckwell ?? 0, feedSeenByCity: this.feedSeenByCity };
       localStorage.setItem(this.storageKey, JSON.stringify(d));
     } catch {
       /* quota: fine */
@@ -178,7 +184,10 @@ export class SocialStore {
   private addPost(p: Post) {
     if (this.posts.some((x) => x.id === p.id)) return;
     this.posts.unshift(p);
-    if (this.posts.length > MAX_POSTS) this.posts.length = MAX_POSTS;
+    // cap per city, so a busy Peckwell feed can't evict your Boro posts
+    const city = p.city ?? 'peckwell';
+    let n = 0;
+    this.posts = this.posts.filter((x) => (x.city ?? 'peckwell') !== city || ++n <= MAX_POSTS);
   }
   /** Returns an error message, or null when posted. */
   post(raw: string, replyTo?: string): string | null {
@@ -188,19 +197,22 @@ export class SocialStore {
     const text = cleanMessage(raw, MAX_POST);
     if (!text) return 'Say something first.';
     this.lastPostAt = t;
-    const p: Post = { id: newId(), authorId: this.me.id, text, ts: t, likes: 0, liked: false, replyTo };
+    const p: Post = { id: newId(), authorId: this.me.id, text, ts: t, likes: 0, liked: false, replyTo, city: this.cityId };
     this.addPost(p);
-    this.sender?.({ t: 'post', id: p.id, from: this.me.id, name: this.me.name, text, ts: t, replyTo, avatar: this.me.avatar });
+    this.sender?.({ t: 'post', id: p.id, from: this.me.id, name: this.me.name, text, ts: t, replyTo, avatar: this.me.avatar, city: this.cityId });
     this.changed();
     this.onMyPost?.(p);
     return null;
   }
   npcPost(author: Author, text: string, opts: { replyTo?: string; likes?: number; ts?: number } = {}): Post {
     this.upsertAuthor(author);
-    const p: Post = { id: newId(), authorId: author.id, text, ts: opts.ts ?? Date.now(), likes: opts.likes ?? 0, liked: false, replyTo: opts.replyTo };
+    const p: Post = { id: newId(), authorId: author.id, text, ts: opts.ts ?? Date.now(), likes: opts.likes ?? 0, liked: false, replyTo: opts.replyTo, city: this.cityId };
     if (opts.ts) {
       this.posts.push(p);
       this.posts.sort((a, b) => b.ts - a.ts);
+      const city = p.city ?? 'peckwell';
+      let n = 0;
+      this.posts = this.posts.filter((x) => (x.city ?? 'peckwell') !== city || ++n <= MAX_POSTS);
     } else this.addPost(p);
     this.changed();
     return p;
@@ -210,7 +222,7 @@ export class SocialStore {
     if (!p) return;
     p.liked = !p.liked;
     p.likes = Math.max(0, p.likes + (p.liked ? 1 : -1));
-    if (p.liked && p.authorId !== this.me.id) this.sender?.({ t: 'like', id: newId(), from: this.me.id, post: postId });
+    if (p.liked && p.authorId !== this.me.id) this.sender?.({ t: 'like', id: newId(), from: this.me.id, post: postId, city: this.cityId });
     this.changed();
   }
   bumpLikes(postId: string, n = 1) {
@@ -221,14 +233,14 @@ export class SocialStore {
   }
   markFeedSeen() {
     const had = this.snap.feedUnread > 0;
-    this.feedSeenAt = Date.now();
+    this.feedSeenByCity[this.cityId] = Date.now();
     if (had) this.changed();
   }
   postById(id: string) {
     return this.posts.find((p) => p.id === id);
   }
   myLatestPost() {
-    return this.posts.find((p) => p.authorId === this.me.id && !p.replyTo);
+    return this.posts.find((p) => p.authorId === this.me.id && !p.replyTo && (p.city ?? 'peckwell') === this.cityId);
   }
 
   // ---------------------------------------------------------------- DMs
@@ -300,11 +312,13 @@ export class SocialStore {
     if (this.recvLog.length >= 12) return;
     this.recvLog.push(t);
     if (m.t === 'post') {
+      if ((m.city ?? 'peckwell') !== this.cityId) return; // Natter is per-city
       this.upsertAuthor({ id: m.from, name: m.name, handle: handleOf(m.name), kind: 'player', avatar: m.avatar ?? this.authors[m.from]?.avatar });
-      this.addPost({ id: m.id, authorId: m.from, text: m.text, ts: m.ts, likes: 0, liked: false, replyTo: m.replyTo });
+      this.addPost({ id: m.id, authorId: m.from, text: m.text, ts: m.ts, likes: 0, liked: false, replyTo: m.replyTo, city: m.city ?? 'peckwell' });
       this.changed();
       if (!m.replyTo || this.postById(m.replyTo)?.authorId === this.me.id) this.onIncoming?.('post', this.author(m.from), m.text);
     } else if (m.t === 'like') {
+      if ((m.city ?? 'peckwell') !== this.cityId) return;
       const p = this.posts.find((x) => x.id === m.post);
       if (p) {
         p.likes++;

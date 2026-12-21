@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { BTL_DEPOSIT, BTL_RENT, CROP_BY_ID, PLOT_RENT, STATUS_ITEMS, buyStatus, cropLeft } from '../game/owning';
 import { EMERGENCY_CREDIT, UC_SEARCHES, UC_WORK_ALLOWANCE, meterDaily, ucAward } from '../game/events';
 import type { Engine, Snapshot } from '../game/engine';
-import { GOALS, HOMES, JOBS, LEVEL_PAY, completeGoal, jobTitle, levelPay, money, nextLevelXp, shiftAvailability, type GameEvent } from '../game/economy';
+import { GOALS, LEVEL_PAY, completeGoal, jobTitle, levelPay, money, nextLevelXp, shiftAvailability, type GameEvent } from '../game/economy';
 import { NEEDS, moodPayMult } from '../game/needs';
 import { CONTACTS, PERSONAS, contactAuthor } from '../game/npcs';
 import type { Author, Post, SocialSnapshot } from '../game/social';
@@ -13,6 +13,7 @@ import { MAX_DM, MAX_POST } from '../net/filter';
 import { avatarUrl } from './avatarUrl';
 import { IdentityEditor } from './Identity';
 import { WISHES, levelOf } from '../game/people';
+import { cityById } from '../game/cities';
 
 export type PhoneApp = 'home' | 'natter' | 'messages' | 'new' | 'work' | 'bank' | 'goals' | 'me' | 'settings' | 'shop' | 'stuff' | `thread:${string}`;
 
@@ -556,7 +557,7 @@ function Work({ save }: { save: SaveState }) {
         <UcCard save={save} />
       </div>
     );
-  const j = JOBS[save.job];
+  const j = cityById(save.city).jobs[save.job];
   const next = nextLevelXp(save);
   const prev = [0, 20, 50, 95, 155][save.jobLevel - 1] ?? 0;
   const pct = next ? ((save.jobXp - prev) / (next - prev)) * 100 : 100;
@@ -588,17 +589,18 @@ function Work({ save }: { save: SaveState }) {
 }
 
 function Bank({ save, snap }: { save: SaveState; snap: Snapshot }) {
-  const home = HOMES[save.home];
+  const city = cityById(save.city);
+  const home = city.homes[save.home];
   const weekly = save.home === 'sofa' ? 0 : save.rent + (save.flags.ctDiscount ? home.councilTax * 0.75 : home.councilTax);
   const toRent = msUntilRent(snap.now);
   return (
     <div className="app-pad">
       <div className="bank-card">
-        <div className="muted small">Current account · Bank of Peckwell</div>
+        <div className="muted small">Current account · {city.strings.bank}</div>
         <div className="bank-balance">{money(save.money)}</div>
         <div className="bank-row">
           <span>
-            <span className="oyster-mini" /> Oyster {money(save.oyster)}
+            <span className="oyster-mini" /> {city.economy.currencyLabel} {money(save.oyster)}
           </span>
           <span className={save.meter <= 0 && save.home !== 'sofa' ? 'warn-text' : undefined}>⚡ Meter {save.home === 'sofa' ? 'Dave’s' : save.meter <= 0 ? `emergency (${money(save.meter + EMERGENCY_CREDIT)} left)` : money(save.meter)}</span>
         </div>

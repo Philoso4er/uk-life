@@ -340,6 +340,43 @@ kbd {
   flex-direction: column;
   gap: 10px;
 }
+.city-select {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+  text-align: left;
+}
+.city-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+.city-option.on {
+  border-color: var(--accent);
+  background: rgba(255, 210, 63, 0.1);
+}
+.city-option:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.city-option-main {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.city-option-main .muted {
+  font-size: 0.82rem;
+}
 .title-foot {
   margin-top: 16px;
   display: flex;

@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Engine, type Snapshot } from '../game/engine';
-import { GOALS, HOMES, JOBS, SAVE_KEY, completeGoal, finishShift, gainMoodlet, levelPay, money, shiftAvailability, shiftPay, writeSave, type GameEvent } from '../game/economy';
+import { GOALS, INTERCITY_FARE, SAVE_KEY, completeGoal, finishShift, gainMoodlet, levelPay, money, shiftAvailability, shiftPay, writeSave, type GameEvent } from '../game/economy';
+import { buildingIn, doorFrontOf, type Billboard, type Building } from '../game/city';
+import { cityById } from '../game/cities';
 import { MOODLETS, effectiveMood, moodPayMult, passTime } from '../game/needs';
 import { PERSONAS, contactAuthor, systemAuthor } from '../game/npcs';
 import type { SocialSnapshot } from '../game/social';
 import { getClockOffset, london, msUntilRent, setClockOffset } from '../game/time';
 import type { SaveState, JobId, HomeId, Avatar } from '../game/types';
-import { buildingById, doorFront, stations, TUBE_FARE, type Billboard, type Building } from '../game/world';
 import { createTransport } from '../net';
 import { BUS_FARE, BUS_STOPS, BillboardDialog, BusList, EventCard, HomesList, JobsList, Modal, ShiftBanner, TravelList, type CardChoice } from './Dialogs';
 import { BaristaGame, BusGame, OfficeGame } from './MiniGames';
@@ -48,12 +49,16 @@ const ANNOUNCEMENTS = [
   'See it. Say it. Sorted. (Sorry.)',
 ];
 const BUS_LINES = ['“Move down the bus please!” There is nowhere to move down to.', 'Someone is playing a voice note on speaker. It’s about a fridge.', 'You got the front seat upstairs. You are, briefly, the driver.', 'A man is eating a whole rotisserie chicken. It’s 9am.', '“This bus terminates here.” It does not. It goes round the corner and stops.'];
-const EMPLOYER: Record<string, JobId> = { pret: 'barista', pfc: 'rider', synergy: 'temp', garage: 'bus' };
 
 let toastId = 1;
 const pickOne = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 
-export function Game({ save, onQuit }: { save: SaveState; onQuit: () => void }) {
+export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: () => void; onTravelCity?: (cityId: string) => void }) {
+  // App keys Game by save.city, so this is stable for the component's life;
+  // intercity travel remounts us in the destination city.
+  const city = cityById(save.city);
+  const buildingById = (id: string) => buildingIn(city, id);
+  const EMPLOYER: Record<string, JobId> = Object.fromEntries(Object.values(city.jobs).map((j) => [j.building, j.id]));
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [engine, setEngine] = useState<Engine | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -145,7 +150,7 @@ export function Game({ save, onQuit }: { save: SaveState; onQuit: () => void }) 
         else if (x.type === 'passout' && e) {
           const s = e.save;
           if (s.energy > 0) continue;
-          const home = buildingById(HOMES[s.home].building);
+          const home = buildingById(city.homes[s.home].building);
           e.cancelDelivery();
           passTime(s, 300, { raining: false, outdoors: false, sleeping: true, rate: 0.4 });
           s.energy = 55;
@@ -153,7 +158,7 @@ export function Game({ save, onQuit }: { save: SaveState; onQuit: () => void }) 
           s.money = Math.round((s.money - cab) * 100) / 100;
           const out: GameEvent[] = [];
           gainMoodlet(s, 'end_of_line', out);
-          const f = doorFront(home);
+          const f = doorFrontOf(home);
           e.teleport(f.x, f.y);
           setDialog(null);
           card({ emoji: '🥱', kicker: 'You ran out of energy', title: 'End of the line', body: <p>You passed out on the 436 and woke up in a bus depot in Croydon. Minicab home: -{money(cab)}. Maybe get some sleep, yeah?</p>, choices: [{ label: 'Never again (until next time)', onPick: () => {} }] });
@@ -224,7 +229,7 @@ export function Game({ save, onQuit }: { save: SaveState; onQuit: () => void }) 
         const tip = Math.round(shiftMods.current.bonus * 100) / 100;
         earned = Math.round((earned * shiftMods.current.mult + tip) * 100) / 100;
         shiftMods.current = { bonus: 0, mult: 1 };
-        finishShift(e.save, JOBS.rider, earned, out);
+        finishShift(e.save, city.jobs.rider, earned, out);
         shiftXp(e.save, total ? onTime / total : 0, out);
         e.touch();
         handleEventsRef.current(out);
@@ -239,11 +244,11 @@ export function Game({ save, onQuit }: { save: SaveState; onQuit: () => void }) 
         if (phoneRef.current) return;
         if (kind === 'dm') toast(`✉️ ${from}: ${text.length > 70 ? text.slice(0, 68) + '…' : text}`, 'info', () => setPhone('messages'));
       },
-    });
+    }, city);
     engineRef.current = e;
     setEngine(e);
     let alive = true;
-    createTransport().then((t) => {
+    createTransport(city).then((t) => {
       if (alive) void e.start(t);
     });
     if (params.has('debug')) (window as unknown as { __ukl: unknown }).__ukl = { engine: e, setDialog, setPhone, setClockOffset, getClockOffset, london, msUntilRent, writeSave, card, building: buildingById, tel: () => { const p = e.social.npcPost(e.brain.author(PERSONAS[0]), 'Can’t complain 👍', { likes: 6 }); e.brain.complain(p.id); e.social.pump(Date.now() + 120000); }, handle: (ev: GameEvent[]) => handleEventsRef.current(ev), events: eventDebug, showEvent: (id: string) => showEventRef.current(id) };
@@ -388,13 +393,13 @@ export function Game({ save, onQuit }: { save: SaveState; onQuit: () => void }) 
         s.jobXp = 0;
       }
       completeGoal(s, 'job', out);
-      const b = buildingById(JOBS[j].building);
-      toast(`You’re now a ${JOBS[j].title}! Head to ${b.name.split(' · ')[0]} to start a shift.`, 'good');
+      const b = buildingById(city.jobs[j].building);
+      toast(`You’re now a ${city.jobs[j].title}! Head to ${b.name.split(' · ')[0]} to start a shift.`, 'good');
       setDialog(null);
     });
   const rent = (h: HomeId) =>
     run((out) => {
-      const home = HOMES[h];
+      const home = city.homes[h];
       if (s.money < home.rent * 2) return;
       s.money = Math.round((s.money - home.rent * 2) * 100) / 100;
       s.home = h;
@@ -417,7 +422,7 @@ export function Game({ save, onQuit }: { save: SaveState; onQuit: () => void }) 
     setDialog(null);
     setTravel({ icon, text });
     setTimeout(() => {
-      const f = doorFront(to);
+      const f = doorFrontOf(to);
       engine.teleport(f.x, f.y);
       setTravel(null);
       then();
@@ -425,13 +430,13 @@ export function Game({ save, onQuit }: { save: SaveState; onQuit: () => void }) 
     }, 1600);
   };
   const travelTo = (id: string) => {
-    if (s.oyster < TUBE_FARE) return;
-    s.oyster = Math.round((s.oyster - TUBE_FARE) * 100) / 100;
+    if (s.oyster < city.travelFare) return;
+    s.oyster = Math.round((s.oyster - city.travelFare) * 100) / 100;
     s.stats.tubeTrips++;
     const out: GameEvent[] = [];
     completeGoal(s, 'tube', out);
     passTime(s, 12, { raining: false, outdoors: false });
-    const st = stations.find((x) => x.id === id)!;
+    const st = city.stations.find((x) => x.id === id)!;
     sfx.chime();
     journey('🚇', pickOne(ANNOUNCEMENTS), buildingById(st.id), () => {
       handleEvents(out);
@@ -442,7 +447,7 @@ export function Game({ save, onQuit }: { save: SaveState; onQuit: () => void }) 
     const out: GameEvent[] = [];
     passTime(s, 50, { raining: false, outdoors: false });
     gainMoodlet(s, 'rail_replacement', out);
-    const st = stations.find((x) => x.id === id)!;
+    const st = city.stations.find((x) => x.id === id)!;
     journey('🚌', pickOne(['The rail replacement bus goes via a retail park, a roundabout, and what looks like Wales.', 'The driver doesn’t know the way. A passenger is giving directions off Google Maps.', 'You have been on this bus so long you have made a friend and lost them.']), buildingById(st.id), () => {
       handleEvents(out);
       toast(`Eventually, ${st.name}.`, 'info');
@@ -454,6 +459,17 @@ export function Game({ save, onQuit }: { save: SaveState; onQuit: () => void }) 
     passTime(s, 15, { raining: false, outdoors: false });
     const stop = BUS_STOPS.find((x) => x.id === id)!;
     journey('🚌', pickOne(BUS_LINES), buildingById(id), () => toast(`The 436 drops you at ${stop.name}.`, 'info'));
+  };
+  const travelCity = (destId: string) => {
+    const dest = cityById(destId);
+    if (dest.id === city.id || s.money < INTERCITY_FARE || !onTravelCity) return;
+    s.money = Math.round((s.money - INTERCITY_FARE) * 100) / 100;
+    passTime(s, 170, { raining: false, outdoors: false }); // 2h50, compressed
+    sfx.chime();
+    setDialog(null);
+    setTravel({ icon: '🚆', text: `The train to ${dest.name}. A trolley, a warm white wine, and somebody's phone on speaker…` });
+    writeSave(s);
+    setTimeout(() => onTravelCity(dest.id), 1600); // App switches the save + remounts Game there
   };
   const startShift = (job: JobId) => {
     const avail = shiftAvailability(s);
@@ -470,14 +486,14 @@ export function Game({ save, onQuit }: { save: SaveState; onQuit: () => void }) 
   const shiftDone = (job: JobId, score: number, summary: string) => {
     const m = shiftMods.current;
     const mult = levelPay(s) * moodPayMult(effectiveMood(s, snap.raining)) * Math.max(0.5, m.mult);
-    const pay = Math.round((shiftPay(JOBS[job], score, mult) + m.bonus) * 100) / 100;
+    const pay = Math.round((shiftPay(city.jobs[job], score, mult) + m.bonus) * 100) / 100;
     shiftMods.current = { bonus: 0, mult: 1 };
     run((out) => {
-      finishShift(s, JOBS[job], pay, out);
+      finishShift(s, city.jobs[job], pay, out);
       shiftXp(s, score, out);
     });
     setDialog(null);
-    card({ emoji: job === 'barista' ? '☕' : job === 'temp' ? '📎' : '🚌', kicker: `${JOBS[job].title} shift done`, title: `+${money(pay)}`, body: <p>{summary}</p>, choices: [{ label: 'Lovely', onPick: () => {} }] });
+    card({ emoji: job === 'barista' ? '☕' : job === 'temp' ? '📎' : '🚌', kicker: `${city.jobs[job].title} shift done`, title: `+${money(pay)}`, body: <p>{summary}</p>, choices: [{ label: 'Lovely', onPick: () => {} }] });
   };
 
   // ---- dialog rendering
@@ -486,14 +502,15 @@ export function Game({ save, onQuit }: { save: SaveState; onQuit: () => void }) 
     const b = dialog.b;
     const use = dialog.use;
     const close = () => setDialog(null);
-    const ctxFn = () => ctxNow(snap.raining, engine.peopleNear(b.id));
+    const ctxFn = () => ctxNow(snap.raining, engine.peopleNear(b.id), city);
     const job = EMPLOYER[b.id];
     // inside a building you use one thing at a time (the till, the bar…); "Everything here" opens the lot
-    const room = use ? interiorFor(b, s) : null;
+    const room = use ? interiorFor(b, s, city) : null;
     const only = use && room ? actionsAt(room, use, b.id, b.kind) : undefined;
     const wants = (sp: UseSpot['special']) => !use || use.special === sp;
     const common = {
       b,
+      city,
       save: s,
       ctxFn,
       onEvents: (ev: GameEvent[]) => run(() => handleEvents(ev)),
@@ -508,17 +525,17 @@ export function Game({ save, onQuit }: { save: SaveState; onQuit: () => void }) 
       onAll: use ? () => setDialog({ kind: 'building', b }) : undefined,
     };
     if (b.kind === 'jobcentre') {
-      const open = placeOpen(b.id, london());
+      const open = placeOpen(b.id, london(), city);
       content = (
         <PlaceDialog
           {...common}
-          tabs={wants('jobs') ? [{ id: 'jobs', label: open ? 'Jobs' : 'Jobs (kiosk)', node: <JobsList save={s} onTake={takeJob} /> }] : []}
+          tabs={wants('jobs') ? [{ id: 'jobs', label: open ? 'Jobs' : 'Jobs (kiosk)', node: <JobsList save={s} onTake={takeJob} city={city} /> }] : []}
           defaultTab={use?.special === 'jobs' ? 'jobs' : s.job || use ? 'do' : 'jobs'}
           greeting={open ? `You take a ticket: #${380 + (london().mm % 60)}. Now serving: #9.` : `The shutters are down (open ${PLACE_HOURS.jobcentre!.label}). The job kiosk outside still works. Mostly.`}
         />
       );
     }
-    else if (b.kind === 'lettings') content = <PlaceDialog {...common} tabs={wants('homes') ? [{ id: 'homes', label: 'Homes', node: <HomesList save={s} onRent={rent} onSofa={backToSofa} /> }] : []} defaultTab={wants('homes') ? 'homes' : 'do'} greeting="Josh looks up from his phone. “Hiya! Everything’s going fast, so… yeah.”" />;
+    else if (b.kind === 'lettings') content = <PlaceDialog {...common} tabs={wants('homes') ? [{ id: 'homes', label: 'Homes', node: <HomesList save={s} onRent={rent} onSofa={backToSofa} city={city} /> }] : []} defaultTab={wants('homes') ? 'homes' : 'do'} greeting="Josh looks up from his phone. “Hiya! Everything’s going fast, so… yeah.”" />;
     else if (b.kind === 'tube') {
       const strike = s.flags.strike === london().dateKey;
       content = (
@@ -532,7 +549,7 @@ export function Game({ save, onQuit }: { save: SaveState; onQuit: () => void }) 
                 <>
                   <p className="notice">🪧 The shutters are down. A hand-written sign: “NO SERVICE TODAY. RAIL REPLACEMENT BUS OUTSIDE. SORRY (NOT SORRY).”</p>
                   <ul className="item-list">
-                    {stations
+                    {city.stations
                       .filter((x) => x.id !== b.tube)
                       .map((x) => (
                         <li key={x.id} className="item">
@@ -548,7 +565,7 @@ export function Game({ save, onQuit }: { save: SaveState; onQuit: () => void }) 
                   </ul>
                 </>
               ) : (
-                <TravelList from={b.tube!} snap={snap} onTravel={travelTo} />
+                <TravelList from={b.tube!} snap={snap} onTravel={travelTo} city={city} onTravelCity={travelCity} />
               ),
             }
           ))}
@@ -556,10 +573,10 @@ export function Game({ save, onQuit }: { save: SaveState; onQuit: () => void }) 
         />
       );
     }
-    else if (b.id === 'busstop') content = <PlaceDialog {...common} tabs={[{ id: 'ride', label: 'Ride the 436', node: <BusList snap={snap} onRide={rideBus} /> }]} defaultTab="ride" />;
+    else if (b.id === 'busstop') content = <PlaceDialog {...common} tabs={[{ id: 'ride', label: 'Ride the 436', node: <BusList snap={snap} onRide={rideBus} city={city} /> }]} defaultTab="ride" />;
     else if (b.kind === 'home') {
       const mine = b.homeId === s.home;
-      const h = HOMES[b.homeId!];
+      const h = city.homes[b.homeId!];
       content = (
         <PlaceDialog
           {...common}
@@ -573,7 +590,7 @@ export function Game({ save, onQuit }: { save: SaveState; onQuit: () => void }) 
           {...common}
           top={
             <>
-              {job && s.job === job && wants('shift') ? <ShiftBanner jobId={job} save={s} onStart={() => startShift(job)} /> : null}
+              {job && s.job === job && wants('shift') ? <ShiftBanner jobId={job} save={s} onStart={() => startShift(job)} city={city} /> : null}
               {use?.special === 'shift' && (!job || s.job !== job) ? (
                 <p className="notice">Staff only. {job ? `Get a job here at the Jobcentre and this is where you’ll clock in.` : ''}</p>
               ) : null}
@@ -587,7 +604,7 @@ export function Game({ save, onQuit }: { save: SaveState; onQuit: () => void }) 
         />
       );
   } else if (dialog?.kind === 'billboard') {
-    content = <BillboardDialog bb={dialog.bb} onClose={() => setDialog(null)} />;
+    content = <BillboardDialog bb={dialog.bb} onClose={() => setDialog(null)} city={city} />;
   } else if (dialog?.kind === 'barber') {
     content = (
       <Creator

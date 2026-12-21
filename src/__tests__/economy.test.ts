@@ -130,7 +130,7 @@ describe('save migration', () => {
   it('upgrades a v1 save without losing progress', () => {
     const v1 = { version: 1, name: 'Old Timer', avatar: randomAvatar(), money: 321.5, oyster: 3, energy: 40, hunger: 70, mood: 55, minutes: 20000, job: 'barista', shifts: 5, home: 'studio', rent: 295, arrears: 0, lastBillWeek: 3, umbrellaUntil: 21000, goals: { job: true, chat: true }, pos: { x: 10, y: 20 }, stats: { earned: 400, rentPaid: 295, sausageRolls: 3, pints: 1, tubeTrips: 2 } };
     const s = migrate(v1)!;
-    expect(s.version).toBe(2);
+    expect(s.version).toBe(3);
     expect(s.money).toBe(321.5);
     expect(s.job).toBe('barista');
     expect(s.home).toBe('studio');

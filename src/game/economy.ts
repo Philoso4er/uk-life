@@ -1,12 +1,11 @@
-import type { Avatar, GoalId, HomeId, SaveState, SkillId } from './types';
-import type { Job } from './city';
-import { ACTIVE_CITY } from './cities';
+import type { Avatar, CityLifeState, GoalId, HomeId, JobId, SaveState, SkillId } from './types';
+import type { CityDef, Job } from './city';
+import { ACTIVE_CITY, cityById, isKnownCity } from './cities';
 import { sanitizeAvatar } from './avatar';
 import { addDays, london, now, rentKey } from './time';
 import { addMoodlet, applyFx, clamp, passTime } from './needs';
 
 export { clamp };
-const SPAWN = ACTIVE_CITY.spawn;
 
 export const DAY_MIN = 1440;
 export const money = (n: number) => (n < 0 ? '-' : '') + '£' + Math.abs(n).toFixed(2).replace(/\.00$/, '');
@@ -28,7 +27,9 @@ export const LEVEL_XP = [0, 20, 50, 95, 155];
 export const LEVEL_PAY = [1, 1.25, 1.55, 1.9, 2.35];
 export const SHIFT_COOLDOWN_MIN = 45;
 export const MAX_SHIFTS_PER_DAY = 4;
-export const jobTitle = (s: SaveState) => (s.job ? JOBS[s.job].titles[Math.max(0, Math.min(4, s.jobLevel - 1))] : 'Unemployed');
+export const jobTitle = (s: SaveState, city: CityDef = cityById(s.city)) => (s.job ? city.jobs[s.job].titles[Math.max(0, Math.min(4, s.jobLevel - 1))] : 'Unemployed');
+/** Flat intercity train fare (paid from money, not the travel card). */
+export const INTERCITY_FARE = 24.5;
 export const levelPay = (s: SaveState) => LEVEL_PAY[Math.max(0, Math.min(4, s.jobLevel - 1))];
 export const nextLevelXp = (s: SaveState) => (s.jobLevel >= 5 ? null : LEVEL_XP[s.jobLevel]);
 
@@ -90,14 +91,75 @@ export function gainSkill(s: SaveState, k: SkillId, amt: number) {
 }
 
 // ------------------------------------------------------------------ state
-export const SAVE_KEY = 'uklife.save.v1'; // key kept so old saves are found; contents are now version 2
+export const SAVE_KEY = 'uklife.save.v1'; // key kept so old saves are found; contents are now version 3
 
 const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
-export function newSave(name: string, avatar: Avatar): SaveState {
+
+// ------------------------------------------------------------------ per-city life
+/** A fresh start in a city: spawn point, someone's sofa, no job. */
+export function defaultCityLife(city: CityDef): CityLifeState {
+  return { pos: { ...city.spawn }, home: 'sofa', rent: 0, arrears: 0, meter: 0, heating: false, damp: 0, job: null, jobLevel: 1, jobXp: 0 };
+}
+
+/**
+ * Snapshot the live mirrors (s.pos/home/job/…) into the per-city maps for
+ * s.city. Called on save and before travelling, so the maps never go stale.
+ */
+export function syncCityLife(s: SaveState) {
+  // no known-city guard here: switchCity must be able to park a life in a
+  // destination def; migrate() is what repairs unknown city ids on load.
+  s.posByCity[s.city] = { ...s.pos };
+  s.homeByCity[s.city] = s.home;
+  s.jobByCity[s.city] = s.job;
+  s.cityLife[s.city] = {
+    pos: { ...s.pos },
+    home: s.home,
+    rent: s.rent,
+    arrears: s.arrears,
+    meter: s.meter,
+    heating: s.heating,
+    damp: s.damp,
+    job: s.job,
+    jobLevel: s.jobLevel,
+    jobXp: s.jobXp,
+  };
+}
+
+/**
+ * Travel: park the current city's life, load the destination's (or a fresh
+ * start there). Money, skills, relationships, goals etc. are global — one
+ * character, free to travel. Returns false if already there.
+ */
+export function switchCity(s: SaveState, dest: CityDef): boolean {
+  syncCityLife(s);
+  if (dest.id === s.city) return false;
+  const life = s.cityLife[dest.id] ?? defaultCityLife(dest);
+  s.city = dest.id;
+  s.pos = { ...life.pos };
+  s.home = life.home;
+  s.rent = life.rent;
+  s.arrears = life.arrears;
+  s.meter = life.meter;
+  s.heating = life.heating;
+  s.damp = life.damp;
+  s.job = life.job;
+  s.jobLevel = life.jobLevel;
+  s.jobXp = life.jobXp;
+  syncCityLife(s);
+  return true;
+}
+
+export function newSave(name: string, avatar: Avatar, cityId: string = ACTIVE_CITY.id): SaveState {
   const t = now();
+  const city = cityById(cityId);
   return {
-    version: 2,
+    version: 3,
+    city: city.id,
+    posByCity: { [city.id]: { ...city.spawn } },
+    homeByCity: { [city.id]: 'sofa' },
+    jobByCity: { [city.id]: null },
+    cityLife: { [city.id]: defaultCityLife(city) },
     id: rid(),
     name,
     avatar,
@@ -128,7 +190,7 @@ export function newSave(name: string, avatar: Avatar): SaveState {
     inv: { teabags: 0, coat: false, veg: 0 },
     cooldowns: {},
     goals: {},
-    pos: { ...SPAWN },
+    pos: { ...city.spawn },
     stats: { earned: 0, rentPaid: 0, sausageRolls: 0, pints: 0, tubeTrips: 0, actions: 0, quizWins: 0, ducksFed: 0, posts: 0 },
     streak: { day: '', count: 0, best: 0 },
     meter: 0,
@@ -164,7 +226,30 @@ function fillDefaults<T>(def: T, raw: unknown): T {
   return out as T;
 }
 
-/** Turn whatever is in localStorage into a valid current save (or null). Handles v1 saves. */
+/** One per-city life entry, repaired. Unknown cities/junk values fall back to a fresh start there. */
+function sanitizeCityLife(raw: unknown, cityId: string): CityLifeState {
+  const city = cityById(cityId);
+  const d = defaultCityLife(city);
+  if (!isObj(raw)) return d;
+  const pos = isObj(raw.pos) && Number.isFinite(raw.pos.x) && Number.isFinite(raw.pos.y)
+    ? { x: Math.max(0, Math.min(city.size.w, Number(raw.pos.x))), y: Math.max(0, Math.min(city.size.h, Number(raw.pos.y))) }
+    : d.pos;
+  const num = (v: unknown, fallback: number) => (Number.isFinite(v) ? Math.max(0, Number(v)) : fallback);
+  return {
+    pos,
+    home: typeof raw.home === 'string' && raw.home in city.homes ? (raw.home as HomeId) : 'sofa',
+    rent: num(raw.rent, 0),
+    arrears: Math.round(num(raw.arrears, 0)),
+    meter: num(raw.meter, 0),
+    heating: raw.heating === true,
+    damp: Math.min(100, num(raw.damp, 0)),
+    job: typeof raw.job === 'string' && raw.job in city.jobs ? (raw.job as JobId) : null,
+    jobLevel: Math.max(1, Math.min(5, Math.round(num(raw.jobLevel, 1)))),
+    jobXp: num(raw.jobXp, 0),
+  };
+}
+
+/** Turn whatever is in localStorage into a valid current save (or null). Handles v1/v2 saves. */
 export function migrate(raw: unknown): SaveState | null {
   if (!isObj(raw) || typeof raw.name !== 'string' || !isObj(raw.avatar)) return null;
   // saves from before gender/pronouns existed: Other + they/them (we never guess from a name), plus a one-off nudge
@@ -201,7 +286,7 @@ export function migrate(raw: unknown): SaveState | null {
   }
   const hadGuide = isObj(raw) && isObj((raw as Record<string, unknown>).flags) && 'guide' in ((raw as Record<string, unknown>).flags as object);
   const s = fillDefaults(base, raw);
-  s.version = 2;
+  s.version = 3;
   // the first-session guide is only for brand-new characters, not people who've been here a while
   if (!hadGuide) delete s.flags.guide;
   // avatars from older versions get the new fields (beard) and lose anything unknown
@@ -218,6 +303,34 @@ export function migrate(raw: unknown): SaveState | null {
   if (s.owned.allotment && (typeof s.owned.allotment.crop !== 'string' || !Number.isFinite(s.owned.allotment.planted))) s.owned.allotment = null;
   s.owned.btl = Math.max(0, Math.min(3, Math.round(s.owned.btl)));
   s.flags.lowballOpen = false; // a haggling card can't survive a reload
+  // v3: per-city life. v1/v2 saves were all Peckwell; their pos/home/job
+  // mirrors become Peckwell's entry. Unknown city ids are dropped.
+  if (!isKnownCity(s.city)) s.city = ACTIVE_CITY.id;
+  const city = cityById(s.city);
+  if (!Number.isFinite(s.pos?.x) || !Number.isFinite(s.pos?.y)) s.pos = { ...city.spawn };
+  const life: Record<string, CityLifeState> = {};
+  const seen = new Set<string>([s.city, ...Object.keys(s.cityLife ?? {}), ...Object.keys(s.posByCity ?? {}), ...Object.keys(s.homeByCity ?? {}), ...Object.keys(s.jobByCity ?? {})]);
+  for (const id of seen) {
+    if (!isKnownCity(id)) continue;
+    const entry = sanitizeCityLife(s.cityLife?.[id], id);
+    // partial entries may only have the flat maps; honour those
+    if (!isObj(s.cityLife?.[id])) {
+      if (isObj(s.posByCity?.[id])) entry.pos = sanitizeCityLife({ pos: s.posByCity[id] }, id).pos;
+      if (typeof s.homeByCity?.[id] === 'string' && s.homeByCity[id] in cityById(id).homes) entry.home = s.homeByCity[id];
+      if (s.jobByCity && id in s.jobByCity) entry.job = typeof s.jobByCity[id] === 'string' && s.jobByCity[id]! in cityById(id).jobs ? s.jobByCity[id] : null;
+    }
+    life[id] = entry;
+  }
+  s.cityLife = life;
+  s.posByCity = {};
+  s.homeByCity = {};
+  s.jobByCity = {};
+  for (const [id, entry] of Object.entries(life)) {
+    s.posByCity[id] = { ...entry.pos };
+    s.homeByCity[id] = entry.home;
+    s.jobByCity[id] = entry.job;
+  }
+  syncCityLife(s); // live mirrors win for the city you're in
   return s;
 }
 
@@ -233,6 +346,7 @@ export function loadSave(): SaveState | null {
 export function writeSave(s: SaveState) {
   try {
     s.lastSeen = now();
+    syncCityLife(s);
     localStorage.setItem(SAVE_KEY, JSON.stringify(s));
   } catch {
     /* private mode / quota: carry on regardless */

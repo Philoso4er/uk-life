@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ACTION_BY_ID, actionCost, actionsFor, blockReason, completeAction, isHidden, secsFor, type ActionCtx, type ActionDef, type ActionOutcome } from '../game/actions';
 import { ACTIVE_CITY } from '../game/cities';
+import type { CityDef } from '../game/city';
 import { money, type GameEvent } from '../game/economy';
 import { MOODLETS } from '../game/needs';
 import { london } from '../game/time';
@@ -20,6 +21,7 @@ const FX_ICON: Record<string, string> = { hunger: '🍔', energy: '⚡', social:
 /** A building (or park spot) with its menu of timed actions. */
 export function PlaceDialog({
   b,
+  city = ACTIVE_CITY,
   save,
   ctxFn,
   onEvents,
@@ -34,6 +36,7 @@ export function PlaceDialog({
   onAll,
 }: {
   b: Building;
+  city?: CityDef;
   save: SaveState;
   ctxFn: () => ActionCtx;
   onEvents: (ev: GameEvent[]) => void;
@@ -53,11 +56,11 @@ export function PlaceDialog({
   /** "Everything here": switch to the building's full menu */
   onAll?: () => void;
 }) {
-  const [tab, setTab] = useState(defaultTab ?? (only && tabs.length && !actionsFor(b.id, b.kind).some((a) => only.includes(a.id)) ? tabs[0].id : 'do'));
+  const [tab, setTab] = useState(defaultTab ?? (only && tabs.length && !actionsFor(b, undefined, city).some((a) => only.includes(a.id)) ? tabs[0].id : 'do'));
   const [run, setRun] = useState<{ a: ActionDef; secs: number; started: number } | null>(null);
   const [result, setResult] = useState<{ a: ActionDef; o: ActionOutcome } | null>(null);
   const [, force] = useState(0);
-  const list = actionsFor(b.id, b.kind).filter((a) => !only || only.includes(a.id));
+  const list = actionsFor(b, undefined, city).filter((a) => !only || only.includes(a.id));
   const ctx = ctxFn();
   // a spot with no actions of its own (e.g. the ticket machines) goes straight to its tab
   const noDo = !!only && !list.length && !top && tabs.length > 0;
@@ -270,5 +273,5 @@ function ResultCard({ a, o, again, onBack }: { a: ActionDef; o: ActionOutcome; a
   );
 }
 
-export const ctxNow = (raining: boolean, regulars: number): ActionCtx => ({ raining, regulars, t: london(), city: ACTIVE_CITY });
+export const ctxNow = (raining: boolean, regulars: number, city: CityDef = ACTIVE_CITY): ActionCtx => ({ raining, regulars, t: london(), city });
 export { ACTION_BY_ID };

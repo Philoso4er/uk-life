@@ -2,7 +2,7 @@ import { drawAvatar, walkFrame } from './avatar';
 import { setRainLevel, sfx } from './audio';
 import { makeBots, makeWalkers, updateBot, type Bot } from './bots';
 import { hitsAnyVehicle, stepVehicles, vehHalfW, zebraAt, type Car, type Person } from './traffic';
-import { JOBS, catchUp, tick, type GameEvent } from './economy';
+import { catchUp, tick, type GameEvent } from './economy';
 import { activeMoodlets, effectiveMood } from './needs';
 import { london, now as realNow } from './time';
 import { SocialStore } from './social';
@@ -71,6 +71,7 @@ export interface DeliveryView {
 }
 
 export interface Snapshot {
+  city: string;
   money: number;
   oyster: number;
   energy: number;
@@ -135,7 +136,7 @@ const R = 0.28;
 
 export class Engine {
   save: SaveState;
-  /** the city this engine instance is simulating (one character, free travel — stage 3 switches it) */
+  /** the city this engine instance is simulating; intercity travel remounts Game with the destination city */
   readonly city: CityDef;
   private ctx: CanvasRenderingContext2D;
   private staticCanvas: HTMLCanvasElement | null = null;
@@ -210,7 +211,7 @@ export class Engine {
     this.save = save;
     this.netId = `${save.id}.${Math.random().toString(36).slice(2, 6)}`;
     this.ctx = canvas.getContext('2d', { alpha: false })!;
-    this.social = new SocialStore('uklife.social.' + save.id, { id: save.id, name: save.name, avatar: save.avatar });
+    this.social = new SocialStore('uklife.social.' + save.id, { id: save.id, name: save.name, avatar: save.avatar }, city.id);
     this.brain = new NpcBrain(this.social, save);
     this.brain.onSpeak = (name, text) => {
       const b = this.bots.find((x) => x.name === name);
@@ -262,6 +263,7 @@ export class Engine {
     try {
       await transport.start(this.playerState(), {
         onState: (p) => {
+          if ((p.city ?? 'peckwell') !== this.city.id) return; // another city's player, not a ghost here
           if (p.pid) this.social.upsertAuthor({ id: p.pid, name: p.name, handle: '@' + p.name.replace(/[^\w]/g, '').slice(0, 14), kind: 'player', avatar: p.avatar });
           const r = this.remotes.get(p.id);
           if (r) {
@@ -337,6 +339,7 @@ export class Engine {
     const s = this.save;
     const d = this.delivery;
     return {
+      city: this.city.id,
       money: s.money,
       oyster: s.oyster,
       energy: s.energy,
@@ -595,10 +598,11 @@ export class Engine {
     if (!who.netId) return 'They’ve gone.';
     if (!this.transport) return 'Not connected.';
     if (!this.actOut.ok('all')) return 'Easy, tiger. Give it a few seconds.';
-    this.transport.sendSocial({ t: 'act', id: newId(), from: this.save.id, name: this.save.name, to: who.netId, kind, ...extra });
+    this.transport.sendSocial({ t: 'act', id: newId(), from: this.save.id, name: this.save.name, to: who.netId, kind, city: this.city.id, ...extra });
     return null;
   }
   private receiveAct(m: ActWire) {
+    if ((m.city ?? 'peckwell') !== this.city.id) return;
     if (m.to !== this.netId || m.from === this.save.id || this.social.isMuted(m.from)) return;
     if (!this.actIn.ok(m.from)) return;
     let ref: PersonRef | null = null;
@@ -620,11 +624,12 @@ export class Engine {
     const line: RoomLine = { id: newId(), name: this.save.name, text, ts: Date.now(), kind: 'me' };
     this.pushRoom(line);
     this.say(text);
-    this.transport?.sendSocial({ t: 'say', id: line.id, from: this.save.id, name: this.save.name, room: sc.b.id, text, ts: line.ts });
+    this.transport?.sendSocial({ t: 'say', id: line.id, from: this.save.id, name: this.save.name, room: sc.b.id, text, ts: line.ts, city: this.city.id });
     return null;
   }
   private receiveSay(m: Extract<SocialWire, { t: 'say' }>) {
     const sc = this.scene;
+    if ((m.city ?? 'peckwell') !== this.city.id) return;
     if (!sc || m.room !== sc.b.id || m.from === this.save.id || this.social.isMuted(m.from)) return;
     if (!this.sayIn.ok(m.from)) return;
     if (this.roomLog.some((l) => l.id === m.id)) return;
@@ -1199,10 +1204,11 @@ export class Engine {
       y: +this.player.y.toFixed(2),
       facing: this.player.facing,
       moving: this.player.moving,
+      city: this.city.id,
       bike: !!this.delivery,
       room: this.scene?.b.id,
       mood: Math.round(effectiveMood(s, this.raining)),
-      status: s.job ? `${JOBS[s.job].title}${s.jobLevel > 1 ? ` (level ${s.jobLevel})` : ''}` : 'Looking for work',
+      status: s.job ? `${this.city.jobs[s.job].title}${s.jobLevel > 1 ? ` (level ${s.jobLevel})` : ''}` : 'Looking for work',
     };
   }
 
