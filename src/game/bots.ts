@@ -29,7 +29,12 @@ const NPC_LOOK: Record<string, Partial<Avatar>> = {
   'Big Tel': { hair: 'bald', outfit: 'football', beard: 'stubble' },
 };
 /** A named local's look: seeded by their name (stable forever), built for their gender. */
-export const npcAvatar = (name: string): Avatar => ({ ...avatarForName(name, NPC_GENDER[name]), ...NPC_LOOK[name] });
+export const npcAvatar = (name: string, city: CityDef = ACTIVE_CITY): Avatar => ({
+  ...avatarForName(name, city.npcs?.gender[name] ?? NPC_GENDER[name]),
+  ...(city.npcs?.look?.[name] ?? NPC_LOOK[name]),
+});
+/** The named locals of a city (its own cast, or Peckwell's defaults). */
+export const botNamesFor = (city: CityDef = ACTIVE_CITY): string[] => city.npcs?.personas.map((p) => p.name) ?? BOT_NAMES;
 
 export const BOT_LINES = [
   'Is it me or has it rained every day since 2009',
@@ -109,12 +114,12 @@ const freshBot = (id: string, name: string, avatar: Avatar, x: number, y: number
 /** Named regulars. Each name always has the same face, so the feed, DMs and the street agree. */
 export function makeBots(n: number, exclude: string[] = [], city: CityDef = ACTIVE_CITY): Bot[] {
   const ex = new Set(exclude.map((x) => x.trim().toLowerCase()));
-  const names = BOT_NAMES.filter((x) => !ex.has(x.toLowerCase()))
+  const names = botNamesFor(city).filter((x) => !ex.has(x.toLowerCase()))
     .sort(() => Math.random() - 0.5)
     .slice(0, n);
   return names.map((name, i) => {
     const s = city.npcSpots[(i * 5) % city.npcSpots.length];
-    return freshBot('npc-' + i, name, npcAvatar(name), s.x, s.y, 1.6 + Math.random() * 1.1);
+    return freshBot('npc-' + i, name, npcAvatar(name, city), s.x, s.y, 1.6 + Math.random() * 1.1);
   });
 }
 

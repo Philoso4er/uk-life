@@ -265,9 +265,11 @@ export const PECKWELL: CityDef = {
     moveIn: 'Move to Peckwell',
     bank: 'Bank of Peckwell',
     busRoute: '436',
+    busBlind: '436 PECKWELL',
     feedPlaceholders: ['What’s happening in Peckwell?', 'Moan about the weather…', 'Rate today’s sausage roll…', 'Tell the 436 how you feel…'],
   },
   channel: 'uklife:peckwell',
+  guide: { bakery: 'crumbs', jobcentre: 'jobcentre', pub: 'pub', bakeryName: 'Crumbs & Co.', pubName: 'The Leaky Brolly' },
   // Peckwell's local layer over the shared venue templates.
   actionFlavour: {
     pint: { note: '£7.20. Nobody knows why.', cost: 7.2, lines: ['Cold, fizzy, slightly overpriced. Perfect.', 'Big Tel nodded at you from across the bar. You’re in.'] },

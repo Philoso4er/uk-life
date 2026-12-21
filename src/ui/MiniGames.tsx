@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { CityDef } from '../game/city';
+import { ACTIVE_CITY } from '../game/cities';
 
 const useCountdown = (secs: number, running: boolean, onEnd: () => void, paused = false) => {
   const [left, setLeft] = useState(secs);
@@ -219,9 +221,9 @@ export function OfficeGame({ onDone, paused = false }: { onDone: (score: number,
 }
 
 // ------------------------------------------------------------------ bus driver
-const BUS_QUIPS = ['"Does this go to Peckwell?" (It says PECKWELL on the front.)', 'Someone taps their Oyster four times. "Is it working?"', 'A man boards with a full-size fridge freezer.', '"Cheers drive!" (×14)', 'A schoolkid rings the bell 37 times.', 'Somebody is eating a hot McDonald’s upstairs. Everyone knows.', 'A pensioner gives you a Werther’s Original. Best part of the day.'];
+const BUS_QUIPS = ['"Does this go to town?" (It says so on the front.)', 'Someone taps their card four times. "Is it working?"', 'A man boards with a full-size fridge freezer.', '"Cheers drive!" (×14)', 'A schoolkid rings the bell 37 times.', 'Somebody is eating a hot McDonald’s upstairs. Everyone knows.', 'A pensioner gives you a Werther’s Original. Best part of the day.'];
 
-export function BusGame({ onDone, paused = false }: { onDone: (score: number, summary: string) => void; paused?: boolean }) {
+export function BusGame({ onDone, paused = false, city = ACTIVE_CITY }: { onDone: (score: number, summary: string) => void; paused?: boolean; city?: CityDef }) {
   const STOPS = 6;
   const STOP_AT = 0.72;
   const [stop, setStop] = useState(0);
@@ -266,7 +268,7 @@ export function BusGame({ onDone, paused = false }: { onDone: (score: number, su
       if (scores.current.length >= STOPS) {
         setPhase('done');
         const avg = scores.current.reduce((a, b) => a + b, 0) / STOPS;
-        onDone(avg, `${scores.current.filter((x) => x > 0.5).length}/${STOPS} clean stops on the 436. ${avg > 0.75 ? 'TfL-ish want to put you on a poster.' : 'Nobody died. Good enough.'}`);
+        onDone(avg, `${scores.current.filter((x) => x > 0.5).length}/${STOPS} clean stops on the ${city.strings.busRoute}. ${avg > 0.75 ? 'They want to put you on a poster.' : 'Nobody died. Good enough.'}`);
       } else {
         posRef.current = 0;
         speedRef.current = 0.32 + scores.current.length * 0.07;
@@ -286,11 +288,11 @@ export function BusGame({ onDone, paused = false }: { onDone: (score: number, su
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   });
-  const stopNames = ['Peckwell Broadway', 'Albion Road', 'The Leaky Brolly', 'Jobcentre Minus', 'Inkerman Terrace', 'Peckwell Common'];
+  const stopNames = city.busStops?.map((x) => x.name) ?? ['Peckwell Broadway', 'Albion Road', 'The Leaky Brolly', 'Jobcentre Minus', 'Inkerman Terrace', 'Peckwell Common'];
   return (
     <div className="minigame">
       <div className="mg-head">
-        <h3>🚌 Bus shift · Route 436</h3>
+        <h3>🚌 Bus shift · Route {city.strings.busRoute}</h3>
         <div className="mg-pill">
           Stop {Math.min(stop + 1, STOPS)}/{STOPS}
         </div>
@@ -304,7 +306,7 @@ export function BusGame({ onDone, paused = false }: { onDone: (score: number, su
           <div className="mg-stop-zone" />
         </div>
         <div className="mg-bus" style={{ left: `calc(${pos * 100}% - 70px)` }}>
-          <div className="mg-bus-top">436 PECKWELL</div>
+          <div className="mg-bus-top">{city.strings.busBlind ?? '436 PECKWELL'}</div>
           <div className="mg-bus-door" />
         </div>
       </div>

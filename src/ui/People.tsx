@@ -4,7 +4,7 @@ import { money, type GameEvent } from '../game/economy';
 import {
   ACTS,
   COMPLIMENTS,
-  INVITE_PLACES,
+  invitePlacesFor,
   LEVELS,
   TOPICS,
   actBlocked,
@@ -28,13 +28,14 @@ import {
   type Topic,
 } from '../game/people';
 import { london } from '../game/time';
-import { buildingById } from '../game/world';
+import { buildingIn, type CityDef } from '../game/city';
+import { ACTIVE_CITY } from '../game/cities';
 import { placeOpen } from '../game/actions';
 import { sfx } from '../game/audio';
 import { AvatarCanvas } from './AvatarCanvas';
 import { Modal } from './Dialogs';
 
-const placeName = (id: string | null | undefined) => (id ? buildingById(id)?.name.split(' · ')[0] ?? id : null);
+const placeName = (id: string | null | undefined, city: CityDef = ACTIVE_CITY) => (id ? buildingIn(city, id)?.name.split(' · ')[0] ?? id : null);
 const kindTag = (p: PersonRef) => (p.kind === 'player' ? 'Real player' : p.kind === 'staff' ? p.role ?? 'Staff' : 'Local');
 
 /** Top-of-screen strip while you're inside: where you are, who's here, chat & leave. */
@@ -173,6 +174,7 @@ export function ProfileCard({
   openDM: (authorId: string) => void;
 }) {
   const s = engine.save;
+  const city = engine.city;
   const who = engine.personByKey(initial.key) ?? initial;
   const here = snap.scene?.id ?? null;
   const [view, setView] = useState<View>('main');
@@ -202,21 +204,21 @@ export function ProfileCard({
 
   /** Do it with a local / member of staff. */
   const local = (kind: ActKind, extra: { compliment?: number; place?: string } = {}) => {
-    const r = doAct(s, who, kind, here, extra);
+    const r = doAct(s, who, kind, here, extra, city);
     if (r.reply) engine.emote(who, r.reply);
     if (kind === 'drink' && r.tone === 'good') sfx.till();
     else if (r.tone === 'good') sfx.pop();
     if (kind === 'invite' && r.tone === 'good' && extra.place) engine.inviteLocal(who.name, extra.place);
     if (r.levelUp && who.kind !== 'player') {
       const post = levelUpPost(r.levelUp, s);
-      engine.social.later(2500 + Math.random() * 4000, () => engine.social.npcPost(authorOf(who), post, { likes: 1 + Math.floor(Math.random() * 4) }));
+      engine.social.later(2500 + Math.random() * 4000, () => engine.social.npcPost(authorOf(who, city), post, { likes: 1 + Math.floor(Math.random() * 4) }));
     }
     result(r.text, r.tone, r.events);
     return r;
   };
   /** Do it with another real player (over the network). */
   const player = (kind: ActKind, extra: { compliment?: number; place?: string } = {}) => {
-    const why = actBlocked(s, who, kind, here);
+    const why = actBlocked(s, who, kind, here, Date.now(), city);
     if (why) return result(why, 'bad');
     const err = engine.sendAct(who, kind === 'talk' || kind === 'favour' ? 'nod' : kind, { n: extra.compliment, place: extra.place });
     if (err) return result(err, 'bad');
@@ -224,14 +226,14 @@ export function ProfileCard({
     const first = shortName(who.name);
     let text = '';
     if (kind === 'drink') {
-      const d = drinkHere(here)!;
+      const d = drinkHere(here, city)!;
       s.money = Math.round((s.money - d.cost) * 100) / 100;
       sfx.till();
       text = `You get ${first} ${d.what} (${money(d.cost)}). They’ll get a ping.`;
     } else if (kind === 'follow') {
-      s.follows = [...(s.follows ?? []), authorOf(who).id];
+      s.follows = [...(s.follows ?? []), authorOf(who, city).id];
       text = `You followed ${who.name} on Natter.`;
-    } else if (kind === 'invite') text = `Invite sent: ${placeName(extra.place)}. Fingers crossed.`;
+    } else if (kind === 'invite') text = `Invite sent: ${placeName(extra.place, city)}. Fingers crossed.`;
     else if (kind === 'compliment') text = `You told ${first}: “${COMPLIMENTS[extra.compliment ?? 0]}”`;
     else text = `You wave at ${first}. 👋`;
     s.social = Math.min(100, s.social + ACTS[kind].social);
@@ -244,21 +246,21 @@ export function ProfileCard({
   const act = (kind: ActKind, extra: { compliment?: number; place?: string } = {}) => (isPlayer ? player(kind, extra) : local(kind, extra));
 
   const chat = () => {
-    const a = authorOf(who);
+    const a = authorOf(who, city);
     engine.social.openThread(a);
     openDM(a.id);
   };
   const startTalk = () => {
     const r = local('talk');
     if (r.tone === 'bad') return;
-    const opener = talkOpener(who, s, ctx);
+    const opener = talkOpener(who, s, ctx, city);
     engine.emote(who, opener);
     setTalk([{ them: opener }]);
     setUsed([]);
     setView('talk');
   };
   const topic = (tp: Topic) => {
-    const line = talkReply(who, tp, s, ctx);
+    const line = talkReply(who, tp, s, ctx, city);
     engine.emote(who, line);
     s.social = Math.min(100, s.social + 2);
     setUsed((u) => [...u, tp]);
@@ -268,7 +270,7 @@ export function ProfileCard({
 
   const btn = (kind: ActKind, label: React.ReactNode, onClick: () => void, opts: { hide?: boolean; why?: string | null } = {}) => {
     if (opts.hide) return null;
-    const why = opts.why !== undefined ? opts.why : actBlocked(s, who, kind, here);
+    const why = opts.why !== undefined ? opts.why : actBlocked(s, who, kind, here, Date.now(), city);
     return (
       <button key={kind} className="act-btn" disabled={!!why || gone} onClick={onClick} data-testid={'act-' + kind}>
         <span className="act-emoji">{ACTS[kind].emoji}</span>
@@ -277,8 +279,8 @@ export function ProfileCard({
       </button>
     );
   };
-  const d = drinkHere(here);
-  const fav = who.kind !== 'player' ? favourFor(who) : null;
+  const d = drinkHere(here, city);
+  const fav = who.kind !== 'player' ? favourFor(who, city) : null;
 
   let body: React.ReactNode;
   if (view === 'talk')
@@ -308,8 +310,8 @@ export function ProfileCard({
     body = (
       <div className="invite-list">
         <div className="section-label">Invite {shortName(who.name)} to…</div>
-        {INVITE_PLACES.map((id) => {
-          const open = placeOpen(id, t);
+        {invitePlacesFor(city).map((id) => {
+          const open = placeOpen(id, t, city);
           return (
             <button
               key={id}
@@ -321,7 +323,7 @@ export function ProfileCard({
               }}
             >
               <span className="here-main">
-                <b>{placeName(id)}</b>
+                <b>{placeName(id, city)}</b>
                 <span className="muted small">{open ? 'Open now' : 'Shut right now'}</span>
               </span>
             </button>
@@ -370,7 +372,7 @@ export function ProfileCard({
           {btn('talk', 'Small talk', startTalk, { hide: isPlayer })}
           {btn('compliment', 'Compliment', () => setView('compliment'))}
           {btn('drink', d ? `Buy ${d.what} · ${money(d.cost)}` : 'Buy them a drink', () => act('drink'))}
-          {btn('follow', (s.follows ?? []).includes(authorOf(who).id) ? 'Following ✓' : 'Follow on Natter', () => act('follow'))}
+          {btn('follow', (s.follows ?? []).includes(authorOf(who, city).id) ? 'Following ✓' : 'Follow on Natter', () => act('follow'))}
           {btn('invite', 'Invite to…', () => setView('invite'), { hide: who.kind === 'staff' })}
           {fav ? btn('favour', fav.label, () => act('favour')) : null}
         </div>
@@ -401,8 +403,8 @@ export function ProfileCard({
               </span>
             ) : null}
           </div>
-          <div className="muted small">{gone ? 'Just left.' : who.place ? `At ${placeName(who.place)}` : 'Out and about'}</div>
-          <p className="profile-bio">{bioOf(who)}</p>
+          <div className="muted small">{gone ? 'Just left.' : who.place ? `At ${placeName(who.place, city)}` : 'Out and about'}</div>
+          <p className="profile-bio">{bioOf(who, city)}</p>
           <div className="rel">
             <div className="rel-row">
               <span>

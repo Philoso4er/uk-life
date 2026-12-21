@@ -103,7 +103,7 @@ export function HomesList({ save, onRent, onSofa, city = ACTIVE_CITY }: { save: 
       </ul>
       {save.home !== 'sofa' ? (
         <button className="btn btn-ghost" onClick={onSofa}>
-          Hand in notice & go back to Dave’s sofa
+          Hand in notice & go back to {city.homes.sofa.landlord}’s sofa
         </button>
       ) : null}
       <p className="muted small">Move-in cost = first week + deposit (you will never see the deposit again). Rent and council tax leave your account every real Monday at 09:00.</p>
@@ -192,10 +192,10 @@ export function BusList({ snap, onRide, city = ACTIVE_CITY }: { snap: Snapshot; 
         <span className="muted small">Hopper fare: {money(BUS_FARE)} wherever you go. Upstairs, front seat, obviously.</span>
       </div>
       <ul className="item-list">
-        {BUS_STOPS.map((s) => (
+        {(city.busStops ?? BUS_STOPS).map((s) => (
           <li key={s.id} className="item">
             <div className="item-main">
-              <div className="item-name">🚌 436 to {s.name}</div>
+              <div className="item-name">🚌 {city.strings.busRoute} to {s.name}</div>
               <div className="item-note">{s.note}</div>
             </div>
             <button className="btn btn-primary" disabled={snap.oyster < BUS_FARE} onClick={() => onRide(s.id)}>
@@ -244,9 +244,9 @@ export function BillboardDialog({ bb, onClose, city = ACTIVE_CITY }: { bb: Billb
   return (
     <Modal title={bb.name} sub={`Advertising slot · ${city.shortName}`} onClose={onClose} className="billboard-modal">
       <div className="bb-preview">
-        <div className="bb-board" style={{ background: `linear-gradient(135deg, ${fakeAdFor(bb).bg[0]}, ${fakeAdFor(bb).bg[1]})`, color: fakeAdFor(bb).fg }}>
-          <b>{fakeAdFor(bb).head}</b>
-          <span>{fakeAdFor(bb).sub}</span>
+        <div className="bb-board" style={{ background: `linear-gradient(135deg, ${fakeAdFor(bb, city).bg[0]}, ${fakeAdFor(bb, city).bg[1]})`, color: fakeAdFor(bb, city).fg }}>
+          <b>{fakeAdFor(bb, city).head}</b>
+          <span>{fakeAdFor(bb, city).sub}</span>
           <span className="small">This slot could be yours · £{bb.price}/week</span>
         </div>
       </div>

@@ -49,20 +49,28 @@ export function shiftPay(job: Job, score: number, mult = 1) {
 }
 
 // ------------------------------------------------------------------ goals
-export const GOALS: { id: GoalId; label: string }[] = [
-  { id: 'job', label: 'Get a job at Jobcentre Minus' },
-  { id: 'shift', label: 'Finish your first shift' },
-  { id: 'sausage', label: 'Eat a sausage roll from Crumbs & Co.' },
-  { id: 'chat', label: 'Post something on Natter (📱)' },
-  { id: 'ducks', label: 'Feed the ducks at the park pond' },
-  { id: 'pint', label: 'Have a pint at The Leaky Brolly' },
-  { id: 'dm', label: 'Slide into someone’s DMs (Messages)' },
-  { id: 'tube', label: 'Tap in with your Oyster at a station' },
-  { id: 'rent', label: 'Rent your own place (sorry, Dave)' },
-  { id: 'quiz', label: 'Win the pub quiz' },
-  { id: 'promo', label: 'Get promoted' },
-  { id: 'rentday', label: 'Survive rent day (real Monday, 09:00)' },
-];
+/** Goal list worded for the city you're in (pub name, travel card, parmo…). */
+export function goalsFor(city: CityDef = ACTIVE_CITY): { id: GoalId; label: string }[] {
+  const pub = city.guide?.pubName ?? 'The Leaky Brolly';
+  const card = city.economy.currencyLabel === 'Oyster' ? 'your Oyster' : `your ${city.economy.currencyLabel}`;
+  const sofa = city.homes.sofa.landlord;
+  return [
+    { id: 'job', label: 'Get a job at Jobcentre Minus' },
+    { id: 'shift', label: 'Finish your first shift' },
+    { id: 'sausage', label: 'Eat a sausage roll from Crumbs & Co.' },
+    ...(city.buildings.some((b) => b.kind === 'takeaway') ? [{ id: 'parmo' as GoalId, label: 'Eat a parmo (garlic sauce mandatory)' }] : []),
+    { id: 'chat', label: 'Post something on Natter (📱)' },
+    { id: 'ducks', label: 'Feed the ducks at the park pond' },
+    { id: 'pint', label: `Have a pint at ${pub}` },
+    { id: 'dm', label: 'Slide into someone’s DMs (Messages)' },
+    { id: 'tube', label: `Tap in with ${card} at a station` },
+    { id: 'rent', label: `Rent your own place (sorry, ${sofa})` },
+    { id: 'quiz', label: 'Win the pub quiz' },
+    { id: 'promo', label: 'Get promoted' },
+    { id: 'rentday', label: 'Survive rent day (real Monday, 09:00)' },
+  ];
+}
+export const GOALS: { id: GoalId; label: string }[] = goalsFor();
 
 // ------------------------------------------------------------------ events between economy and UI
 export type Tone = 'good' | 'bad' | 'info';

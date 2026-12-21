@@ -2,12 +2,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { BTL_DEPOSIT, BTL_RENT, CROP_BY_ID, PLOT_RENT, STATUS_ITEMS, buyStatus, cropLeft } from '../game/owning';
 import { EMERGENCY_CREDIT, UC_SEARCHES, UC_WORK_ALLOWANCE, meterDaily, ucAward } from '../game/events';
 import type { Engine, Snapshot } from '../game/engine';
-import { GOALS, LEVEL_PAY, completeGoal, jobTitle, levelPay, money, nextLevelXp, shiftAvailability, weeklyBills, writeSave, type GameEvent } from '../game/economy';
-import { RHYTHM, castVote, dailyTasksFor, ladderTier, leaderboard, mayorPoll, standForMayor, storyForWeek, streakMult, taskProgress, weekKeyOf } from '../game/retention';
+import { LEVEL_PAY, goalsFor, completeGoal, jobTitle, levelPay, money, nextLevelXp, shiftAvailability, weeklyBills, writeSave, type GameEvent } from '../game/economy';
+import { castVote, rhythmFor, dailyTasksFor, ladderTier, leaderboard, mayorPoll, standForMayor, storyForWeek, streakMult, taskProgress, weekKeyOf } from '../game/retention';
 import { analyticsEnabled, analyticsOptedOut, setAnalyticsOptOut } from '../game/analytics';
 import { checkReminders, notifyOptedIn, notifySupported, pwa, setNotifyOptIn } from '../game/pwa';
 import { NEEDS, moodPayMult } from '../game/needs';
-import { CONTACTS, PERSONAS, contactAuthor } from '../game/npcs';
+import { CONTACTS, contactAuthor, personasFor, systemAuthor } from '../game/npcs';
 import type { Author, Post, SocialSnapshot } from '../game/social';
 import { DOW_LONG, RENT_HOUR, fmtDuration, london, msUntilRent } from '../game/time';
 import type { SaveState } from '../game/types';
@@ -16,7 +16,7 @@ import { MAX_DM, MAX_POST } from '../net/filter';
 import { avatarUrl } from './avatarUrl';
 import { IdentityEditor } from './Identity';
 import { AccountPanel } from './Account';
-import { WISHES, levelOf } from '../game/people';
+import { levelOf, wishesFor } from '../game/people';
 import { cityById } from '../game/cities';
 
 export type PhoneApp = 'home' | 'today' | 'natter' | 'messages' | 'new' | 'work' | 'bank' | 'goals' | 'me' | 'settings' | 'shop' | 'stuff' | `thread:${string}`;
@@ -30,7 +30,7 @@ const ago = (ts: number) => {
 };
 const REPLYABLE_SYS = new Set(['sys:mum', 'sys:dave']);
 const readOnly = (a: Author) => a.kind === 'system' && !REPLYABLE_SYS.has(a.id);
-const bioOf = (a: Author) => PERSONAS.find((p) => p.name === a.name)?.bio ?? Object.values(CONTACTS).find((c) => c.name === a.name)?.bio ?? (a.kind === 'player' ? 'A real person, somewhere in Peckwell.' : a.kind === 'system' ? 'Automated. Does not do replies.' : '');
+const bioOf = (a: Author, city = cityById('peckwell')) => personasFor(city).find((p) => p.name === a.name)?.bio ?? Object.values(CONTACTS).find((c) => c.name === a.name)?.bio ?? (a.kind === 'player' ? `A real person, somewhere in ${city.shortName}.` : a.kind === 'system' ? 'Automated. Does not do replies.' : '');
 
 export function Face({ a, size = 36 }: { a: Author; size?: number }) {
   if (a.avatar) return <img className="face" src={avatarUrl(a.avatar, size)} width={size} height={size} alt="" style={{ background: a.colour ?? '#2b3550' }} />;
@@ -128,8 +128,10 @@ export function Phone({
 // ------------------------------------------------------------------ home screen
 function Home({ engine, snap, social, setApp, onClose }: { engine: Engine; snap: Snapshot; social: SocialSnapshot; setApp: (a: PhoneApp) => void; onClose: () => void }) {
   const t = london(snap.now);
-  const goalsLeft = GOALS.filter((g) => !snap.goals[g.id]).length;
-  const dailyLeft = dailyTasksFor(t.dateKey).filter((x) => !engine.save.retention.daily.done.includes(x.id)).length;
+  const city = engine.city;
+  const goals = goalsFor(city);
+  const goalsLeft = goals.filter((g) => !snap.goals[g.id]).length;
+  const dailyLeft = dailyTasksFor(t.dateKey, city).filter((x) => !engine.save.retention.daily.done.includes(x.id)).length;
   const apps: { id: PhoneApp; icon: string; label: string; badge?: number; bg: string }[] = [
     { id: 'today', icon: '📅', label: 'Today', badge: dailyLeft || undefined, bg: 'linear-gradient(135deg,#f7971e,#ffd200)' },
     { id: 'natter', icon: '💬', label: 'Natter', badge: social.feedUnread, bg: 'linear-gradient(135deg,#ff7a59,#ff3d6e)' },
@@ -163,16 +165,16 @@ function Home({ engine, snap, social, setApp, onClose }: { engine: Engine; snap:
       </div>
       <div className="widgets">
         <button className="widget widget-wide" onClick={() => setApp('today')}>
-          <span className="muted small">🎯 Daily 3 · {storyForWeek(weekKeyOf(t.dateKey)).emoji} {storyForWeek(weekKeyOf(t.dateKey)).title}</span>
+          <span className="muted small">🎯 Daily 3 · {storyForWeek(weekKeyOf(t.dateKey), city).emoji} {storyForWeek(weekKeyOf(t.dateKey), city).title}</span>
           <b>{dailyLeft ? `${3 - dailyLeft}/3 done — ${dailyLeft} to go` : 'All three done. Legend.'}</b>
         </button>
         <button className="widget" onClick={() => setApp('bank')}>
           <span className="muted small">Rent day</span>
-          <b>{snap.home === 'sofa' ? 'Free (Dave)' : `in ${fmtDuration(msUntilRent(snap.now))}`}</b>
+          <b>{snap.home === 'sofa' ? `Free (${city.homes.sofa.landlord})` : `in ${fmtDuration(msUntilRent(snap.now))}`}</b>
         </button>
         <button className="widget" onClick={() => setApp('goals')}>
           <span className="muted small">Next goal</span>
-          <b>{GOALS.find((g) => !snap.goals[g.id])?.label ?? 'All done. Legend.'}</b>
+          <b>{goals.find((g) => !snap.goals[g.id])?.label ?? 'All done. Legend.'}</b>
         </button>
       </div>
       <button className="btn btn-ghost phone-pocket" onClick={onClose}>
@@ -189,14 +191,14 @@ function Today({ engine, snap, toast }: { engine: Engine; snap: Snapshot; toast:
   const t = london(snap.now);
   const city = cityById(save.city);
   const weekKey = weekKeyOf(t.dateKey);
-  const story = storyForWeek(weekKey);
-  const tasks = dailyTasksFor(t.dateKey);
+  const story = storyForWeek(weekKey, city);
+  const tasks = dailyTasksFor(t.dateKey, city);
   const mult = streakMult(save);
   const mayor = save.retention.mayor;
-  const poll = mayorPoll(save, weekKey);
+  const poll = mayorPoll(save, weekKey, city);
   const pollTotal = Math.max(1, poll.reduce((a, c) => a + c.votes, 0));
-  const tier = ladderTier(save);
-  const board = leaderboard(save, engine.ladderPlayers(), weekKey);
+  const tier = ladderTier(save, city);
+  const board = leaderboard(save, engine.ladderPlayers(), weekKey, city);
   const myRank = board.findIndex((e) => e.kind === 'you') + 1;
   const act = (fn: () => void) => {
     fn();
@@ -205,7 +207,7 @@ function Today({ engine, snap, toast }: { engine: Engine; snap: Snapshot; toast:
     force((n) => n + 1);
   };
   const rhythmState = (dayIdx: number): string => {
-    if (dayIdx === 0) return save.home === 'sofa' && !Object.values(save.cityLife).some((l) => l.home !== 'sofa') ? 'Free (Dave)' : t.dayIdx === 0 ? 'Today!' : `in ${fmtDuration(msUntilRent(snap.now))}`;
+    if (dayIdx === 0) return save.home === 'sofa' && !Object.values(save.cityLife).some((l) => l.home !== 'sofa') ? `Free (${city.homes.sofa.landlord})` : t.dayIdx === 0 ? 'Today!' : `in ${fmtDuration(msUntilRent(snap.now))}`;
     if (dayIdx === 1) return t.dayIdx === 1 ? 'Tonight!' : 'Tuesday';
     if (dayIdx === 4) return save.retention.week.payday ? '✓ Paid' : t.dayIdx >= 4 ? 'Lands when you check in' : 'Friday';
     if (dayIdx === 5) return save.flags.showDay && weekKeyOf(String(save.flags.showDay)) === weekKey ? '✓ Entered' : t.dayIdx === 5 ? 'Today, allotments' : 'Saturday';
@@ -239,7 +241,7 @@ function Today({ engine, snap, toast }: { engine: Engine; snap: Snapshot; toast:
       <div className="section-label">{story.emoji} {story.title} · this week in {city.shortName}</div>
       <p className="muted small">{story.blurb}</p>
       <ul className="goals">
-        {RHYTHM.map((r) => (
+        {rhythmFor(city).map((r) => (
           <li key={r.dayIdx} className={t.dayIdx === r.dayIdx ? 'today-row' : ''}>
             <span className="tick">{r.emoji}</span>
             <span className="rhythm-main">
@@ -341,7 +343,7 @@ function Natter({ engine, social, onEvents, toast, openDM }: { engine: Engine; s
     onEvents(out);
     return true;
   };
-  const placeholder = useMemo(() => ['What’s happening in Peckwell?', 'Moan about the weather…', 'Rate today’s sausage roll…', 'Tell the 436 how you feel…'][Math.floor(Math.random() * 4)], []);
+  const placeholder = useMemo(() => engine.city.strings.feedPlaceholders[Math.floor(Math.random() * engine.city.strings.feedPlaceholders.length)], [engine.city]);
   return (
     <div className="natter" onClick={() => menu && setMenu(null)}>
       <form
@@ -440,7 +442,7 @@ function PostBody({ p, a, engine, menuOpen, setMenu, openDM, toast, onReply, rep
                 onClick={() => {
                   setMenu(null);
                   engine.social.report('post', p.id);
-                  toast('Reported and hidden. Thanks for keeping Peckwell nice.', 'info');
+                  toast(`Reported and hidden. Thanks for keeping ${engine.city.shortName} nice.`, 'info');
                 }}
               >
                 🚩 Report post
@@ -524,8 +526,8 @@ function NewMessage({ engine, setApp }: { engine: Engine; setApp: (a: PhoneApp) 
   const people: Author[] = [
     ...online.map((p) => ({ id: p.pid, name: p.name, handle: '@' + p.name, kind: 'player' as const, avatar: p.avatar })),
     contactAuthor('mum'),
-    contactAuthor('dave'),
-    ...PERSONAS.map((p) => engine.brain.author(p)),
+    engine.city.id === 'peckwell' ? contactAuthor('dave') : systemAuthor(engine.city.homes.sofa.landlord),
+    ...personasFor(engine.city).map((p) => engine.brain.author(p)),
   ];
   const go = (a: Author) => {
     engine.social.openThread(a);
@@ -533,7 +535,7 @@ function NewMessage({ engine, setApp }: { engine: Engine; setApp: (a: PhoneApp) 
   };
   return (
     <div className="threads">
-      <div className="section-label">{online.length ? 'In Peckwell right now' : 'No other players around. Open a second tab to test, or chat to the locals.'}</div>
+      <div className="section-label">{online.length ? `In ${engine.city.shortName} right now` : 'No other players around. Open a second tab to test, or chat to the locals.'}</div>
       <ul className="thread-list">
         {people.map((a, i) => (
           <li key={a.id}>
@@ -545,7 +547,7 @@ function NewMessage({ engine, setApp }: { engine: Engine; setApp: (a: PhoneApp) 
                   <b>{a.name}</b>
                   {a.kind === 'player' ? <span className="tag-real">REAL</span> : null}
                 </span>
-                <span className="thread-last">{bioOf(a)}</span>
+                <span className="thread-last">{bioOf(a, engine.city)}</span>
               </span>
             </button>
           </li>
@@ -562,7 +564,7 @@ function ThreadHead({ peer, engine, toast, onGone }: { peer: Author; engine: Eng
       <Face a={peer} size={30} />
       <div className="thread-head-name">
         <b>{peer.name}</b>
-        <span className="muted small">{peer.kind === 'player' ? 'Real player' : peer.kind === 'npc' ? 'Local' : bioOf(peer).split('.')[0]}</span>
+        <span className="muted small">{peer.kind === 'player' ? 'Real player' : peer.kind === 'npc' ? 'Local' : bioOf(peer, engine.city).split('.')[0]}</span>
       </div>
       {peer.kind !== 'system' || REPLYABLE_SYS.has(peer.id) ? (
         <div className="thread-menu-wrap">
@@ -745,12 +747,12 @@ function Bank({ save, snap }: { save: SaveState; snap: Snapshot }) {
           <span>
             <span className="oyster-mini" /> {city.economy.currencyLabel} {money(save.oyster)}
           </span>
-          <span className={save.meter <= 0 && save.home !== 'sofa' ? 'warn-text' : undefined}>⚡ Meter {save.home === 'sofa' ? 'Dave’s' : save.meter <= 0 ? `emergency (${money(save.meter + EMERGENCY_CREDIT)} left)` : money(save.meter)}</span>
+          <span className={save.meter <= 0 && save.home !== 'sofa' ? 'warn-text' : undefined}>⚡ Meter {save.home === 'sofa' ? `${city.homes.sofa.landlord}’s` : save.meter <= 0 ? `emergency (${money(save.meter + EMERGENCY_CREDIT)} left)` : money(save.meter)}</span>
         </div>
       </div>
       <div className="stats">
         <Row k="Rent day" v={`Monday ${String(RENT_HOUR).padStart(2, '0')}:00 (real time) · in ${fmtDuration(toRent)}`} />
-        <Row k="Weekly bills" v={!bills.length ? '£0 (thanks Dave)' : bills.map((b) => `${b.city.shortName}: ${b.life.ownsHome ? 'owned, ' : `${money(b.rentDue)} rent + `}${money(b.councilTax)} council tax`).join(' · ')} />
+        <Row k="Weekly bills" v={!bills.length ? `£0 (thanks ${city.homes.sofa.landlord})` : bills.map((b) => `${b.city.shortName}: ${b.life.ownsHome ? 'owned, ' : `${money(b.rentDue)} rent + `}${money(b.councilTax)} council tax`).join(' · ')} />
         {save.home !== 'sofa' ? <Row k="Electric" v={`Prepayment key, about ${money(meterDaily(london(snap.now)))}/day. Top up at Kwik Mart.`} /> : null}
         {save.home !== 'sofa' ? <Row k="Damp" v={`${Math.round(save.damp)}% ${save.damp >= 60 ? '(Kevin the mould is thriving)' : save.damp >= 30 ? '(a bit musty)' : '(fine, for now)'}`} /> : null}
         {weekly ? <Row k="After bills" v={money(save.money - weekly)} /> : null}
@@ -764,7 +766,9 @@ function Bank({ save, snap }: { save: SaveState; snap: Snapshot }) {
 }
 
 function Goals({ snap, save }: { snap: Snapshot; save: SaveState }) {
-  const done = GOALS.filter((g) => snap.goals[g.id]).length;
+  const city = cityById(save.city);
+  const goals = goalsFor(city);
+  const done = goals.filter((g) => snap.goals[g.id]).length;
   const friends = Object.entries(save.rel ?? {})
     .map(([k, r]) => ({ k, r, lv: levelOf(r.pts) }))
     .filter((x) => x.lv.i > 0)
@@ -774,7 +778,7 @@ function Goals({ snap, save }: { snap: Snapshot; save: SaveState }) {
     <div className="app-pad">
       <div className="section-label">🌟 Lifetime wishes</div>
       <ul className="wishes" data-testid="wishes">
-        {WISHES.map((w) => {
+        {wishesFor(city).map((w) => {
           const [a, b] = w.progress(save);
           const got = !!save.wishes?.[w.id];
           return (
@@ -813,10 +817,10 @@ function Goals({ snap, save }: { snap: Snapshot; save: SaveState }) {
       ) : null}
       <div className="section-label">🎯 Getting started</div>
       <div className="muted small">
-        {done}/{GOALS.length} done
+        {done}/{goals.length} done
       </div>
       <ul className="goals">
-        {GOALS.map((g) => (
+        {goals.map((g) => (
           <li key={g.id} className={snap.goals[g.id] ? 'done' : ''}>
             <span className="tick">{snap.goals[g.id] ? '✓' : ''}</span>
             {g.label}
@@ -869,7 +873,7 @@ function Me({ engine, save, snap }: { engine: Engine; save: SaveState; snap: Sna
       </div>
       <div className="section-label">Life so far</div>
       <div className="stats">
-        <Row k="Ladder tier" v={`${ladderTier(save).emoji} ${ladderTier(save).name} · net worth ${money(ladderTier(save).worth)}`} />
+        <Row k="Ladder tier" v={`${ladderTier(save, engine.city).emoji} ${ladderTier(save, engine.city).name} · net worth ${money(ladderTier(save, engine.city).worth)}`} />
         <Row k="Daily streak" v={`${save.streak.count} day${save.streak.count === 1 ? '' : 's'} (best ${save.streak.best})`} />
         <Row k="Sausage rolls" v={String(save.stats.sausageRolls)} />
         <Row k="Pints" v={String(save.stats.pints)} />
@@ -899,7 +903,7 @@ function SettingsExtras({ engine }: { engine: Engine }) {
           </button>
         </div>
       ) : (
-        <p className="muted small">📲 Tip: add UK Life to your home screen (browser menu → Add to Home Screen) for the full app feel + offline Peckwell.</p>
+        <p className="muted small">📲 Tip: add UK Life to your home screen (browser menu → Add to Home Screen) for the full app feel + offline play.</p>
       )}
       {notifySupported() ? (
         <label className="toggle-row">
@@ -918,7 +922,7 @@ function SettingsExtras({ engine }: { engine: Engine }) {
                 if (ok && on) {
                   const save = engine.save;
                   const t = london();
-                  checkReminders(t, { rentDue: Object.values(save.cityLife).some((l) => l.home !== 'sofa'), dailyLeft: dailyTasksFor(t.dateKey).filter((x) => !save.retention.daily.done.includes(x.id)).length });
+                  checkReminders(t, { rentDue: Object.values(save.cityLife).some((l) => l.home !== 'sofa'), dailyLeft: dailyTasksFor(t.dateKey, engine.city).filter((x) => !save.retention.daily.done.includes(x.id)).length });
                 }
               });
             }}
@@ -1000,7 +1004,7 @@ function Settings({ engine, social, onQuit, onReset }: { engine: Engine; social:
           <b>Move:</b> tap where you want to go, or WASD / arrows. <b>Go in:</b> tap a building or a floating 🦆 marker, or press <kbd>E</kbd>.
         </p>
         <p>
-          <b>Time is real:</b> Peckwell runs on UK time. Rent leaves your account on the real Monday at 09:00. Your needs tick faster while you’re out and about, and things you do take a few seconds but use up “life minutes”.
+          <b>Time is real:</b> {engine.city.shortName} runs on UK time. Rent leaves your account on the real Monday at 09:00. Your needs tick faster while you’re out and about, and things you do take a few seconds but use up “life minutes”.
         </p>
         <p>
           <b>Needs:</b> ⚡ energy, 🍔 fullness, 💬 social, 🫧 hygiene, 🧣 warmth. Keep them up and your 🙂 mood (and your pay) follows. Moodlets like “Had a Crumbs” or “Soaked” nudge your mood for a while.

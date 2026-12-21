@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Engine, type Snapshot } from '../game/engine';
-import { GOALS, INTERCITY_FARE, SAVE_KEY, completeGoal, finishShift, gainMoodlet, levelPay, money, shiftAvailability, shiftPay, writeSave, type GameEvent } from '../game/economy';
+import { INTERCITY_FARE, goalsFor, SAVE_KEY, completeGoal, finishShift, gainMoodlet, levelPay, money, shiftAvailability, shiftPay, writeSave, type GameEvent } from '../game/economy';
 import { buildingIn, doorFrontOf, type Billboard, type Building } from '../game/city';
 import { cityById } from '../game/cities';
 import { MOODLETS, effectiveMood, moodPayMult, passTime } from '../game/needs';
-import { PERSONAS, contactAuthor, systemAuthor } from '../game/npcs';
+import { contactAuthor, personasFor, systemAuthor } from '../game/npcs';
 import type { SocialSnapshot } from '../game/social';
 import { getClockOffset, london, msUntilRent, setClockOffset } from '../game/time';
 import type { SaveState, JobId, HomeId, Avatar } from '../game/types';
@@ -17,7 +17,7 @@ import { Creator } from './Creator';
 import { PlaceDialog, ctxNow } from './Place';
 import { PLACE_HOURS, placeOpen } from '../game/actions';
 import { sfx } from '../game/audio';
-import { GUIDE_STEPS, guideFinished, guideStep, skipGuide } from '../game/guide';
+import { guideFinished, guideStep, guideStepsFor, skipGuide } from '../game/guide';
 import { Phone, type PhoneApp } from './Phone';
 import { HereSheet, ProfileCard, RoomBar } from './People';
 import { actionsAt, interiorFor, type UseSpot } from '../game/interiors';
@@ -47,7 +47,7 @@ const ANNOUNCEMENTS = [
   'Mind the gap between the train and the platform.',
   'We are being held at a red signal. Thank you for your patience.',
   'Please take all your belongings with you. Including the man asleep in the corner.',
-  'This is a Peckwell-bound train. (They all are.)',
+  'This train is bound for its destination. (They all are.)',
   'Due to a passenger being taken ill, nobody makes eye contact.',
   'See it. Say it. Sorted. (Sorry.)',
 ];
@@ -95,7 +95,7 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
       for (const x of ev) {
         if (x.type === 'toast') toast(x.text, x.tone);
         else if (x.type === 'goal') {
-          toast(`✓ Goal: ${GOALS.find((g) => g.id === x.id)?.label}`, 'good');
+          toast(`✓ Goal: ${goalsFor(city).find((g) => g.id === x.id)?.label}`, 'good');
           track('goal_done', { goal: x.id });
         }
         else if (x.type === 'moodlet') {
@@ -108,7 +108,7 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
           e.say(x.text);
         }
         else if (x.type === 'phone' && e) {
-          const a = x.from === 'Mum' ? contactAuthor('mum') : x.from === 'Dave' ? contactAuthor('dave') : systemAuthor(x.from);
+          const a = x.from === 'Mum' ? contactAuthor('mum') : x.from === 'Dave' && city.id === 'peckwell' ? contactAuthor('dave') : systemAuthor(x.from);
           e.social.incoming(a, x.text, { tone: x.tone, lines: x.lines }, false);
           if (x.quiet) toast(`✉️ ${x.from}: ${x.text}`, x.tone ?? 'info', () => setPhone(`thread:${a.id}`));
           else
@@ -167,7 +167,7 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
           const f = doorFrontOf(home);
           e.teleport(f.x, f.y);
           setDialog(null);
-          card({ emoji: '🥱', kicker: 'You ran out of energy', title: 'End of the line', body: <p>You passed out on the 436 and woke up in a bus depot in Croydon. Minicab home: -{money(cab)}. Maybe get some sleep, yeah?</p>, choices: [{ label: 'Never again (until next time)', onPick: () => {} }] });
+          card({ emoji: '🥱', kicker: 'You ran out of energy', title: 'End of the line', body: <p>You passed out on the {city.strings.busRoute} and woke up in a bus depot miles away. Minicab home: -{money(cab)}. Maybe get some sleep, yeah?</p>, choices: [{ label: 'Never again (until next time)', onPick: () => {} }] });
           e.touch();
         }
       }
@@ -257,7 +257,7 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
     createTransport(city).then((t) => {
       if (alive) void e.start(t);
     });
-    if (params.has('debug')) (window as unknown as { __ukl: unknown }).__ukl = { engine: e, setDialog, setPhone, setClockOffset, getClockOffset, london, msUntilRent, writeSave, card, building: buildingById, tel: () => { const p = e.social.npcPost(e.brain.author(PERSONAS[0]), 'Can’t complain 👍', { likes: 6 }); e.brain.complain(p.id); e.social.pump(Date.now() + 120000); }, handle: (ev: GameEvent[]) => handleEventsRef.current(ev), events: eventDebug, showEvent: (id: string) => showEventRef.current(id) };
+    if (params.has('debug')) (window as unknown as { __ukl: unknown }).__ukl = { engine: e, setDialog, setPhone, setClockOffset, getClockOffset, london, msUntilRent, writeSave, card, building: buildingById, tel: () => { const p = e.social.npcPost(e.brain.author(personasFor(city)[0]), 'Can’t complain 👍', { likes: 6 }); e.brain.complain(p.id); e.social.pump(Date.now() + 120000); }, handle: (ev: GameEvent[]) => handleEventsRef.current(ev), events: eventDebug, showEvent: (id: string) => showEventRef.current(id) };
     const saver = setInterval(() => writeSave(e.save), 4000);
     const onHide = () => {
       writeSave(e.save);
@@ -297,7 +297,7 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
       const save = engine.save;
       checkReminders(t, {
         rentDue: Object.values(save.cityLife).some((l) => l.home !== 'sofa'),
-        dailyLeft: dailyTasksFor(t.dateKey).filter((x) => !save.retention.daily.done.includes(x.id)).length,
+        dailyLeft: dailyTasksFor(t.dateKey, city).filter((x) => !save.retention.daily.done.includes(x.id)).length,
       });
     };
     check();
@@ -378,8 +378,9 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
   }, [dropIdx]);
 
   // first-session guide
-  const guideIdx = engine && snap ? guideStep(engine.save) : -1;
-  const guidePlace = guideIdx >= 0 && engine ? GUIDE_STEPS[guideIdx].place(engine.save) : null;
+  const guideSteps = guideStepsFor(city);
+  const guideIdx = engine && snap ? guideStep(engine.save, city) : -1;
+  const guidePlace = guideIdx >= 0 && engine ? guideSteps[guideIdx].place(engine.save) : null;
   useEffect(() => {
     engine?.setGuideTarget(guidePlace);
   }, [engine, guidePlace]);
@@ -387,7 +388,7 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
     if (!engine || !snap) return;
     if (guideFinished(engine.save)) {
       engine.touch();
-      card({ emoji: '🎉', kicker: 'Guide complete', title: 'You’re a local now', body: <p>Fed, employed and one shift down. The rest of Peckwell is yours: check 📱 → Goals for what’s next, and mind the swan.</p>, choices: [{ label: 'Cheers', onPick: () => {} }] });
+      card({ emoji: '🎉', kicker: 'Guide complete', title: 'You’re a local now', body: <p>Fed, employed and one shift down. The rest of {city.shortName} is yours: check 📱 → Goals for what’s next, and mind the swan.</p>, choices: [{ label: 'Cheers', onPick: () => {} }] });
     }
   }, [engine, snap, card]);
 
@@ -430,7 +431,7 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
       s.arrears = 0;
       s.damp = 0;
       completeGoal(s, 'rent', out);
-      out.push({ type: 'phone', from: home.landlord, text: h === 'flatshare' ? 'Welcome to Grimewood Court! House rules: no guests, no heating before November, label your milk. Rent every Monday 9am, standing order pls. Nigel 👍' : h === 'studio' ? 'Dear Tenant, welcome to Victoria Terrace. Please find attached a 46-page inventory. Any scuffs will be deducted from your deposit. Regards, PropertyHub' : 'Welcome to The Vantage! I’m Marcus, your concierge. I’ll be holding your parcels and judging your takeaway orders. Rent: Mondays, 9am.', tone: 'good' });
+      out.push({ type: 'phone', from: home.landlord, text: `Welcome to ${home.name}! House rules: label your milk, no heating before November (joking. Mostly). Rent every Monday 9am, standing order pls.`, tone: 'good' });
       setDialog(null);
     });
   const backToSofa = () =>
@@ -439,7 +440,7 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
       s.ownsHome = false;
       s.rent = 0;
       s.arrears = 0;
-      out.push({ type: 'phone', from: 'Dave', text: 'Back on the sofa?? Course you can mate. The cat’s missed you. (The cat has not missed you.)', tone: 'info', quiet: true });
+      out.push({ type: 'phone', from: city.homes.sofa.landlord, text: 'Back on the sofa?? Course you can mate. The cat’s missed you. (The cat has not missed you.)', tone: 'info', quiet: true });
       setDialog(null);
     });
   const journey = (icon: string, text: string, to: Building, then: () => void) => {
@@ -481,8 +482,8 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
     if (s.oyster < BUS_FARE) return;
     s.oyster = Math.round((s.oyster - BUS_FARE) * 100) / 100;
     passTime(s, 15, { raining: false, outdoors: false });
-    const stop = BUS_STOPS.find((x) => x.id === id)!;
-    journey('🚌', pickOne(BUS_LINES), buildingById(id), () => toast(`The 436 drops you at ${stop.name}.`, 'info'));
+    const stop = (city.busStops ?? BUS_STOPS).find((x) => x.id === id)!;
+    journey('🚌', pickOne(BUS_LINES), buildingById(id), () => toast(`The ${city.strings.busRoute} drops you at ${stop.name}.`, 'info'));
   };
   const travelCity = (destId: string) => {
     const dest = cityById(destId);
@@ -597,15 +598,15 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
         />
       );
     }
-    else if (b.id === 'busstop') content = <PlaceDialog {...common} tabs={[{ id: 'ride', label: 'Ride the 436', node: <BusList snap={snap} onRide={rideBus} city={city} /> }]} defaultTab="ride" />;
+    else if (b.id === 'busstop') content = <PlaceDialog {...common} tabs={[{ id: 'ride', label: `Ride the ${city.strings.busRoute}`, node: <BusList snap={snap} onRide={rideBus} city={city} /> }]} defaultTab="ride" />;
     else if (b.kind === 'home') {
       const mine = b.homeId === s.home;
       const h = city.homes[b.homeId!];
       content = (
         <PlaceDialog
           {...common}
-          greeting={mine ? (s.home === 'sofa' ? 'Free! Dave’s paying the council tax and he’d like you to know that.' : `${s.ownsHome ? 'You own this place — no rent, just council tax' : `Rent ${money(s.rent)}/wk + council tax`}, every real Monday 09:00. ⚡ Meter ${s.meter > 0 ? money(s.meter) : 'on EMERGENCY'} · 🍄 Damp ${Math.round(s.damp)}%.${s.arrears ? ' ⚠️ You’re in arrears.' : ''}`) : b.blurb}
-          closed={mine ? undefined : <p className="notice">{h.id === 'sofa' ? 'Dave is out. You don’t live here any more: the cat has taken your spot.' : `Units here go for ${money(h.rent)}/week. Enquire at Fleecems Lettings on the high street.`}</p>}
+          greeting={mine ? (s.home === 'sofa' ? `Free! ${city.homes.sofa.landlord}’s paying the council tax and would like you to know that.` : `${s.ownsHome ? 'You own this place — no rent, just council tax' : `Rent ${money(s.rent)}/wk + council tax`}, every real Monday 09:00. ⚡ Meter ${s.meter > 0 ? money(s.meter) : 'on EMERGENCY'} · 🍄 Damp ${Math.round(s.damp)}%.${s.arrears ? ' ⚠️ You’re in arrears.' : ''}`) : b.blurb}
+          closed={mine ? undefined : <p className="notice">{h.id === 'sofa' ? `${city.homes.sofa.landlord} is out. You don’t live here any more: the cat has taken your spot.` : `Units here go for ${money(h.rent)}/week. Enquire at Fleecems Lettings on the high street.`}</p>}
         />
       );
     } else
@@ -653,13 +654,13 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
     const done = (score: number, summary: string) => shiftDone(job, score, summary);
     content = (
       <div className="modal-backdrop">
-        <div className="panel modal minigame-modal">{job === 'barista' ? <BaristaGame onDone={done} paused={cards.length > 0} /> : job === 'temp' ? <OfficeGame onDone={done} paused={cards.length > 0} /> : <BusGame onDone={done} paused={cards.length > 0} />}</div>
+        <div className="panel modal minigame-modal">{job === 'barista' ? <BaristaGame onDone={done} paused={cards.length > 0} /> : job === 'temp' ? <OfficeGame onDone={done} paused={cards.length > 0} /> : <BusGame onDone={done} paused={cards.length > 0} city={city} />}</div>
       </div>
     );
   }
 
   const top = cards[0];
-  const goalsLeft = GOALS.some((g) => !snap.goals[g.id]);
+  const goalsLeft = goalsFor(city).some((g) => !snap.goals[g.id]);
   return (
     <div className="game">
       <canvas ref={canvasRef} className="game-canvas" />
@@ -668,11 +669,11 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
         {guideIdx >= 0 && !snap.delivery ? (
           <div className="guide panel" role="status">
             <div className="guide-step">
-              {guideIdx + 1}/{GUIDE_STEPS.length}
+              {guideIdx + 1}/{guideSteps.length}
             </div>
             <div className="guide-main">
-              <b>{GUIDE_STEPS[guideIdx].title}</b>
-              <span>{GUIDE_STEPS[guideIdx].text(s)}</span>
+              <b>{guideSteps[guideIdx].title}</b>
+              <span>{guideSteps[guideIdx].text(s)}</span>
             </div>
             <button
               className="btn btn-ghost btn-small guide-skip"

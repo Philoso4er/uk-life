@@ -75,10 +75,10 @@ describe('save v3 (per-city life)', () => {
     expect(s.homeByCity.peckwell).toBe('onebed');
   });
 
-  it('city select lists Peckwell playable and Middlesbrough coming soon', () => {
+  it('city select lists Peckwell and Middlesbrough playable', () => {
     expect(CITY_OPTIONS.find((c) => c.id === 'peckwell')?.available).toBe(true);
-    expect(CITY_OPTIONS.find((c) => c.id === 'middlesbrough')?.available).toBe(false);
-    expect(cityById('middlesbrough')).toBe(PECKWELL); // no def yet: fallback, never selectable
+    expect(CITY_OPTIONS.find((c) => c.id === 'middlesbrough')?.available).toBe(true);
+    expect(cityById('middlesbrough').id).toBe('middlesbrough');
   });
 });
 
@@ -87,7 +87,7 @@ describe('wire: PlayerState.city + social city tags', () => {
   it('legacy players default to Peckwell; unknown cities are dropped', () => {
     expect(sanitizePlayer(base)!.city).toBe('peckwell');
     expect(sanitizePlayer({ ...base, city: 'peckwell' })!.city).toBe('peckwell');
-    expect(sanitizePlayer({ ...base, city: 'middlesbrough' })).toBeNull(); // not a playable def yet
+    expect(sanitizePlayer({ ...base, city: 'middlesbrough' })!.city).toBe('middlesbrough');
     expect(sanitizePlayer({ ...base, city: 'atlantis' })).toBeNull();
     expect(sanitizePlayer({ ...base, x: PECKWELL.size.w + 1 })).toBeNull();
   });

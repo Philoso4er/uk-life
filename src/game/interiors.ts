@@ -346,17 +346,82 @@ export const INTERIOR_TEMPLATES: Partial<Record<VenueKind, (b: Building) => Inte
     staff: [{ name: 'Jess', role: 'Trainee negotiator', gender: 'female', at: [6.5, 2.55], face: 'down', look: { outfit: 'suit', outfitColor: '#7a1fa2', hair: 'long', hairColor: '#4a2f1f' }, bio: 'Trainee negotiator. Has been told to say “deceptively spacious” and is very sorry about it.' }],
     hang: [[1.5, 6], [2.5, 6], [3.5, 6], [8.5, 5.5]],
   }),
+  takeaway: (b) => shopShell(b.id, b.name, 12, 9, 6, {
+    floor: 'tile', floorC: ['#f4efe4', '#e6ddc9'], wallC: '#8c1d18', trimC: '#ffb703', mood: 'bright',
+    furn: [
+      F('kitchen', 1, 2, 6, 1, { c: '#b9bec4' }),
+      F('counter', 2, 4, 6, 1, { c: '#8c1d18', use: 'counter' }),
+      F('till', 6, 4, 1, 1),
+      F('board', 2, 0, 5, 1, { label: 'PARMO · GARLIC SAUCE FREE', c: '#ffb703', use: 'counter' }),
+      F('desk', 9, 3, 2, 1, { c: '#555', use: 'riders' }),
+      F('bike', 10, 2, 1, 1),
+      F('table', 2, 6, 2, 1), F('stool', 1, 6), F('stool', 4, 6),
+      F('table', 9, 6, 2, 1), F('stool', 8, 6), F('stool', 11, 6, 1, 1, { solid: false }),
+      F('sign', 8, 0, 3, 1, { label: 'NO MAYO', c: '#ffffff' }),
+    ],
+    uses: [
+      { id: 'counter', label: 'Counter (Parmo Pete)', emoji: '🧀', at: [5, 5.5], face: 'up', rest: true, actions: ['parmo-half', 'parmo-full', 'parmo-hotshot', 'munchbox', 'chips-garlic', 'parmo-debate'] },
+      { id: 'riders', label: 'Rider desk', emoji: '🛵', at: [9.5, 4.55], face: 'up', special: 'shift' },
+    ],
+    staff: [{ name: 'Parmo Pete', role: 'Parmo chef', gender: 'male', at: [4.5, 3.45], face: 'down', look: { outfit: 'hoodie', outfitColor: '#8c1d18', hair: 'short', beard: 'beard', accessory: 'cap' }, bio: 'Has made 90,000 parmos. Béchamel from scratch. Garlic sauce is not optional and he will not be taking questions.' }],
+    hang: [[1.5, 6.7], [4.5, 6.7], [8.5, 6.7], [7.5, 5.5], [10.5, 7.3]],
+  }),
+  uni: (b) => shopShell(b.id, b.name, 16, 11, 8, {
+    floor: 'carpet', floorC: ['#3d5a80', '#35506f'], wallC: '#e8e4d8', trimC: '#e63946', mood: 'bright',
+    furn: [
+      F('sign', 5, 0, 6, 1, { label: 'TEES UNI · EST. FOREVER-ISH', c: '#e63946' }),
+      F('board', 1, 0, 3, 1, { label: 'JOBS BOARD', c: '#ffd23f', use: 'jobsboard' }),
+      F('desk', 2, 3, 5, 1, { c: '#8a6a4a', use: 'lecture' }),
+      F('pcs', 10, 3, 4, 1, { use: 'study' }),
+      F('books', 1, 6, 4, 1, { use: 'study' }),
+      F('table', 7, 6, 3, 1, { use: 'society' }), F('chair', 6, 6), F('chair', 10, 6),
+      F('armchair', 13, 6, 1, 1), F('armchair', 14, 6, 1, 1),
+      F('plant', 14, 2), F('watercooler', 1, 8),
+      F('rug', 6, 8, 4, 2, { c: '#e63946' }),
+    ],
+    uses: [
+      { id: 'lecture', label: 'Lecture benches', emoji: '🎓', at: [4.5, 4.6], face: 'up', rest: true, actions: ['lecture', 'campusheart'] },
+      { id: 'study', label: 'Library desks', emoji: '📖', at: [12, 4.6], face: 'up', actions: ['unistudy'] },
+      { id: 'society', label: 'Society stalls', emoji: '🎭', at: [8.5, 7.6], face: 'up', actions: ['society'] },
+      { id: 'jobsboard', label: 'Student jobs board', emoji: '📌', at: [2.5, 2.6], face: 'up', actions: ['jobsboard'] },
+    ],
+    staff: [{ name: 'Dr. Adeyemi', role: 'Lecturer', gender: 'female', at: [4.5, 2.55], face: 'down', look: { outfit: 'suit', outfitColor: '#3d5a80', hair: 'bun', accessory: 'glasses' }, bio: 'Lecturer. Can explain anything with a whiteboard and total calm. Office hours are a queue of the desperate.' }],
+    hang: [[2.5, 4.7], [6.5, 4.7], [11, 4.7], [13, 4.7], [6.5, 7.6], [10.5, 7.6], [13.5, 7.2], [8.5, 9.2]],
+  }),
+  gallery: (b) => shopShell(b.id, b.name, 15, 10, 7, {
+    floor: 'wood', floorC: ['#cbb28a', '#bfa27c'], wallC: '#f4f1ea', trimC: '#111111', mood: 'bright',
+    furn: [
+      F('sign', 5, 0, 5, 1, { label: 'NOW SHOWING: TEES', c: '#111111' }),
+      F('board', 1, 2, 3, 1, { label: 'ART', c: '#e63946', use: 'browse' }),
+      F('board', 11, 2, 3, 1, { label: 'MORE ART', c: '#2d6cdf', use: 'browse' }),
+      F('bench', 6, 5, 3, 1, { c: '#111111', use: 'browse' }),
+      F('counter', 11, 5, 3, 1, { c: '#f4f1ea', use: 'cafe' }),
+      F('coffee', 12, 5, 1, 1),
+      F('radiator', 2, 5, 1, 1, { use: 'warm' }),
+      F('armchair', 1, 6, 1, 1, { use: 'warm' }), F('armchair', 3, 6, 1, 1, { use: 'warm' }),
+      F('table', 6, 7, 3, 1, { use: 'workshop' }), F('chair', 5, 7), F('chair', 9, 7),
+      F('plant', 13, 7),
+    ],
+    uses: [
+      { id: 'browse', label: 'The exhibition', emoji: '🖼️', at: [7.5, 6.6], face: 'up', rest: true, actions: ['browse'] },
+      { id: 'cafe', label: 'Gallery café', emoji: '☕', at: [12.5, 6.6], face: 'up', actions: ['gallerycafe'] },
+      { id: 'warm', label: 'Atrium radiator', emoji: '♨️', at: [2, 7.6], face: 'up', actions: ['gallerywarm'] },
+      { id: 'workshop', label: 'Workshop table', emoji: '🎨', at: [7.5, 8.6], face: 'up', actions: ['artcourse'] },
+    ],
+    staff: [{ name: 'Imogen', role: 'Gallery assistant', gender: 'female', at: [12.5, 4.45], face: 'down', look: { outfit: 'knit', outfitColor: '#111111', hair: 'long', hairColor: '#e05fa8' }, bio: 'Gallery assistant. Will explain the static televisions if you stand still too long.' }],
+    hang: [[6.5, 6.6], [8.5, 6.6], [1.5, 7.7], [3.5, 7.7], [5.5, 8.6], [9.5, 8.6], [12.5, 7.6]],
+  }),
 };
 
 // stations share a layout; line colour from the building's sign (flavour can override trimC)
 function station(b: Building): Interior {
-  const colour = ACTIVE_CITY.interiorFlavour?.[b.id]?.trimC ?? b.signFg;
+  const colour = b.signFg;
   return shopShell(b.id, b.name, 14, 9, 7, {
     floor: 'tile', floorC: ['#e4e1d8', '#d6d2c6'], wallC: '#f2efe6', trimC: colour, mood: 'bright',
     furn: [
       F('map', 1, 0, 4, 1, { use: 'machines' }),
       F('ticketmachine', 1, 2, 1, 1, { use: 'machines' }), F('ticketmachine', 2, 2, 1, 1, { use: 'machines' }),
-      F('sign', 5, 0, 4, 1, { label: 'MIND THE GAP', c: colour }),
+      F('sign', 5, 0, 4, 1, { label: 'TRAINS · BUSES · TEA', c: colour }),
       F('escalator', 10, 2, 3, 2, { use: 'barriers' }),
       F('barrier', 6, 4, 2, 1, { use: 'barriers' }), F('barrier', 9, 4, 4, 1, { use: 'barriers' }),
       F('bench', 1, 6, 3, 1, { c: '#7c8a93' }),
@@ -373,13 +438,14 @@ function station(b: Building): Interior {
 INTERIOR_TEMPLATES.tube = station;
 
 /** Your own home. Furniture depends on which place you live in (and what you own). */
-function homeInterior(b: Building, home: HomeId, s: SaveState | null): Interior {
+function homeInterior(b: Building, home: HomeId, s: SaveState | null, city: CityDef = ACTIVE_CITY): Interior {
   const items = s?.owned.items ?? [];
+  const def = city.homes[home];
   const V = {
-    sofa: { title: 'Dave’s flat', floor: 'carpet' as const, fc: ['#8a7d6b', '#80745f'] as [string, string], wall: '#c7b79a', trim: '#5d4a44' },
-    flatshare: { title: 'Your box room (Grimewood Court)', floor: 'wood' as const, fc: ['#9b7b58', '#8c6e4e'] as [string, string], wall: '#b9c4a8', trim: '#1f3b2c' },
-    studio: { title: 'Your studio (Victoria Terrace)', floor: 'wood' as const, fc: ['#b48a5e', '#a67f55'] as [string, string], wall: '#e3dccb', trim: '#20304a' },
-    onebed: { title: 'Your one-bed (The Vantage)', floor: 'tile' as const, fc: ['#e9e7e2', '#dcd9d2'] as [string, string], wall: '#f4f4f2', trim: '#d6b25e' },
+    sofa: { title: `${def.landlord}’s flat`, floor: 'carpet' as const, fc: ['#8a7d6b', '#80745f'] as [string, string], wall: '#c7b79a', trim: '#5d4a44' },
+    flatshare: { title: `Your ${def.name.charAt(0).toLowerCase()}${def.name.slice(1)}`, floor: 'wood' as const, fc: ['#9b7b58', '#8c6e4e'] as [string, string], wall: '#b9c4a8', trim: '#1f3b2c' },
+    studio: { title: `Your ${def.name.charAt(0).toLowerCase()}${def.name.slice(1)}`, floor: 'wood' as const, fc: ['#b48a5e', '#a67f55'] as [string, string], wall: '#e3dccb', trim: '#20304a' },
+    onebed: { title: `Your ${def.name.charAt(0).toLowerCase()}${def.name.slice(1)}`, floor: 'tile' as const, fc: ['#e9e7e2', '#dcd9d2'] as [string, string], wall: '#f4f4f2', trim: '#d6b25e' },
   }[home];
   const furn: Furn[] = [
     F('kitchen', 1, 2, 4, 1, { use: 'kitchen' }),
@@ -408,7 +474,7 @@ function homeInterior(b: Building, home: HomeId, s: SaveState | null): Interior 
       { id: 'desk', label: 'Laptop', emoji: '💻', at: [2, 6.6], face: 'down', actions: ['flogit'] },
       { id: 'bike', label: 'Exercise bike', emoji: '🚴', at: [10.5, 7.5], face: 'up', actions: ['spin'] },
     ],
-    staff: home === 'sofa' ? [{ name: 'Dave', role: 'Your mate (owns the sofa)', gender: 'male', at: [4.5, 6.2], face: 'down', look: { outfit: 'tracksuit', outfitColor: '#3a7bd5', hair: 'short', beard: 'stubble' }, bio: 'Your mate. Owner of the sofa. Owner of the cat (disputed). Never asks for rent, always asks for milk.' }] : [],
+    staff: home === 'sofa' ? [{ name: def.landlord, role: 'Your mate (owns the sofa)', gender: city.npcs?.gender[def.landlord] ?? 'male', at: [4.5, 6.2], face: 'down', look: { outfit: 'tracksuit', outfitColor: '#3a7bd5', hair: 'short', beard: 'stubble' }, bio: 'Your mate. Owner of the sofa. Never asks for rent, always asks for milk.' }] : [],
     hang: [[4, 5.5], [5, 6.5], [3, 6.8]],
   };
 }
@@ -438,15 +504,14 @@ export const INTERIORS: Record<string, Interior> = interiorsForCity(ACTIVE_CITY)
 /** The interior you'd walk into through this building's door (null: menu only, e.g. someone else's house). */
 export function interiorFor(b: Building, s: SaveState | null, city: CityDef = ACTIVE_CITY): Interior | null {
   if (b.kind === 'spot') return null;
-  if (b.kind === 'home') return s && b.homeId === s.home ? homeInterior(b, s.home, s) : null;
+  if (b.kind === 'home') return s && b.homeId === s.home ? homeInterior(b, s.home, s, city) : null;
   return interiorsForCity(city)[b.id] ?? null;
 }
 /** For tests/tools: every interior including all four home variants. */
 export function allInteriors(city: CityDef = ACTIVE_CITY): Interior[] {
-  const homes = (['sofa', 'flatshare', 'studio', 'onebed'] as HomeId[]).map((h) => {
-    const b = { kestrel: 'kestrel', sofa: 'kestrel', flatshare: 'grimewood', studio: 'victoria', onebed: 'vantage' }[h];
-    return homeInterior(buildingIn(city, b)!, h, null);
-  });
+  const homes = (['sofa', 'flatshare', 'studio', 'onebed'] as HomeId[]).map((h) =>
+    homeInterior(buildingIn(city, city.homes[h].building)!, h, null, city),
+  );
   return [...Object.values(interiorsForCity(city)), ...homes];
 }
 

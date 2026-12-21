@@ -5,6 +5,8 @@ import { IdentityRows } from './Identity';
 import type { Avatar } from '../game/types';
 import { AvatarCanvas } from './AvatarCanvas';
 import { MAX_NAME } from '../net/filter';
+import type { CityDef } from '../game/city';
+import { ACTIVE_CITY } from '../game/cities';
 
 const NAME_IDEAS = ['Kezza', 'Big Dave', 'Priya', 'Tunde', 'Siobhan', 'Gaz', 'Ellie', 'Mo', 'Chantelle', 'Rupert', 'Aisha', 'Tomasz'];
 
@@ -14,12 +16,14 @@ export function Creator({
   initialName,
   onDone,
   onBack,
+  city = ACTIVE_CITY,
 }: {
   mode: 'new' | 'barber';
   initial?: Avatar;
   initialName?: string;
   onDone: (name: string, a: Avatar) => void;
   onBack: () => void;
+  city?: CityDef;
 }) {
   const [a, setA] = useState<Avatar>(() => initial ?? randomAvatar());
   const [name, setName] = useState(initialName ?? '');
@@ -31,7 +35,7 @@ export function Creator({
       <div className="creator panel">
         <div className="creator-head">
           <h2>{mode === 'new' ? 'Who are you, then?' : 'Fade to Grey · New look'}</h2>
-          <p className="muted">{mode === 'new' ? 'New to Peckwell. Sleeping on your mate Dave’s sofa. £120 to your name. Big dreams.' : '"What we doing today, boss?" Hair, outfit, the lot. £12.'}</p>
+          <p className="muted">{mode === 'new' ? `New to ${city.shortName}. Sleeping on your mate ${city.homes.sofa.landlord}’s sofa. £120 to your name. Big dreams.` : '"What we doing today, boss?" Hair, outfit, the lot. £12.'}</p>
         </div>
         <div className="creator-body">
           <div className="creator-preview">
@@ -106,7 +110,7 @@ export function Creator({
             {mode === 'new' ? 'Back' : 'Cancel'}
           </button>
           <button className="btn btn-primary" disabled={!canGo} onClick={() => onDone(name, a)}>
-            {mode === 'new' ? 'Move to Peckwell →' : 'Pay £12 & look sharp'}
+            {mode === 'new' ? `${city.strings.moveIn} →` : 'Pay £12 & look sharp'}
           </button>
         </div>
       </div>

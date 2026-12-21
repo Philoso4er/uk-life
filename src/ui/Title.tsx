@@ -15,7 +15,8 @@ export function Title({ save, cityId, onSelectCity, onContinue, onNew }: { save:
       'Mind the gap (in your finances).',
       'Population: you, 8 NPCs and several thousand pigeons.',
       'Sausage rolls are a currency here.',
-      'Where a pint costs £7.20 and nobody knows why.',
+      'Where a pint costs £7.20 in Peckwell and £3.50 in Boro. Nobody knows why.',
+      'Parmos. Garlic sauce. No further questions.',
     ];
     return t[Math.floor(Math.random() * t.length)];
   }, []);
@@ -38,12 +39,12 @@ export function Title({ save, cityId, onSelectCity, onContinue, onNew }: { save:
         <div className="bus-body">
           <div className="bus-windows top">{Array.from({ length: 5 }, (_, i) => <i key={i} />)}</div>
           <div className="bus-windows">{Array.from({ length: 5 }, (_, i) => <i key={i} />)}</div>
-          <div className="bus-blind">436 PECKWELL</div>
+          <div className="bus-blind">{cityById(selected.id).strings.busBlind ?? '436 PECKWELL'}</div>
         </div>
         <div className="bus-wheels"><i /><i /></div>
       </div>
       <div className="title-card">
-        <div className="title-kicker">PECKWELL · LONDON · EST. YESTERDAY</div>
+        <div className="title-kicker">PECKWELL · MIDDLESBROUGH · EST. YESTERDAY</div>
         <h1 className="title-logo">
           UK <span>LIFE</span>
         </h1>
@@ -54,7 +55,7 @@ export function Title({ save, cityId, onSelectCity, onContinue, onNew }: { save:
             <div>
               <strong>{save.name}</strong>
               <div className="muted">
-                {money(save.money)} · {jobTitle(save)} · {cityById(save.city).shortName} · {save.home === 'sofa' ? "on Dave's sofa" : save.ownsHome ? 'homeowner' : 'renting'}{save.streak.count > 1 ? ` · 🔥 ${save.streak.count}` : ''}
+                {money(save.money)} · {jobTitle(save)} · {cityById(save.city).shortName} · {save.home === 'sofa' ? `on ${cityById(save.city).homes.sofa.landlord}'s sofa` : save.ownsHome ? 'homeowner' : 'renting'}{save.streak.count > 1 ? ` · 🔥 ${save.streak.count}` : ''}
               </div>
             </div>
           </div>

@@ -4,9 +4,10 @@
 // = adding its def to CITIES and removing it from COMING_SOON_CITIES.
 import type { CityDef } from '../city';
 import { PECKWELL } from './peckwell';
+import { MIDDLESBROUGH } from './middlesbrough';
 
-export { PECKWELL };
-export const CITIES: CityDef[] = [PECKWELL];
+export { PECKWELL, MIDDLESBROUGH };
+export const CITIES: CityDef[] = [PECKWELL, MIDDLESBROUGH];
 /** Default/fallback city (title screen, legacy saves, unknown ids). */
 export const ACTIVE_CITY: CityDef = PECKWELL;
 export const isKnownCity = (id: unknown): id is string => typeof id === 'string' && CITIES.some((c) => c.id === id);
@@ -21,15 +22,7 @@ export interface CityOption {
   available: boolean;
 }
 
-export const COMING_SOON_CITIES: CityOption[] = [
-  {
-    id: 'middlesbrough',
-    name: 'Middlesbrough',
-    shortName: 'Middlesbrough',
-    tagline: 'Parmos, the Transporter Bridge and student life on Linthorpe Road.',
-    available: false,
-  },
-];
+export const COMING_SOON_CITIES: CityOption[] = [];
 
 export const CITY_OPTIONS: CityOption[] = [
   ...CITIES.map((c) => ({ id: c.id, name: c.name, shortName: c.shortName, tagline: c.tagline, available: true })),

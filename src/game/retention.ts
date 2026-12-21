@@ -6,7 +6,9 @@
 // on Natter. Progress is read off existing stats against a baseline captured
 // when the day/week started; rewards pay out from the tick hook, once.
 import { gainMoodlet, money, tickHooks, type GameEvent } from './economy';
-import { PERSONAS } from './npcs';
+import { personasFor } from './npcs';
+import type { CityDef } from './city';
+import { ACTIVE_CITY, cityById } from './cities';
 import { levelOf } from './people';
 import { STATUS_ITEMS } from './owning';
 import { addDays, london, now } from './time';
@@ -58,10 +60,16 @@ const POOL: DailyTask[] = [
 ];
 
 /** Today's three: one earn, one life, one social — same for everyone today. */
-export function dailyTasksFor(day: string): DailyTask[] {
+export function dailyTasksFor(day: string, city: CityDef = ACTIVE_CITY): DailyTask[] {
   return (['earn', 'life', 'social'] as DailyCat[]).map((cat) => {
     const pool = POOL.filter((t) => t.cat === cat);
-    return pool[Math.floor(seed(`${day}|daily|${cat}`) * pool.length)];
+    const t = pool[Math.floor(seed(`${day}|daily|${cat}`) * pool.length)];
+    if (city.id === 'peckwell') return t;
+    const hint = t.id === 'pint' ? `${city.guide?.pubName ?? 'The pub'}. £${city.economy.pint.toFixed(2)}. The North.`
+      : t.id === 'post' ? `${city.shortName} is listening (and judging, gently).`
+      : t.id === 'tube' ? `Tap in with your ${city.economy.currencyLabel}. Mind the gap (in your finances).`
+      : t.hint;
+    return { ...t, hint };
   });
 }
 
@@ -96,7 +104,7 @@ export function settleDaily(s: SaveState, out: GameEvent[]) {
   const d = s.retention.daily;
   if (!d.day) return;
   const tasks = dailyTasksFor(d.day);
-  const story = storyForWeek(weekKeyOf(d.day));
+  const story = storyForWeek(weekKeyOf(d.day), cityById(s.city));
   for (const t of tasks) {
     if (d.done.includes(t.id) || taskProgress(s, t) < t.target) continue;
     d.done.push(t.id);
@@ -136,7 +144,10 @@ export const STORIES: StoryArc[] = [
   { id: 'roadworks', emoji: '🚧', title: 'Roadworks Week', blurb: 'Albion Road is dug up for the fourth time this year. Nobody knows why. Honest graft pays extra.', bonusCat: 'earn', bonus: 3 },
   { id: 'fox', emoji: '🦊', title: 'Fox Week', blurb: 'A fox has been seen in the chicken shop, the library and possibly the Jobcentre. It has a fan club now. Exploring pays extra.', bonusCat: 'life', bonus: 3 },
 ];
-export const storyForWeek = (weekKey: string) => STORIES[Math.floor(seed(`${weekKey}|story`) * STORIES.length)];
+export const storyForWeek = (weekKey: string, city: CityDef = ACTIVE_CITY) => {
+  const stories = city.stories ?? STORIES;
+  return stories[Math.floor(seed(`${weekKey}|story|${city.id}`) * stories.length)];
+};
 
 export interface RhythmDay {
   dayIdx: number; // 0 Mon
@@ -144,13 +155,24 @@ export interface RhythmDay {
   label: string;
   hint: string;
 }
-export const RHYTHM: RhythmDay[] = [
+export function rhythmFor(city: CityDef = ACTIVE_CITY): RhythmDay[] {
+  if (city.id !== 'peckwell') return [
+    { dayIdx: 0, emoji: '🏠', label: 'Rent day', hint: 'Monday 09:00. The landlord is watching.' },
+    { dayIdx: 1, emoji: '🧠', label: 'Pub quiz', hint: `Tuesday at ${city.guide?.pubName ?? 'the pub'}. £50 prize.` },
+    { dayIdx: 4, emoji: '💷', label: 'Payday bonus', hint: 'Worked this week? 5% bonus lands Friday.' },
+    { dayIdx: 5, emoji: '🧀', label: 'Parmo Saturday', hint: 'Saturday. Garlic sauce. No further questions.' },
+    { dayIdx: 6, emoji: '🍖', label: 'Sunday roast', hint: 'Yorkshire pudding the size of your head. In Yorkshire. Allegedly.' },
+  ];
+  return RHYTHM_PECKWELL;
+}
+const RHYTHM_PECKWELL: RhythmDay[] = [
   { dayIdx: 0, emoji: '🏠', label: 'Rent day', hint: 'Monday 09:00. Nigel is watching.' },
   { dayIdx: 1, emoji: '🧠', label: 'Pub quiz', hint: 'Tuesday at the Brolly. £50 prize.' },
   { dayIdx: 4, emoji: '💷', label: 'Payday bonus', hint: 'Worked this week? 5% bonus lands Friday.' },
   { dayIdx: 5, emoji: '🥕', label: 'Allotment show', hint: 'Saturday at the allotments. Nan judges.' },
   { dayIdx: 6, emoji: '🍖', label: 'Sunday roast', hint: 'Yorkshire pudding the size of your head.' },
 ];
+export const RHYTHM: RhythmDay[] = RHYTHM_PECKWELL;
 
 /** Friday payday: 5% of the week's earnings, capped, claimable Fri–Sun. */
 export const PAYDAY_RATE = 0.05;
@@ -163,7 +185,7 @@ export function checkPayday(s: SaveState, out: GameEvent[], dayIdx: number) {
   w.payday = true;
   const bonus = r2(Math.min(PAYDAY_CAP, earned * PAYDAY_RATE));
   s.money = r2(s.money + bonus);
-  out.push({ type: 'phone', from: 'Payroll-ish', text: `Payday! You earned ${money(earned)} this week, so here’s a ${money(bonus)} bonus. Don’t spend it all at PFC. (Spend some of it at PFC.)`, tone: 'good', lines: [{ label: 'Payday bonus', amount: -bonus }] });
+  out.push({ type: 'phone', from: 'Payroll-ish', text: `Payday! You earned ${money(earned)} this week, so here’s a ${money(bonus)} bonus. Don’t spend it all on takeaway. (Spend some of it on takeaway.)`, tone: 'good', lines: [{ label: 'Payday bonus', amount: -bonus }] });
   track('payday_bonus', { earned: Math.round(earned) });
 }
 
@@ -183,8 +205,9 @@ export function ensureWeek(s: SaveState, out: GameEvent[], today: string) {
     s.retention.ladderSeen = ladderTier(s).i;
     return;
   }
-  const story = storyForWeek(key);
-  out.push({ type: 'phone', from: 'Auntie Bev', text: `${story.emoji} ${story.title} in Peckwell, love. ${story.blurb} Daily ${story.bonusCat} tasks pay +£${story.bonus} extra this week. x`, tone: 'info', quiet: true });
+  const city = cityById(s.city);
+  const story = storyForWeek(key, city);
+  out.push({ type: 'phone', from: city.npcs?.welcome.from ?? 'Auntie Bev', text: `${story.emoji} ${story.title} in ${city.shortName}, love. ${story.blurb} Daily ${story.bonusCat} tasks pay +£${story.bonus} extra this week. x`, tone: 'info', quiet: true });
 }
 
 // ------------------------------------------------------------------ Mayor of the city
@@ -198,15 +221,15 @@ export interface MayorCandidate {
 }
 
 /** Three locals stand each week (deterministic rotation). */
-export function mayorCandidates(term: string) {
-  return [...PERSONAS].sort((a, b) => seed(`${term}|mayor|${a.name}`) - seed(`${term}|mayor|${b.name}`)).slice(0, 3);
+export function mayorCandidates(term: string, city: CityDef = ACTIVE_CITY) {
+  return [...personasFor(city)].sort((a, b) => seed(`${term}|mayor|${city.id}|${a.name}`) - seed(`${term}|mayor|${city.id}|${b.name}`)).slice(0, 3);
 }
 const matesCount = (s: SaveState) => Object.values(s.rel ?? {}).filter((r) => levelOf(r.pts).i >= 3).length;
 
 /** Live polling for a term: seeded NPC votes, your support scales with mates + streak. */
-export function mayorPoll(s: SaveState, term: string): MayorCandidate[] {
+export function mayorPoll(s: SaveState, term: string, city: CityDef = cityById(s.city)): MayorCandidate[] {
   const m = s.retention.mayor;
-  const list: MayorCandidate[] = mayorCandidates(term).map((p) => ({
+  const list: MayorCandidate[] = mayorCandidates(term, city).map((p) => ({
     id: p.name,
     name: p.name,
     colour: p.colour,
@@ -243,17 +266,19 @@ export function resolveMayor(s: SaveState, out: GameEvent[]) {
   const m = s.retention.mayor;
   const term = m.term;
   if (!term || m.lastTerm === term) return;
-  const poll = mayorPoll(s, term);
+  const city = cityById(s.city);
+  const council = city.npcs?.council ?? 'Peckwell Council';
+  const poll = mayorPoll(s, term, city);
   const winner = poll[0];
   m.lastWinner = winner.you ? s.name : winner.name;
   m.lastTerm = term;
   if (winner.you) {
     s.money = r2(s.money + MAYOR_ALLOWANCE);
     gainMoodlet(s, 'mayor', out, 7 * 1440);
-    out.push({ type: 'phone', from: 'Peckwell Council', text: `🎉 You are the new Mayor of Peckwell! ${winner.votes} votes, one sash, and a ${money(MAYOR_ALLOWANCE)} mayoral allowance. Your first duty: opening the allotment show. Your second: bins.`, tone: 'good', lines: [{ label: 'Mayoral allowance', amount: -MAYOR_ALLOWANCE }] });
+    out.push({ type: 'phone', from: council, text: `🎉 You are the new Mayor of ${city.shortName}! ${winner.votes} votes, one sash, and a ${money(MAYOR_ALLOWANCE)} mayoral allowance. Your first duty: opening something. Your second: bins.`, tone: 'good', lines: [{ label: 'Mayoral allowance', amount: -MAYOR_ALLOWANCE }] });
     track('mayor_win', { votes: winner.votes });
   } else {
-    out.push({ type: 'phone', from: 'Peckwell Council', text: `🗳️ ${winner.name} is the new Mayor of Peckwell (${winner.votes} votes). ${winner.you ? '' : 'The sash has been handed over. Bins remain bin day, whatever that is now.'}`, tone: 'info', quiet: true });
+    out.push({ type: 'phone', from: council, text: `🗳️ ${winner.name} is the new Mayor of ${city.shortName} (${winner.votes} votes). ${winner.you ? '' : 'The sash has been handed over. Bins remain bin day, whatever that is now.'}`, tone: 'info', quiet: true });
   }
 }
 
@@ -281,11 +306,16 @@ export function netWorth(s: SaveState): number {
   const home = HOME_VALUE[s.home] * (s.ownsHome ? 3 : 1);
   return Math.round(s.money + s.oyster + home + s.owned.btl * 6000 + items + (s.owned.allotment ? 200 : 0));
 }
-export function ladderTier(s: SaveState): LadderTier & { worth: number; next: LadderTier | null } {
+const tierFor = (i: number, city: CityDef): LadderTier => ({
+  i,
+  ...LADDER_TIERS[i],
+  name: city.id === 'peckwell' ? LADDER_TIERS[i].name : LADDER_TIERS[i].name.replace('Peckwell', city.shortName),
+});
+export function ladderTier(s: SaveState, city: CityDef = cityById(s.city)): LadderTier & { worth: number; next: LadderTier | null } {
   const worth = netWorth(s);
   let i = 0;
   while (i + 1 < LADDER_TIERS.length && worth >= LADDER_TIERS[i + 1].at) i++;
-  return { i, ...LADDER_TIERS[i], worth, next: i + 1 < LADDER_TIERS.length ? { i: i + 1, ...LADDER_TIERS[i + 1] } : null };
+  return { ...tierFor(i, city), worth, next: i + 1 < LADDER_TIERS.length ? tierFor(i + 1, city) : null };
 }
 
 /** Locals have plausible, slowly-drifting fortunes. Rupert is, regrettably, rich. */
@@ -293,8 +323,8 @@ const NPC_WORTH: Record<string, number> = {
   'Posh Rupert': 18500, Priya: 4200, 'Josh (Fleecems)': 6800, Tomasz: 3400, 'Auntie Bev': 2600,
   'Big Tel': 1900, Siobhan: 2300, Femi: 1600, Nan: 2100, Kev: 900, 'Gary & dog': 1200, Hamza: 180,
 };
-export const npcWorth = (name: string, weekKey: string) =>
-  Math.round((NPC_WORTH[name] ?? 1000) * (0.92 + seed(`${weekKey}|worth|${name}`) * 0.16));
+export const npcWorth = (name: string, weekKey: string, city: CityDef = ACTIVE_CITY) =>
+  Math.round(((city.npcs?.ladderWorth?.[name] ?? NPC_WORTH[name]) ?? 1000) * (0.92 + seed(`${weekKey}|worth|${name}`) * 0.16));
 
 export interface BoardEntry {
   name: string;
@@ -302,22 +332,22 @@ export interface BoardEntry {
   tier: string;
   kind: 'you' | 'npc' | 'player';
 }
-const tierNameFor = (worth: number) => {
-  let name = LADDER_TIERS[0].name;
-  for (const t of LADDER_TIERS) if (worth >= t.at) name = t.name;
+const tierNameFor = (worth: number, city: CityDef = ACTIVE_CITY) => {
+  let name = tierFor(0, city).name;
+  LADDER_TIERS.forEach((t, i) => { if (worth >= t.at) name = tierFor(i, city).name; });
   return name;
 };
 /** The board: locals + you + any online players who opted in (via presence). */
-export function leaderboard(s: SaveState, online: { name: string; worth?: number }[] = [], weekKey = weekKeyOf(london().dateKey)): BoardEntry[] {
-  const entries: BoardEntry[] = PERSONAS.map((p) => {
-    const worth = npcWorth(p.name, weekKey);
-    return { name: p.name, worth, tier: tierNameFor(worth), kind: 'npc' as const };
+export function leaderboard(s: SaveState, online: { name: string; worth?: number }[] = [], weekKey = weekKeyOf(london().dateKey), city: CityDef = cityById(s.city)): BoardEntry[] {
+  const entries: BoardEntry[] = personasFor(city).map((p) => {
+    const worth = npcWorth(p.name, weekKey, city);
+    return { name: p.name, worth, tier: tierNameFor(worth, city), kind: 'npc' as const };
   });
   for (const p of online) {
     if (p.worth == null || p.name === s.name) continue;
-    entries.push({ name: p.name, worth: p.worth, tier: tierNameFor(p.worth), kind: 'player' });
+    entries.push({ name: p.name, worth: p.worth, tier: tierNameFor(p.worth, city), kind: 'player' });
   }
-  const mine = ladderTier(s);
+  const mine = ladderTier(s, city);
   entries.push({ name: s.name, worth: mine.worth, tier: mine.name, kind: 'you' });
   return entries.sort((a, b) => b.worth - a.worth);
 }

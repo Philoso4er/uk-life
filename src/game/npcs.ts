@@ -3,17 +3,11 @@
 import { npcAvatar } from './bots';
 import { aboutPerson, pronounText, pronounsOf } from './pronouns';
 import type { Avatar, SaveState } from './types';
+import type { CityDef, Persona as CityPersona } from './city';
+import { ACTIVE_CITY } from './cities';
 import { handleOf, type Author, type SocialStore } from './social';
 
-export interface Persona {
-  name: string;
-  colour: string;
-  bio: string;
-  posts: string[];
-  replies: string[];
-  openers: string[];
-  dm: string[];
-}
+export type Persona = CityPersona;
 
 export const PERSONAS: Persona[] = [
   {
@@ -102,6 +96,9 @@ export const PERSONAS: Persona[] = [
   },
 ];
 
+/** A city's cast: its own personas, or Peckwell's defaults. */
+export const personasFor = (city: CityDef = ACTIVE_CITY): Persona[] => city.npcs?.personas ?? PERSONAS;
+
 /** People who text you but don't wander the streets. */
 export const CONTACTS: Record<string, { name: string; colour: string; bio: string }> = {
   mum: { name: 'Mum', colour: '#e84393', bio: 'Mum. Types with one finger. Signs off every message.' },
@@ -137,17 +134,17 @@ const GENERIC = [
   'Unpopular opinion: the Leaky Brolly carpet is load-bearing.',
 ];
 
-const CONTEXT: { when: (c: Ctx) => boolean; lines: string[] }[] = [
-  { when: (c) => c.raining, lines: ['Absolutely chucking it down', 'Rain update: still raining', 'My socks have reached full saturation', 'Forgot my brolly. Character building.', 'It’s not even proper rain, it’s the fine stuff that soaks you through', 'Lovely day for it (it is not)'] },
-  { when: (c) => !c.raining && c.hh >= 10 && c.hh < 17, lines: ['Sun’s out!! Barbecue time (it’s 12°C)', 'Saw the sun for 4 minutes. Peak British summer.', 'Dry for once. Nobody panic.'] },
-  { when: (c) => c.hh >= 6 && c.hh < 10, lines: ['Queue at Crumbs already out the door', 'Anyone else’s 436 just not turn up', 'Coffee. Now. Please.', 'Morning commute: three trains cancelled, one emotional breakthrough'] },
-  { when: (c) => c.hh >= 22 || c.hh < 4, lines: ['Who’s still up', 'PFC at this hour is a spiritual experience', 'Fox screaming outside sounds like a murder. It’s always a fox.', 'Can’t sleep. Thinking about that thing I said in 2014.'] },
-  { when: (c) => c.dayIdx === 0, lines: ['Monday. Again.', 'Rent day. My bank account has left the chat.', 'Who invented Mondays. I just want to talk.'] },
-  { when: (c) => c.dayIdx === 1 && c.hh >= 12, lines: ['QUIZ NIGHT at the Brolly tonight. £50 prize. Kev is banned from the music round.', 'Big Quiz tonight. Our team name is “Quiz Akabusi”. Accept no substitutes.'] },
-  { when: (c) => c.dayIdx === 4, lines: ['FRIDAYYY. Leaky Brolly anyone?', 'Weekend starts NOW (I have work tomorrow)'] },
-  { when: (c) => c.dayIdx >= 5, lines: ['Car boot sale was elite today. Got a lamp shaped like a duck.', 'Sunday roast at the Brolly, who’s in', 'Lie-in until 7:15. Decadent.'] },
-  { when: (c) => !!c.flags.strike, lines: ['Tube strike. Walking to work. My calves have filed a complaint.', 'Rail replacement bus took 50 minutes to go 2 stops. I have aged.'] },
-  { when: (c) => !!c.flags.heatwave, lines: ['IT’S 24 DEGREES. STAY INDOORS. DRINK WATER. CHECK ON NAN.', 'Heatwave. The Tube is now a sauna you pay £2.80 for.', 'Fans sold out at Kwik Mart. Using a Crumbs bag as a fan.'] },
+const CONTEXT: { key: string; when: (c: Ctx) => boolean; lines: string[] }[] = [
+  { key: 'rain', when: (c) => c.raining, lines: ['Absolutely chucking it down', 'Rain update: still raining', 'My socks have reached full saturation', 'Forgot my brolly. Character building.', 'It’s not even proper rain, it’s the fine stuff that soaks you through', 'Lovely day for it (it is not)'] },
+  { key: 'sun', when: (c) => !c.raining && c.hh >= 10 && c.hh < 17, lines: ['Sun’s out!! Barbecue time (it’s 12°C)', 'Saw the sun for 4 minutes. Peak British summer.', 'Dry for once. Nobody panic.'] },
+  { key: 'morning', when: (c) => c.hh >= 6 && c.hh < 10, lines: ['Queue at Crumbs already out the door', 'Anyone else’s 436 just not turn up', 'Coffee. Now. Please.', 'Morning commute: three trains cancelled, one emotional breakthrough'] },
+  { key: 'night', when: (c) => c.hh >= 22 || c.hh < 4, lines: ['Who’s still up', 'PFC at this hour is a spiritual experience', 'Fox screaming outside sounds like a murder. It’s always a fox.', 'Can’t sleep. Thinking about that thing I said in 2014.'] },
+  { key: 'monday', when: (c) => c.dayIdx === 0, lines: ['Monday. Again.', 'Rent day. My bank account has left the chat.', 'Who invented Mondays. I just want to talk.'] },
+  { key: 'quiz', when: (c) => c.dayIdx === 1 && c.hh >= 12, lines: ['QUIZ NIGHT at the Brolly tonight. £50 prize. Kev is banned from the music round.', 'Big Quiz tonight. Our team name is “Quiz Akabusi”. Accept no substitutes.'] },
+  { key: 'friday', when: (c) => c.dayIdx === 4, lines: ['FRIDAYYY. Leaky Brolly anyone?', 'Weekend starts NOW (I have work tomorrow)'] },
+  { key: 'weekend', when: (c) => c.dayIdx >= 5, lines: ['Car boot sale was elite today. Got a lamp shaped like a duck.', 'Sunday roast at the Brolly, who’s in', 'Lie-in until 7:15. Decadent.'] },
+  { key: 'strike', when: (c) => !!c.flags.strike, lines: ['Tube strike. Walking to work. My calves have filed a complaint.', 'Rail replacement bus took 50 minutes to go 2 stops. I have aged.'] },
+  { key: 'heatwave', when: (c) => !!c.flags.heatwave, lines: ['IT’S 24 DEGREES. STAY INDOORS. DRINK WATER. CHECK ON NAN.', 'Heatwave. The Tube is now a sauna you pay £2.80 for.', 'Fans sold out at Kwik Mart. Using a Crumbs bag as a fan.'] },
 ];
 
 /** Locals talking about each other. {me} = the other local; pronoun tokens use THEIR pronouns (see pronouns.ts). */
@@ -255,7 +252,7 @@ export class NpcBrain {
   /** called when an NPC posts, so the engine can pop a speech bubble over them */
   onSpeak: ((name: string, text: string) => void) | null = null;
 
-  constructor(private social: SocialStore, private save: SaveState) {
+  constructor(private social: SocialStore, private save: SaveState, private city: CityDef = ACTIVE_CITY) {
     social.onMyPost = (p) => this.reactToMyPost(p.id, p.text);
     social.onMyDM = (peer, text) => this.replyToDM(peer, text);
   }
@@ -263,7 +260,7 @@ export class NpcBrain {
     let a = this.avatars.get(name);
     if (!a) {
       // same name, same face, every session (and the same face as their walking sprite)
-      a = npcAvatar(name);
+      a = npcAvatar(name, this.city);
       this.avatars.set(name, a);
     }
     return a;
@@ -277,11 +274,12 @@ export class NpcBrain {
   /** Personas who can post/reply/DM. If you've named yourself Priya, the NPC Priya keeps quiet (no doppelgängers). */
   private cast() {
     const me = this.save.name.trim().toLowerCase();
-    const c = PERSONAS.filter((p) => p.name.toLowerCase() !== me);
-    return c.length ? c : PERSONAS;
+    const all = personasFor(this.city);
+    const c = all.filter((p) => p.name.toLowerCase() !== me);
+    return c.length ? c : all;
   }
   private get tel() {
-    return this.cast().find((p) => p.name === 'Big Tel') ?? null;
+    return this.cast().find((p) => p.name === (this.city.npcs?.complainer ?? 'Big Tel')) ?? null;
   }
 
   /** Fill an empty feed with a believable last hour of Peckwell. */
@@ -294,12 +292,16 @@ export class NpcBrain {
       this.social.npcPost(this.author(p), text, { ts: t - (i + 1) * rnd(3, 9) * 60000, likes: Math.floor(rnd(0, 14)) });
     }
     // the welcome thread
-    const bev = PERSONAS.find((p) => p.name === 'Auntie Bev')!;
-    this.social.incoming(this.author(bev), `Hello love! Welcome to Peckwell. I run the neighbourhood WhatsApp (412 members). Bins are Thursdays. Don’t feed the swan. x`, {}, false);
+    const welcome = this.city.npcs?.welcome ?? { from: 'Auntie Bev', text: 'Hello love! Welcome to Peckwell. I run the neighbourhood WhatsApp (412 members). Bins are Thursdays. Don’t feed the swan. x' };
+    const welcomer = personasFor(this.city).find((p) => p.name === welcome.from) ?? this.cast()[0];
+    this.social.incoming(this.author(welcomer), welcome.text, {}, false);
   }
 
+  private gossipLines(key: string) {
+    return this.city.npcs?.gossip?.[key] ?? GOSSIP[key];
+  }
   gossip(key: string) {
-    if (GOSSIP[key] && Math.random() < 0.75) this.gossipQ.push(key);
+    if (this.gossipLines(key) && Math.random() < 0.75) this.gossipQ.push(key);
   }
 
   /** Fill {me}/pronoun tokens with the player's name and chosen pronouns. */
@@ -311,7 +313,7 @@ export class NpcBrain {
     const others = this.cast().filter((x) => x !== p && x.name !== 'Gary & dog');
     if (!others.length) return null;
     const n = pickOf(others);
-    return pronounText(pickOf(NEIGHBOUR_LINES), pronounsOf(this.avatarFor(n.name)), n.name);
+    return pronounText(pickOf(this.city.npcs?.neighbourLines ?? NEIGHBOUR_LINES), pronounsOf(this.avatarFor(n.name)), n.name);
   }
 
   private compose(p: Persona, ctx: Ctx): string {
@@ -322,10 +324,10 @@ export class NpcBrain {
         return line;
       }
     }
-    const ctxLines = CONTEXT.filter((c) => c.when(ctx)).flatMap((c) => c.lines);
+    const ctxLines = CONTEXT.filter((c) => c.when(ctx)).flatMap((c) => this.city.npcs?.context?.[c.key as keyof NonNullable<CityDef['npcs']>['context']] ?? c.lines);
     for (let tries = 0; tries < 6; tries++) {
       const r = Math.random();
-      const text = ctxLines.length && r < 0.3 ? pickOf(ctxLines) : r < 0.72 ? pickOf(p.posts) : pickOf(GENERIC);
+      const text = ctxLines.length && r < 0.3 ? pickOf(ctxLines) : r < 0.72 ? pickOf(p.posts) : pickOf(this.city.npcs?.lines ?? GENERIC);
       if (!this.recent.includes(text)) {
         this.recent = [...this.recent.slice(-40), text];
         return text;
@@ -342,7 +344,7 @@ export class NpcBrain {
       let text: string;
       if (this.gossipQ.length) {
         const key = this.gossipQ.shift()!;
-        text = aboutPerson(pickOf(GOSSIP[key]), this.save.avatar, this.save.name);
+        text = aboutPerson(pickOf(this.gossipLines(key) ?? GOSSIP[key]), this.save.avatar, this.save.name);
       } else text = this.compose(p, ctx);
       if (/can.t complain/i.test(text) && this.tel) p = this.tel;
       const post = this.social.npcPost(this.author(p), text, { likes: Math.floor(rnd(0, 4)) });
@@ -357,7 +359,7 @@ export class NpcBrain {
       this.dmsSent++;
       const r = Math.random();
       if (r < 0.18) this.social.incoming(contactAuthor('mum'), this.aboutMe(pickOf(MUM_LINES)));
-      else if (r < 0.28 && this.save.home !== 'sofa') this.social.incoming(contactAuthor('dave'), this.aboutMe(pickOf(DAVE_LINES)));
+      else if (r < 0.28 && this.save.home !== 'sofa') this.social.incoming(this.city.npcs ? systemAuthor(this.city.homes.sofa.landlord) : contactAuthor('dave'), this.aboutMe(pickOf(DAVE_LINES)));
       else {
         const p = pickOf(this.cast());
         this.social.incoming(this.author(p), pickOf(p.openers));
@@ -368,11 +370,12 @@ export class NpcBrain {
   /** Big Tel replies to his own "can't complain" with everything he's got to complain about. */
   complain(postId: string) {
     const n = 3 + Math.floor(Math.random() * 3);
-    const lines = [...COMPLAINTS.slice(0, -1)].sort(() => Math.random() - 0.5).slice(0, n - 1).concat(COMPLAINTS.at(-1)!);
+    const all = this.city.npcs?.complaints ?? COMPLAINTS;
+    const lines = [...all.slice(0, -1)].sort(() => Math.random() - 0.5).slice(0, n - 1).concat(all.at(-1)!);
     let at = 0;
     lines.forEach((line) => {
       at += rnd(9000, 16000);
-      this.social.later(at, () => this.social.npcPost(this.author(this.tel ?? PERSONAS[0]), line, { replyTo: postId }));
+      this.social.later(at, () => this.social.npcPost(this.author(this.tel ?? personasFor(this.city)[0]), line, { replyTo: postId }));
     });
   }
 
@@ -381,8 +384,8 @@ export class NpcBrain {
     for (let i = 0; i < n; i++) this.social.later(rnd(3000, 25000), () => this.social.bumpLikes(postId));
     if (Math.random() < 0.75) {
       const p = pickOf(this.cast());
-      const kw = REPLY_BY_KEYWORD.find((k) => k.re.test(text));
-      const line = kw && Math.random() < 0.7 ? pickOf(kw.lines) : Math.random() < 0.5 ? pickOf(p.replies) : pickOf(GENERIC_REPLIES);
+      const kw = (this.city.npcs?.replyKeywords ?? REPLY_BY_KEYWORD).find((k) => k.re.test(text));
+      const line = kw && Math.random() < 0.7 ? pickOf(kw.lines) : Math.random() < 0.5 ? pickOf(p.replies) : pickOf(this.city.npcs?.genericReplies ?? GENERIC_REPLIES);
       this.social.later(rnd(6000, 16000), () => this.social.npcPost(this.author(p), line, { replyTo: postId }));
       if (Math.random() < 0.35) {
         const q = pickOf(this.cast().filter((x) => x !== p));
@@ -397,10 +400,10 @@ export class NpcBrain {
     const typing = rnd(1800, 4500);
     let line: string;
     if (author.id === 'sys:mum') line = pickOf(MUM_REPLIES);
-    else if (author.id === 'sys:dave') line = pickOf(DAVE_REPLIES);
+    else if (author.id === 'sys:dave' || author.name === this.city.homes.sofa.landlord) line = pickOf(DAVE_REPLIES);
     else if (author.kind === 'system') return; // landlords and banks don't do replies. Obviously.
     else {
-      const p = PERSONAS.find((x) => this.author(x).id === peerId);
+      const p = personasFor(this.city).find((x) => this.author(x).id === peerId);
       if (!p) {
         // shop staff you've got chatting to: friendly, brief, on shift
         if (!peerId.startsWith('npc:staff')) return;
@@ -413,7 +416,7 @@ export class NpcBrain {
         this.social.later(rnd(20000, 40000), () => this.social.incoming(author, pickOf(READ_AND_IGNORED)));
         return;
       }
-      const kw = DM_KEYWORDS.find((k) => k.re.test(text));
+      const kw = (this.city.npcs?.dmKeywords ?? DM_KEYWORDS).find((k) => k.re.test(text));
       line = kw && Math.random() < 0.75 ? pickOf(kw.lines) : pickOf(p.dm);
     }
     this.social.later(800, () => this.social.setTyping(peerId, typing + 400));

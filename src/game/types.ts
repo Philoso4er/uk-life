@@ -26,7 +26,7 @@ export type Facing = 'down' | 'up' | 'left' | 'right';
 
 export type JobId = 'barista' | 'rider' | 'temp' | 'bus';
 export type HomeId = 'sofa' | 'flatshare' | 'studio' | 'onebed';
-export type GoalId = 'job' | 'shift' | 'sausage' | 'tube' | 'rent' | 'rentday' | 'pint' | 'chat' | 'ducks' | 'dm' | 'quiz' | 'promo';
+export type GoalId = 'job' | 'shift' | 'sausage' | 'tube' | 'rent' | 'rentday' | 'pint' | 'chat' | 'ducks' | 'dm' | 'quiz' | 'promo' | 'parmo';
 export type NeedId = 'hunger' | 'energy' | 'social' | 'hygiene' | 'warmth';
 export type SkillId = 'fitness' | 'charm' | 'brains' | 'graft';
 

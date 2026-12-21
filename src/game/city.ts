@@ -38,6 +38,9 @@ export type BuildingKind =
   | 'home'
   | 'bookies'
   | 'gym'
+  | 'uni'
+  | 'gallery'
+  | 'takeaway'
   | 'spot'
   | 'decor';
 
@@ -57,7 +60,9 @@ export type VenueKind =
   | 'pond'
   | 'bandstand'
   | 'allotments'
-  | 'busstop';
+  | 'busstop'
+  | 'plaza'
+  | 'landmark';
 
 export interface Building {
   id: string;
@@ -238,6 +243,92 @@ export interface ActionFlavour {
 /** Per-building tweaks over a shared venue interior template. */
 export type InteriorFlavour = Partial<Omit<Interior, 'id'>>;
 
+// ------------------------------------------------------------ locals (data shapes)
+// A city's NPC cast as data. Peckwell's cast lives in npcs.ts/people.ts as
+// the defaults; a city with its own `npcs` (Middlesbrough) swaps the whole
+// cast — names, feed lines, routines, favours — without touching systems.
+export interface Persona {
+  name: string;
+  colour: string;
+  bio: string;
+  posts: string[];
+  replies: string[];
+  openers: string[];
+  dm: string[];
+}
+
+export interface NpcSlot {
+  place: string;
+  from: number; // hour
+  to: number;
+  days?: number[]; // 0 Mon … 6 Sun; default every day
+}
+
+/** What a level-4 favour does, as data (interpreted in people.ts). */
+export interface FavourDef {
+  label: string;
+  reply: string;
+  money?: number;
+  hunger?: number;
+  energy?: number;
+  social?: number;
+  /** skill id to grant a point of */
+  skill?: string;
+  umbrellaDays?: number;
+  damp?: number;
+  /** toast shown after */
+  text: string;
+}
+
+export interface CityNpcs {
+  personas: Persona[];
+  gender: Record<string, Gender>;
+  look?: Record<string, Partial<Avatar>>;
+  /** generic feed lines any local might post */
+  lines: string[];
+  /** the welcome DM a new character in this city gets */
+  welcome: { from: string; text: string };
+  /** who replies "can't complain" to everything, and what they say */
+  complainer?: string;
+  complaints?: string[];
+  schedule: Record<string, NpcSlot[]>;
+  invitePlaces: string[];
+  about?: Record<string, string[]>;
+  favours?: Record<string, FavourDef>;
+  /** room chatter keyed by building id (merged over the shared lines) */
+  chatter?: Record<string, string[]>;
+  ladderWorth?: Record<string, number>;
+  /** mayor candidates come from personas; this names the council in messages */
+  council: string;
+  /** feed gossip about the player, keyed by action gossip key (merged over shared) */
+  gossip?: Record<string, string[]>;
+  /** contextual feed lines by situation (replaces Peckwell's when present) */
+  context?: Partial<Record<'rain' | 'sun' | 'morning' | 'night' | 'monday' | 'quiz' | 'friday' | 'weekend' | 'strike' | 'heatwave', string[]>>;
+  neighbourLines?: string[];
+  genericReplies?: string[];
+  replyKeywords?: { re: RegExp; lines: string[] }[];
+  dmKeywords?: { re: RegExp; lines: string[] }[];
+}
+
+/** Non-enterable scenery painted behind/above the walkable slice. */
+export interface Backdrop {
+  /** water rows at the north edge [y0, y1) — the Tees */
+  river?: { y0: number; y1: number; label: string };
+  /** a big bridge silhouette over the river at this tile x */
+  bridge?: { x: number; label: string };
+  /** a stadium bowl silhouette */
+  stadium?: Rect & { label: string };
+  /** free-floating map labels (street names, landmarks) */
+  labels?: { x: number; y: number; text: string; size?: number }[];
+}
+
+export interface FakeAd {
+  head: string;
+  sub: string;
+  bg: [string, string];
+  fg: string;
+}
+
 export interface CityDef {
   id: string; // 'peckwell' | 'middlesbrough' | …
   name: string; // 'Peckwell, London'
@@ -285,7 +376,23 @@ export interface CityDef {
     bank: string;
     busRoute: string;
     feedPlaceholders: string[];
+    /** destination blind on the bus, e.g. '436 PECKWELL' / '36 BORO' */
+    busBlind?: string;
+    /** who the welcome DM / weekly story comes from is in npcs; this is the landlord-ish rent nag name */
+    parkSigns?: { x: number; y: number; title: string; sub: string }[];
   };
+  /** scenery behind the slice (river, bridge, stadium…) */
+  backdrop?: Backdrop;
+  /** in-world fake billboard campaigns for this city */
+  fakeAds?: FakeAd[];
+  /** this city's locals; omitted = the Peckwell default cast */
+  npcs?: CityNpcs;
+  /** first-session guide targets in this city (building ids + pub name) */
+  guide?: { bakery: string; jobcentre: string; pub: string; bakeryName: string; pubName: string };
+  /** bus route stops (building/spot ids); omitted = Peckwell's 436 stops */
+  busStops?: { id: string; name: string; note: string }[];
+  /** weekly story arcs for this city (retention); omitted = Peckwell's */
+  stories?: { id: string; emoji: string; title: string; blurb: string; bonusCat: 'earn' | 'life' | 'social'; bonus: number }[];
   /** Supabase Realtime channel for this city's presence/broadcast */
   channel: string;
   /**

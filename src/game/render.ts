@@ -11,8 +11,8 @@ let buildings = C.buildings;
 let trees = C.trees;
 let lamps = C.lamps;
 let benches = C.benches;
-let pond = C.pond!;
-let bandstand = C.bandstand!;
+let pond = C.pond;
+let bandstand = C.bandstand;
 const idx = (x: number, y: number) => tileIndex(C, x, y);
 function useCity(city: CityDef) {
   C = city;
@@ -23,8 +23,8 @@ function useCity(city: CityDef) {
   trees = city.trees;
   lamps = city.lamps;
   benches = city.benches;
-  pond = city.pond!;
-  bandstand = city.bandstand!;
+  pond = city.pond;
+  bandstand = city.bandstand;
 }
 
 export const FONT = '"Rubik", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
@@ -60,6 +60,7 @@ export function prerenderWorld(scale: number, city: CityDef = ACTIVE_CITY): HTML
   const ctx = c.getContext('2d')!;
   ctx.scale(scale, scale);
   drawGround(ctx);
+  drawBackdrop(ctx);
   drawStreetMarkings(ctx);
   drawPark(ctx);
   for (const b of buildings) drawBuilding(ctx, b);
@@ -156,8 +157,10 @@ function drawGround(ctx: CanvasRenderingContext2D) {
           }
           break;
         case T.Water:
-          ctx.fillStyle = '#69ab4e';
+          ctx.fillStyle = r > 0.5 ? '#3f7fb3' : '#3a76a8';
           ctx.fillRect(px, py, TILE, TILE);
+          ctx.fillStyle = 'rgba(255,255,255,0.25)';
+          if (r > 0.6) ctx.fillRect(px + r * 18, py + 8 + r * 14, 9, 2);
           break;
         case T.Soil:
           ctx.fillStyle = '#7a5a3c';
@@ -180,19 +183,21 @@ function drawGround(ctx: CanvasRenderingContext2D) {
       }
     }
 
-  // Railway: sleepers + rails along rows 0-1
+  // Railway: sleepers + rails along whichever rows are Rail tiles
+  const railRows = [...new Set(Array.from({ length: H }, (_, y) => y).filter((y) => tiles[idx(Math.floor(W / 2), y)] === T.Rail))];
   ctx.fillStyle = '#5b4632';
-  for (let x = 0; x < W * TILE; x += 10) {
-    ctx.fillRect(x, 6, 5, 22);
-    ctx.fillRect(x, 36, 5, 22);
-  }
+  for (const ry of railRows)
+    for (let x = 0; x < W * TILE; x += 10) ctx.fillRect(x, ry * TILE + 6, 5, 22);
   ctx.fillStyle = '#c9ced4';
-  [10, 23, 40, 53].forEach((y) => ctx.fillRect(0, y, W * TILE, 2.5));
-  // Fence (palisade) along row 2
+  for (const ry of railRows) [10, 23].forEach((dy) => ctx.fillRect(0, ry * TILE + dy, W * TILE, 2.5));
+  // Fence (palisade) along Fence tile rows
+  const fenceRows = [...new Set(Array.from({ length: H }, (_, y) => y).filter((y) => tiles[idx(Math.floor(W / 2), y)] === T.Fence))];
   ctx.fillStyle = '#2b4d3a';
-  ctx.fillRect(0, 2 * TILE + 8, W * TILE, 3);
-  ctx.fillRect(0, 2 * TILE + 22, W * TILE, 3);
-  for (let x = 0; x < W * TILE; x += 6) ctx.fillRect(x, 2 * TILE + 4, 2, 24);
+  for (const fy of fenceRows) {
+    ctx.fillRect(0, fy * TILE + 8, W * TILE, 3);
+    ctx.fillRect(0, fy * TILE + 22, W * TILE, 3);
+    for (let x = 0; x < W * TILE; x += 6) ctx.fillRect(x, fy * TILE + 4, 2, 24);
+  }
 
   // kerbs: darker edge where pavement meets road
   for (let y = 0; y < H; y++)
@@ -208,61 +213,174 @@ function drawGround(ctx: CanvasRenderingContext2D) {
     }
 }
 
+
+/** Non-enterable scenery: river, bridge, stadium, street-name labels. */
+function drawBackdrop(ctx: CanvasRenderingContext2D) {
+  const bd = C.backdrop;
+  if (!bd) return;
+  if (bd.river) {
+    const y0 = bd.river.y0 * TILE;
+    const y1 = bd.river.y1 * TILE;
+    const g = ctx.createLinearGradient(0, y0, 0, y1);
+    g.addColorStop(0, '#2e6b9e');
+    g.addColorStop(1, '#3f8fbf');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, y0, W * TILE, y1 - y0);
+    ctx.fillStyle = 'rgba(255,255,255,0.35)';
+    for (let x = 0; x < W; x++) for (let k = 0; k < 2; k++) {
+      const r = hash(x * 3 + k, bd.river.y0);
+      ctx.fillRect(x * TILE + r * 20, y0 + 6 + hash(k, x) * (y1 - y0 - 12), 10, 2);
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.font = `700 13px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.fillText(bd.river.label, 14, y0 + 20);
+  }
+  if (bd.stadium) {
+    const sx = bd.stadium.x * TILE, sy = bd.stadium.y * TILE, sw = bd.stadium.w * TILE, sh = bd.stadium.h * TILE;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath(); ctx.ellipse(sx + sw / 2 + 5, sy + sh / 2 + 7, sw / 2, sh / 2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#b03a2e';
+    ctx.beginPath(); ctx.ellipse(sx + sw / 2, sy + sh / 2, sw / 2, sh / 2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#e8e2d2';
+    ctx.beginPath(); ctx.ellipse(sx + sw / 2, sy + sh / 2, sw / 2 - 10, sh / 2 - 8, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#4e9a3d';
+    ctx.beginPath(); ctx.ellipse(sx + sw / 2, sy + sh / 2, sw / 2 - 26, sh / 2 - 18, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(sx + sw / 2, sy + sh / 2, 16, 10, 0, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `800 11px ${FONT}`; ctx.textAlign = 'center';
+    ctx.fillText(bd.stadium.label, sx + sw / 2, sy + 16);
+  }
+  if (bd.bridge) {
+    // Transporter Bridge silhouette: two towers, a high span, a hanging gondola
+    const bx = bd.bridge.x * TILE;
+    const top = 6;
+    const deckY = (bd.river ? bd.river.y1 : 3) * TILE - 6;
+    ctx.strokeStyle = '#274b73';
+    ctx.lineWidth = 5;
+    for (const tx of [bx - 3.2 * TILE, bx + 3.2 * TILE]) {
+      ctx.beginPath();
+      ctx.moveTo(tx - 14, deckY); ctx.lineTo(tx, top + 16); ctx.lineTo(tx + 14, deckY);
+      ctx.moveTo(tx - 10, deckY - 26); ctx.lineTo(tx + 10, deckY - 26);
+      ctx.stroke();
+    }
+    ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(bx - 3.6 * TILE, top + 14); ctx.lineTo(bx + 3.6 * TILE, top + 14); ctx.stroke();
+    ctx.lineWidth = 2;
+    for (let i = -3; i <= 3; i++) {
+      ctx.beginPath(); ctx.moveTo(bx + i * TILE, top + 14); ctx.lineTo(bx + i * TILE * 1.25, deckY); ctx.stroke();
+    }
+    // gondola
+    ctx.strokeStyle = '#274b73'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(bx, top + 14); ctx.lineTo(bx, deckY - 18); ctx.stroke();
+    ctx.fillStyle = '#e8b13a';
+    ctx.fillRect(bx - 26, deckY - 18, 52, 13);
+    ctx.fillStyle = '#274b73';
+    ctx.font = `800 10px ${FONT}`; ctx.textAlign = 'center';
+    ctx.fillText(bd.bridge.label, bx, top + 10);
+  }
+  for (const l of bd.labels ?? []) {
+    ctx.fillStyle = 'rgba(40,45,55,0.55)';
+    ctx.font = `700 ${l.size ?? 11}px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(l.text, l.x * TILE, l.y * TILE);
+  }
+}
+
 function drawStreetMarkings(ctx: CanvasRenderingContext2D) {
+  const { roads, zebras, crossStreet } = C.traffic;
+  const inZebra = (x: number, roadIdx: number) => zebras.some((z) => z.road === roadIdx && x + 22 > z.x0 * TILE - 6 && x < z.x1 * TILE + 6);
+  const inCross = (x: number) => !!crossStreet && x > (crossStreet.x0 - 1) * TILE && x < (crossStreet.x1 + 1) * TILE;
   // centre lines
   ctx.fillStyle = '#f2f2f2';
-  for (let x = 0; x < W * TILE; x += 40) {
-    if (x > 22 * TILE && x < 26 * TILE) continue;
-    const zeb = (x0: number) => x + 22 > x0 * TILE - 6 && x < (x0 + 2) * TILE + 6;
-    if (!zeb(10) && !zeb(30)) ctx.fillRect(x, 21 * TILE - 1.5, 22, 3);
-    if (!zeb(29)) ctx.fillRect(x, 11 * TILE - 1.5, 22, 3);
+  roads.forEach((road, ri) => {
+    const cy = ((road.y0 + road.y1) / 2) * TILE - 1.5;
+    for (let x = 0; x < W * TILE; x += 40) {
+      if (inCross(x) || inZebra(x, ri)) continue;
+      ctx.fillRect(x, cy, 22, 3);
+    }
+    // double yellows along both kerbs (no parking, obviously)
+    ctx.fillStyle = '#f1c40f';
+    for (const yy of [road.y0 * TILE + 3, road.y0 * TILE + 7, road.y1 * TILE - 4, road.y1 * TILE - 8]) {
+      if (crossStreet) {
+        ctx.fillRect(0, yy, crossStreet.x0 * TILE - 4, 2);
+        ctx.fillRect(crossStreet.x1 * TILE + 4, yy, W * TILE, 2);
+      } else ctx.fillRect(0, yy, W * TILE, 2);
+    }
+    ctx.fillStyle = '#f2f2f2';
+  });
+  // cross-street centre line
+  if (crossStreet) {
+    const cx = ((crossStreet.x0 + crossStreet.x1) / 2) * TILE - 1.5;
+    for (let y = crossStreet.minY * TILE; y < H * TILE; y += 40) {
+      if (roads.some((r) => y > (r.y0 - 0.5) * TILE && y < (r.y1 + 0.5) * TILE)) continue;
+      if (tiles[idx(Math.floor(cx / TILE), Math.floor(y / TILE))] !== T.Road) continue;
+      ctx.fillRect(cx, y, 3, 22);
+    }
   }
-  for (let y = 3 * TILE; y < H * TILE; y += 40) {
-    if ((y > 9 * TILE && y < 12 * TILE) || (y > 19.5 * TILE && y < 22.5 * TILE)) continue;
-    ctx.fillRect(24 * TILE - 1.5, y, 3, 22);
-  }
-  // double yellow lines on the high street (no parking, obviously)
-  ctx.fillStyle = '#f1c40f';
-  for (const yy of [20 * TILE + 3, 20 * TILE + 7, 22 * TILE - 4, 22 * TILE - 8]) {
-    ctx.fillRect(0, yy, 23 * TILE - 4, 2);
-    ctx.fillRect(25 * TILE + 4, yy, W * TILE, 2);
-  }
-  // zebra crossing on the high street + cross street
+  // zebras + zig-zags + LOOK texts
   ctx.fillStyle = '#f7f7f7';
-  for (let i = 0; i < 8; i++) ctx.fillRect(30 * TILE + 4, 20 * TILE + 2 + i * 8, 2 * TILE - 8, 4);
-  for (let i = 0; i < 8; i++) ctx.fillRect(10 * TILE + 4, 20 * TILE + 2 + i * 8, 2 * TILE - 8, 4);
-  for (let i = 0; i < 8; i++) ctx.fillRect(29 * TILE + 4, 10 * TILE + 2 + i * 8, 2 * TILE - 8, 4);
-  // zig-zags on the approach to each zebra
-  ctx.strokeStyle = '#f7f7f7';
-  ctx.lineWidth = 1.5;
-  for (const [zx, yTop] of [[10, 20], [30, 20], [29, 10]]) {
+  for (const z of zebras) {
+    const road = roads[z.road];
+    if (!road) continue;
+    for (let i = 0; i < (road.y1 - road.y0) * 4; i++)
+      ctx.fillRect(z.x0 * TILE + 4, road.y0 * TILE + 2 + i * 8, (z.x1 - z.x0) * TILE - 8, 4);
+    ctx.strokeStyle = '#f7f7f7';
+    ctx.lineWidth = 1.5;
     for (const side of [-1, 1]) {
-      for (const yy of [yTop * TILE + 3, (yTop + 2) * TILE - 3]) {
+      for (const yy of [road.y0 * TILE + 3, road.y1 * TILE - 3]) {
         ctx.beginPath();
-        const x0 = side < 0 ? zx * TILE - 4 - 64 : (zx + 2) * TILE + 4;
-        for (let k = 0; k <= 8; k++) ctx.lineTo(x0 + k * 8, yy + (k % 2 ? 2.5 : -2.5) * (yy < (yTop + 1) * TILE ? 1 : -1));
+        const x0 = side < 0 ? z.x0 * TILE - 4 - 64 : z.x1 * TILE + 4;
+        for (let k = 0; k <= 8; k++) ctx.lineTo(x0 + k * 8, yy + (k % 2 ? 2.5 : -2.5) * (yy < ((road.y0 + road.y1) / 2) * TILE ? 1 : -1));
         ctx.stroke();
       }
     }
+    ctx.font = `700 9px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f7f7f7';
+    ctx.fillText('LOOK RIGHT →', (z.x0 + 1) * TILE, road.y0 * TILE - 5);
+    ctx.fillText('← LOOK LEFT', (z.x0 + 1) * TILE, road.y1 * TILE + 14);
   }
-  for (let i = 0; i < 8; i++) ctx.fillRect(23 * TILE + 2 + i * 8, 28 * TILE + 4, 4, TILE - 8);
-  // "LOOK RIGHT"
-  ctx.font = `700 9px ${FONT}`;
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#f7f7f7';
-  ctx.fillText('LOOK RIGHT →', 31 * TILE, 19.85 * TILE);
-  ctx.fillText('← LOOK LEFT', 11 * TILE, 22.45 * TILE);
-  ctx.fillText('LOOK RIGHT →', 30 * TILE, 9.85 * TILE);
-  // bus lane on the south lane
-  ctx.fillStyle = 'rgba(160,50,50,0.7)';
-  ctx.fillRect(36 * TILE, 21 * TILE + 2, 20 * TILE, TILE - 6);
-  ctx.fillStyle = '#f2f2f2';
-  ctx.font = `700 14px ${FONT}`;
-  ctx.fillText('BUS LANE', 46 * TILE, 21.68 * TILE);
+  // bus lane on the last road's south lane, east end
+  const last = roads[roads.length - 1];
+  if (last) {
+    ctx.fillStyle = 'rgba(160,50,50,0.7)';
+    const bx = Math.max(0, W - 24) * TILE;
+    ctx.fillRect(bx, (last.y1 - 1) * TILE + 2, 20 * TILE, TILE - 6);
+    ctx.fillStyle = '#f2f2f2';
+    ctx.font = `700 14px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('BUS LANE', bx + 10 * TILE, (last.y1 - 0.32) * TILE);
+  }
 }
 
 function drawPark(ctx: CanvasRenderingContext2D) {
-  // pond
+  if (pond) drawPond(ctx);
+  if (bandstand) drawBandstand(ctx);
+  // benches
+  for (const b of benches) {
+    const x = b.x * TILE;
+    const y = b.y * TILE;
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.fillRect(x - 13, y + 4, 30, 5);
+    ctx.fillStyle = '#7a4f2a';
+    ctx.fillRect(x - 15, y - 8, 30, 4);
+    ctx.fillRect(x - 15, y - 2, 30, 5);
+    ctx.fillStyle = '#2c2c2c';
+    ctx.fillRect(x - 13, y + 3, 2, 4);
+    ctx.fillRect(x + 11, y + 3, 2, 4);
+  }
+  // park signs (city wording/positions, Peckwell defaults)
+  const signs = C.strings.parkSigns ?? [
+    { x: 31, y: 31.1, title: 'PECKWELL COMMON', sub: 'No ball games. No fun. Dogs welcome.' },
+    { x: 47, y: 31.1, title: 'PECKWELL COMMON', sub: 'Please clean up after your dog (Gary).' },
+  ];
+  for (const sg of signs) signPost(ctx, sg.x * TILE, sg.y * TILE, sg.title, sg.sub);
+}
+
+function drawPond(ctx: CanvasRenderingContext2D) {
+  const pond = C.pond!;
   const cx = (pond.x + pond.w / 2) * TILE;
   const cy = (pond.y + pond.h / 2) * TILE;
   ctx.fillStyle = '#8f7a55';
@@ -292,7 +410,10 @@ function drawPark(ctx: CanvasRenderingContext2D) {
   ctx.moveTo(cx + 40, cy + 15);
   ctx.lineTo(cx + 56, cy + 15);
   ctx.stroke();
-  // bandstand
+}
+
+function drawBandstand(ctx: CanvasRenderingContext2D) {
+  const bandstand = C.bandstand!;
   const bx = bandstand.x * TILE;
   const by = bandstand.y * TILE;
   const bw = bandstand.w * TILE;
@@ -323,22 +444,6 @@ function drawPark(ctx: CanvasRenderingContext2D) {
   ctx.beginPath();
   ctx.arc(bx + bw / 2, by + bw / 2, 5, 0, Math.PI * 2);
   ctx.fill();
-  // benches
-  for (const b of benches) {
-    const x = b.x * TILE;
-    const y = b.y * TILE;
-    ctx.fillStyle = 'rgba(0,0,0,0.2)';
-    ctx.fillRect(x - 13, y + 4, 30, 5);
-    ctx.fillStyle = '#7a4f2a';
-    ctx.fillRect(x - 15, y - 8, 30, 4);
-    ctx.fillRect(x - 15, y - 2, 30, 5);
-    ctx.fillStyle = '#2c2c2c';
-    ctx.fillRect(x - 13, y + 3, 2, 4);
-    ctx.fillRect(x + 11, y + 3, 2, 4);
-  }
-  // park sign
-  signPost(ctx, 31 * TILE, 31.1 * TILE, 'PECKWELL COMMON', 'No ball games. No fun. Dogs welcome.');
-  signPost(ctx, 47 * TILE, 31.1 * TILE, 'PECKWELL COMMON', 'Please clean up after your dog (Gary).');
 }
 
 function signPost(ctx: CanvasRenderingContext2D, x: number, y: number, title: string, sub: string) {
@@ -627,6 +732,21 @@ function drawWindowGoods(ctx: CanvasRenderingContext2D, b: Building, x: number, 
       ctx.fillStyle = '#f6e7c1';
       ctx.fillRect(cx - 8, cy - 6, 5, 6);
       ctx.fillRect(cx + 2, cy - 6, 5, 6);
+    } else if (k === 'takeaway') {
+      ctx.fillStyle = '#ffb703';
+      ctx.font = `700 7px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('PARMO', cx, cy - 6);
+    } else if (k === 'gallery') {
+      ctx.fillStyle = ['#e63946', '#2d6cdf', '#f1c40f'][(i + 1) % 3];
+      ctx.fillRect(cx - 8, cy - 16, 16, 12);
+      ctx.fillStyle = '#f4f1ea';
+      ctx.fillRect(cx - 6, cy - 14, 12, 8);
+    } else if (k === 'uni') {
+      ctx.fillStyle = '#e8e4d8';
+      ctx.fillRect(cx - 9, cy - 14, 18, 10);
+      ctx.fillStyle = '#e63946';
+      ctx.fillRect(cx - 9, cy - 14, 18, 3);
     } else if (k === 'barber') {
       // barber pole
       ctx.fillStyle = '#ffffff';
@@ -657,46 +777,58 @@ function drawTubeMark(ctx: CanvasRenderingContext2D, x: number, y: number) {
 }
 
 function drawFurniture(ctx: CanvasRenderingContext2D) {
-  // red phone box
-  phoneBox(ctx, 21.15 * TILE, 18.1 * TILE);
-  // post box
+  const busStop = C.spots.find((sp) => sp.venue === 'busstop');
+  const station = C.buildings.find((b) => b.kind === 'tube');
+  // red phone box near the station (or spawn)
+  const phx = station ? (station.x + station.w + 0.15) * TILE : (C.spawn.x + 2) * TILE;
+  const phy = station ? (station.y + station.h + 0.1) * TILE : C.spawn.y * TILE;
+  phoneBox(ctx, phx, phy);
+  // post box near spawn
+  const pbx = (C.spawn.x + 1.5) * TILE;
+  const pby = (C.spawn.y + 0.5) * TILE;
   ctx.fillStyle = 'rgba(0,0,0,0.2)';
   ctx.beginPath();
-  ctx.ellipse(26.5 * TILE + 3, 22.5 * TILE + 8, 9, 4, 0, 0, Math.PI * 2);
+  ctx.ellipse(pbx + 3, pby + 8, 9, 4, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#c8102e';
   ctx.beginPath();
-  ctx.roundRect(26.5 * TILE - 6, 22.5 * TILE - 14, 12, 22, [6, 6, 1, 1]);
+  ctx.roundRect(pbx - 6, pby - 14, 12, 22, [6, 6, 1, 1]);
   ctx.fill();
   ctx.fillStyle = '#111';
-  ctx.fillRect(26.5 * TILE - 4, 22.5 * TILE - 7, 8, 2);
-  // bus shelter on the north pavement
-  const sx = 44.7 * TILE;
-  const sy = 18.15 * TILE;
-  ctx.fillStyle = 'rgba(0,0,0,0.18)';
-  ctx.fillRect(sx + 4, sy + 4, 2 * TILE, 18);
-  ctx.fillStyle = 'rgba(170,210,230,0.55)';
-  ctx.fillRect(sx, sy, 2 * TILE, 16);
-  ctx.strokeStyle = '#333';
-  ctx.lineWidth = 2;
-  ctx.strokeRect(sx, sy, 2 * TILE, 16);
-  ctx.fillStyle = '#c8102e';
-  ctx.fillRect(sx + 2 * TILE + 4, sy - 12, 3, 30);
-  ctx.beginPath();
-  ctx.arc(sx + 2 * TILE + 5.5, sy - 12, 7, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = '#fff';
-  ctx.font = `700 7px ${FONT}`;
-  ctx.textAlign = 'center';
-  ctx.fillText('436', sx + 2 * TILE + 5.5, sy - 9.5);
-  // Belisha beacons at the zebra
-  for (const [bx, by] of [[29.8, 19.6], [32.2, 22.4], [9.8, 19.6], [12.2, 22.4], [28.8, 9.6], [31.2, 12.4]]) {
-    ctx.fillStyle = '#222';
-    ctx.fillRect(bx * TILE - 1, by * TILE - 18, 2, 18);
-    ctx.fillStyle = '#f39c12';
+  ctx.fillRect(pbx - 4, pby - 7, 8, 2);
+  // bus shelter at the bus stop spot
+  if (busStop) {
+    const sx = (busStop.x - 0.3) * TILE;
+    const sy = (busStop.y - 0.85) * TILE;
+    ctx.fillStyle = 'rgba(0,0,0,0.18)';
+    ctx.fillRect(sx + 4, sy + 4, 2 * TILE, 18);
+    ctx.fillStyle = 'rgba(170,210,230,0.55)';
+    ctx.fillRect(sx, sy, 2 * TILE, 16);
+    ctx.strokeStyle = '#333';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(sx, sy, 2 * TILE, 16);
+    ctx.fillStyle = '#c8102e';
+    ctx.fillRect(sx + 2 * TILE + 4, sy - 12, 3, 30);
     ctx.beginPath();
-    ctx.arc(bx * TILE, by * TILE - 20, 4, 0, Math.PI * 2);
+    ctx.arc(sx + 2 * TILE + 5.5, sy - 12, 7, 0, Math.PI * 2);
     ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = `700 7px ${FONT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(C.strings.busRoute, sx + 2 * TILE + 5.5, sy - 9.5);
+  }
+  // Belisha beacons at the zebras
+  for (const z of C.traffic.zebras) {
+    const road = C.traffic.roads[z.road];
+    if (!road) continue;
+    for (const [bx, by] of [[z.x0 - 0.2, road.y0 - 0.4], [z.x1 + 0.2, road.y1 + 0.4]]) {
+      ctx.fillStyle = '#222';
+      ctx.fillRect(bx * TILE - 1, by * TILE - 18, 2, 18);
+      ctx.fillStyle = '#f39c12';
+      ctx.beginPath();
+      ctx.arc(bx * TILE, by * TILE - 20, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
   // lamp posts (heads drawn here, glow drawn at night dynamically)
   for (const l of lamps) {
@@ -741,9 +873,12 @@ export const FAKE_ADS: { head: string; sub: string; bg: [string, string]; fg: st
   { head: 'PUREGRIND 24/7', sub: 'Squat rack still occupied. Join anyway.', bg: ['#ff6a00', '#c24e00'], fg: '#141414' },
   { head: 'PECKWELL COUNCIL', sub: 'Bin day is Thursday. This week.', bg: ['#e8e4d8', '#cfc9b8'], fg: '#28334a' },
 ];
-export const fakeAdFor = (bb: Billboard) => FAKE_ADS[Math.abs([...bb.id].reduce((a, c) => a + c.charCodeAt(0), 0)) % FAKE_ADS.length];
+export const fakeAdFor = (bb: Billboard, city: CityDef = C) => {
+  const ads = city.fakeAds ?? FAKE_ADS;
+  return ads[Math.abs([...bb.id].reduce((a, c) => a + c.charCodeAt(0), 0)) % ads.length];
+};
 
-export function drawBillboard(ctx: CanvasRenderingContext2D, bb: Billboard, t: number, highlight: boolean) {
+export function drawBillboard(ctx: CanvasRenderingContext2D, bb: Billboard, t: number, highlight: boolean, city: CityDef = C) {
   const x = bb.x * TILE;
   const y = bb.y * TILE;
   const w = bb.w * TILE;
@@ -756,7 +891,7 @@ export function drawBillboard(ctx: CanvasRenderingContext2D, bb: Billboard, t: n
   ctx.fillRect(x + w * 0.8 - 4, y + h, 4, 10);
   ctx.fillStyle = '#20242a';
   ctx.fillRect(x - 3, y - 3, w + 6, h + 6);
-  const ad = fakeAdFor(bb);
+  const ad = fakeAdFor(bb, city);
   const g = ctx.createLinearGradient(x, y, x + w, y + h);
   g.addColorStop(0, ad.bg[0]);
   g.addColorStop(1, ad.bg[1]);
@@ -808,7 +943,7 @@ export interface Vehicle {
   color: string;
 }
 
-export function drawVehicle(ctx: CanvasRenderingContext2D, v: Vehicle) {
+export function drawVehicle(ctx: CanvasRenderingContext2D, v: Vehicle, city: CityDef = C) {
   const len = v.kind === 'bus' ? 3.4 * TILE : v.kind === 'van' ? 1.9 * TILE : 1.5 * TILE;
   const wid = v.kind === 'bus' ? 0.85 * TILE : 0.7 * TILE;
   const x = v.x * TILE - len / 2;
@@ -822,14 +957,14 @@ export function drawVehicle(ctx: CanvasRenderingContext2D, v: Vehicle) {
   const front = v.dir > 0 ? x + len : x;
   if (v.kind === 'bus') {
     // double-decker roof from above
-    ctx.fillStyle = '#e8473f';
+    ctx.fillStyle = city.id === 'peckwell' ? '#e8473f' : '#0e7c86';
     ctx.fillRect(x + 4, y + 3, len - 8, wid - 6);
-    ctx.fillStyle = '#b81d1d';
+    ctx.fillStyle = city.id === 'peckwell' ? '#b81d1d' : '#0a5c64';
     for (let i = 0; i < 6; i++) ctx.fillRect(x + 10 + i * 17, y + 6, 10, wid - 12);
     ctx.fillStyle = '#ffffff';
     ctx.font = `700 9px ${FONT}`;
     ctx.textAlign = 'center';
-    ctx.fillText('436 PECKWELL', x + len / 2, y + wid / 2 + 3.5);
+    ctx.fillText(city.strings.busBlind ?? '436 PECKWELL', x + len / 2, y + wid / 2 + 3.5);
   } else {
     ctx.fillStyle = 'rgba(160,200,230,0.85)';
     const wx = v.dir > 0 ? x + len * 0.58 : x + len * 0.12;
@@ -852,9 +987,9 @@ export function drawVehicle(ctx: CanvasRenderingContext2D, v: Vehicle) {
   ctx.fillRect(front - (v.dir > 0 ? 3 : 0), y + wid - 6, 3, 4);
 }
 
-export function drawTrain(ctx: CanvasRenderingContext2D, x: number) {
+export function drawTrain(ctx: CanvasRenderingContext2D, x: number, row = 0) {
   // Overground train, orange stripe
-  const y = 0.25 * TILE;
+  const y = (row + 0.25) * TILE;
   const carLen = 4 * TILE;
   for (let i = 0; i < 4; i++) {
     const cx = x + i * (carLen + 4);

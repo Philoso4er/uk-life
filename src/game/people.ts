@@ -1,15 +1,16 @@
 // Who's where, and what you can do with them: locals' daily routines, relationships,
 // tap-to-interact actions (wave, compliment, small talk, buy a round, invite…), favours,
 // friendship streaks and lifetime wishes. Pure logic: the engine and UI call into this.
-import { BOT_NAMES, NPC_GENDER, npcAvatar } from './bots';
+import { NPC_GENDER, botNamesFor, npcAvatar } from './bots';
 import { avatarForName } from './avatar';
 import { clamp } from './needs';
-import { PERSONAS, personaAuthor } from './npcs';
+import { personaAuthor, personasFor } from './npcs';
 import { aboutPerson, pronounText, pronounsOf, PRONOUN_LABEL } from './pronouns';
 import { addDays, london, type LondonTime } from './time';
-import { INTERIORS, type Staff } from './interiors';
+import { interiorsForCity, type Staff } from './interiors';
+import { buildingIn, venueOf, type CityDef, type FavourDef } from './city';
+import { ACTIVE_CITY, cityById } from './cities';
 import type { Avatar, Rel, SaveState } from './types';
-import { buildingById } from './world';
 import { placeOpen } from './actions';
 import { handleOf, type Author } from './social';
 import type { GameEvent } from './economy';
@@ -62,6 +63,7 @@ export const SCHEDULE: Record<string, Slot[]> = {
 
 /** Places you can invite people to. */
 export const INVITE_PLACES = ['pub', 'crumbs', 'pret', 'gym', 'library'];
+export const invitePlacesFor = (city: CityDef = ACTIVE_CITY): string[] => city.npcs?.invitePlaces ?? INVITE_PLACES;
 
 const hash = (s: string) => {
   let h = 2166136261;
@@ -70,12 +72,12 @@ const hash = (s: string) => {
 };
 
 /** Where a local wants to be right now (null = the street). Mostly follows the routine; some days they skip it. */
-export function wantedPlace(name: string, t: LondonTime, override?: { place: string; until: number } | null, nowMs = Date.now()): string | null {
-  if (override && override.until > nowMs && placeOpen(override.place, t)) return override.place;
-  for (const s of SCHEDULE[name] ?? []) {
+export function wantedPlace(name: string, t: LondonTime, override?: { place: string; until: number } | null, nowMs = Date.now(), city: CityDef = ACTIVE_CITY): string | null {
+  if (override && override.until > nowMs && placeOpen(override.place, t, city)) return override.place;
+  for (const s of (city.npcs?.schedule ?? SCHEDULE)[name] ?? []) {
     if (s.days && !s.days.includes(t.dayIdx)) continue;
     if (t.hh < s.from || t.hh >= s.to) continue;
-    if (!placeOpen(s.place, t)) continue;
+    if (!placeOpen(s.place, t, city)) continue;
     // 80% of the time they turn up (the same answer all hour, so they don't flicker in and out)
     if (hash(`${name}|${t.dateKey}|${s.place}|${t.hh}`) < 0.8) return s.place;
   }
@@ -117,11 +119,13 @@ export const ACTS: Record<ActKind, { label: string; emoji: string; cd: number; p
   favour: { label: 'Ask a favour', emoji: '🎁', cd: 0, pts: 1, social: 4 },
 };
 /** What a drink costs where you are (null = nowhere to buy one here). */
-export function drinkHere(place: string | null | undefined): { what: string; emoji: string; cost: number } | null {
-  if (place === 'pub') return { what: 'a pint', emoji: '🍺', cost: 5.4 };
-  if (place === 'crumbs') return { what: 'a cuppa', emoji: '☕', cost: 2.2 };
-  if (place === 'pret') return { what: 'a flat white', emoji: '☕', cost: 3.85 };
-  if (place === 'pfc') return { what: 'a can of pop', emoji: '🥤', cost: 1.2 };
+export function drinkHere(place: string | null | undefined, city: CityDef = ACTIVE_CITY): { what: string; emoji: string; cost: number } | null {
+  const b = place ? city.places.find((x) => x.id === place) : undefined;
+  const venue = b ? venueOf(b) : place;
+  if (venue === 'pub') return { what: 'a pint', emoji: '🍺', cost: city.id === 'peckwell' ? 5.4 : city.economy.pint };
+  if (venue === 'bakery') return { what: 'a cuppa', emoji: '☕', cost: 2.2 };
+  if (venue === 'cafe') return { what: 'a flat white', emoji: '☕', cost: 3.85 };
+  if (venue === 'chicken' || venue === 'takeaway') return { what: 'a can of pop', emoji: '🥤', cost: 1.2 };
   return null;
 }
 
@@ -135,11 +139,11 @@ export function cooldownLeft(s: SaveState, key: string, kind: ActKind, nowMs = D
 }
 
 /** Why you can't do this right now (null = go ahead). */
-export function actBlocked(s: SaveState, who: PersonRef, kind: ActKind, here: string | null, nowMs = Date.now()): string | null {
+export function actBlocked(s: SaveState, who: PersonRef, kind: ActKind, here: string | null, nowMs = Date.now(), city: CityDef = ACTIVE_CITY): string | null {
   const left = cooldownLeft(s, who.key, kind, nowMs);
   if (left > 0) return left > 90 ? `Give it ${Math.ceil(left / 60)} min` : `Give it ${left}s`;
   if (kind === 'drink') {
-    const d = drinkHere(here);
+    const d = drinkHere(here, city);
     if (!d) return 'Nowhere to get one here';
     if (who.place !== here) return 'They’re not here';
     if (s.money < d.cost) return 'You’re skint';
@@ -191,10 +195,10 @@ export function touchRel(s: SaveState, key: string, pts: number, kind: ActKind, 
 }
 
 /** Do something nice to a local or a member of staff. (Players go through the network instead.) */
-export function doAct(s: SaveState, who: PersonRef, kind: ActKind, here: string | null, extra: { compliment?: number; place?: string; accept?: boolean } = {}): ActResult {
+export function doAct(s: SaveState, who: PersonRef, kind: ActKind, here: string | null, extra: { compliment?: number; place?: string; accept?: boolean } = {}, city: CityDef = ACTIVE_CITY): ActResult {
   const out: GameEvent[] = [];
   const def = ACTS[kind];
-  const why = actBlocked(s, who, kind, here);
+  const why = actBlocked(s, who, kind, here, Date.now(), city);
   if (why) return { text: why, tone: 'bad', events: out };
   const first = shortName(who.name);
   let text = '';
@@ -215,20 +219,20 @@ export function doAct(s: SaveState, who: PersonRef, kind: ActKind, here: string 
       text = `You have a proper natter with ${first}.`;
       break;
     case 'drink': {
-      const d = drinkHere(here)!;
+      const d = drinkHere(here, city)!;
       s.money = r2(s.money - d.cost);
       reply = who.kind === 'staff' ? 'For me? Go on then, I’ll have it after my shift.' : pick(['Oh go on then! Cheers!', 'You’re a diamond. Next one’s on me. (It won’t be.)', 'Lovely! Sit down, sit down.', 'Ooh, ta! Didn’t have to do that.']);
       text = `You get ${first} ${d.what} (${d.emoji} £${d.cost.toFixed(2)}). “${reply}”`;
       break;
     }
     case 'follow':
-      s.follows = [...(s.follows ?? []), authorIdOf(who)];
+      s.follows = [...(s.follows ?? []), authorIdOf(who, city)];
       reply = 'Followed back 🙌';
       text = `You followed ${who.name} on Natter. They followed you back.`;
       break;
     case 'invite': {
-      const place = extra.place ?? 'pub';
-      const pname = buildingById(place)?.name.split(' · ')[0] ?? place;
+      const place = extra.place ?? invitePlacesFor(city)[0];
+      const pname = buildingIn(city, place)?.name.split(' · ')[0] ?? place;
       const lvl = levelOf(relOf(s, who.key).pts).i;
       const yes = extra.accept ?? Math.random() < 0.35 + lvl * 0.12;
       if (yes) {
@@ -243,7 +247,7 @@ export function doAct(s: SaveState, who: PersonRef, kind: ActKind, here: string 
       break;
     }
     case 'favour': {
-      const f = favourFor(who);
+      const f = favourFor(who, city);
       text = f.apply(s);
       relOf(s, who.key).fav = london().dateKey;
       reply = f.reply;
@@ -252,7 +256,7 @@ export function doAct(s: SaveState, who: PersonRef, kind: ActKind, here: string 
   }
   const levelUp = touchRel(s, who.key, pts, kind, out, who.name);
   if (levelUp) out.push({ type: 'toast', text: `${LEVELS.find((l) => l.name === levelUp)?.emoji} You and ${who.name} are now: ${levelUp}`, tone: 'good' });
-  checkWishes(s, out);
+  checkWishes(s, out, city);
   return { text, tone, reply, levelUp, events: out };
 }
 
@@ -277,7 +281,22 @@ const FAVOURS: Record<string, Favour> = {
   'Posh Rupert': { label: 'Spare sourdough', reply: 'It’s a 72-hour ferment. Don’t toast it, you animal.', apply: (s) => ((s.hunger = clamp(s.hunger + 25)), 'Rupert gives you a sourdough loaf “that didn’t rise”. It’s better than anything you’ve ever eaten. 🍔 +25') },
 };
 const STAFF_FAVOUR: Favour = { label: 'One on the house', reply: 'Don’t tell the others.', apply: (s) => ((s.hunger = clamp(s.hunger + 15)), (s.social = clamp(s.social + 8)), 'They sneak you something on the house. 🍔 +15 · 💬 +8') };
-export const favourFor = (who: PersonRef): Favour => FAVOURS[who.name] ?? STAFF_FAVOUR;
+const favourFromDef = (d: FavourDef): Favour => ({
+  label: d.label,
+  reply: d.reply,
+  apply: (s) => {
+    if (d.money) s.money = r2(s.money + d.money);
+    if (d.hunger) s.hunger = clamp(s.hunger + d.hunger);
+    if (d.energy) s.energy = clamp(s.energy + d.energy);
+    if (d.social) s.social = clamp(s.social + d.social);
+    if (d.skill) (s.skills as Record<string, number>)[d.skill] += 0.4;
+    if (d.umbrellaDays) s.umbrellaUntil = Math.max(s.umbrellaUntil, s.life) + d.umbrellaDays * 1440;
+    if (d.damp) s.damp = Math.max(0, s.damp + d.damp);
+    return d.text;
+  },
+});
+export const favourFor = (who: PersonRef, city: CityDef = ACTIVE_CITY): Favour =>
+  (city.npcs?.favours?.[who.name] ? favourFromDef(city.npcs.favours[who.name]) : FAVOURS[who.name]) ?? STAFF_FAVOUR;
 
 // ------------------------------------------------------------------ small talk
 export type Topic = 'you' | 'them' | 'weather' | 'gossip';
@@ -304,17 +323,18 @@ const ABOUT: Record<string, string[]> = {
 const STAFF_ABOUT = ['Busy. It’s always busy. Or dead. Never in between.', 'Can’t complain. Well, I can. I’m not allowed to, on shift.', 'Been on since 7. My feet have filed a complaint.', 'Not bad! Boss is off today, so it’s basically a holiday.'];
 
 /** A state-aware opener: what they say when you stop for a chat. */
-export function talkOpener(who: PersonRef, s: SaveState, ctx: { raining: boolean; hh: number; place: string | null }): string {
+export function talkOpener(who: PersonRef, s: SaveState, ctx: { raining: boolean; hh: number; place: string | null }, city: CityDef = ACTIVE_CITY): string {
+  const venue = ctx.place ? venueOf(buildingIn(city, ctx.place) ?? { kind: 'spot' } as never) : null;
   const first = s.name.split(' ')[0];
   const lines: string[] = [];
   if (ctx.raining) lines.push(`${first}! You look like you’ve been through a car wash.`, 'Grim out there, isn’t it? Biblical.');
   if (ctx.hh < 9) lines.push('Bit early for this, isn’t it?', 'Morning! Don’t talk to me till I’ve had a tea. Go on then.');
   if (ctx.hh >= 22) lines.push('You’re out late. Up to no good?', 'Shouldn’t you be in bed? I should be in bed.');
-  if (ctx.place === 'pub') lines.push('Alright! Pull up a stool.', 'Ey! Look who it is. Whose round is it?');
-  if (ctx.place === 'crumbs') lines.push('Did you get the last sausage roll? Tell me you didn’t get the last sausage roll.');
-  if (ctx.place === 'laundry') lines.push('Which machine did you get? Not number 3. Never number 3.');
-  if (ctx.place === 'gym') lines.push('You training? Or just here for the showers? No judgement.');
-  if (ctx.place === 'library') lines.push('*whispers* Alright?');
+  if (venue === 'pub') lines.push('Alright! Pull up a stool.', 'Ey! Look who it is. Whose round is it?');
+  if (venue === 'bakery') lines.push('Did you get the last sausage roll? Tell me you didn’t get the last sausage roll.');
+  if (venue === 'launderette') lines.push('Which machine did you get? Not number 3. Never number 3.');
+  if (venue === 'gym') lines.push('You training? Or just here for the showers? No judgement.');
+  if (venue === 'library' || venue === 'uni') lines.push('*whispers* Alright?');
   const lvl = levelOf(peekRel(s, who.key)?.pts ?? 0).i;
   if (lvl >= MATE) lines.push(`${first}! My favourite person. Don’t tell the others.`, 'There they are! I was just talking about you. Good things. Mostly.');
   else if (lvl === 0) lines.push('Hello… do I know you? You’ve got one of those faces.', 'Alright? You’re new round here, aren’t you?');
@@ -323,8 +343,8 @@ export function talkOpener(who: PersonRef, s: SaveState, ctx: { raining: boolean
 }
 
 /** Their answer to a topic. Uses your actual situation (and your pronouns when they gossip). */
-export function talkReply(who: PersonRef, topic: Topic, s: SaveState, ctx: { raining: boolean; hh: number; place: string | null }): string {
-  if (topic === 'them') return pick(ABOUT[who.name] ?? STAFF_ABOUT);
+export function talkReply(who: PersonRef, topic: Topic, s: SaveState, ctx: { raining: boolean; hh: number; place: string | null }, city: CityDef = ACTIVE_CITY): string {
+  if (topic === 'them') return pick(city.npcs?.about?.[who.name] ?? ABOUT[who.name] ?? STAFF_ABOUT);
   if (topic === 'weather') {
     if (ctx.raining) return pick(['Bucketing it down. My brolly turned inside out and flew off towards Croydon.', 'Rain again. If it stops I’ll assume something’s wrong.']);
     if (ctx.hh >= 20 || ctx.hh < 6) return pick(['Nippy tonight. Proper nippy.', 'Clear night. You can almost see a star. Almost.']);
@@ -332,23 +352,23 @@ export function talkReply(who: PersonRef, topic: Topic, s: SaveState, ctx: { rai
   }
   if (topic === 'you') {
     const lines: string[] = [];
-    if (s.money < 10) lines.push('Skint? Join the club. We meet at the Brolly. You can’t afford it.');
+    if (s.money < 10) lines.push(`Skint? Join the club. We meet at ${city.guide?.pubName ?? 'the Brolly'}. You can’t afford it.`);
     if (s.hunger < 30) lines.push('You look half-starved. Get a sausage roll down you, for God’s sake.');
     if (s.energy < 30) lines.push('You look shattered. Have you tried sleeping? It’s great.');
-    if (!s.job) lines.push('Still looking for work? Sandra at the Jobcentre’s lovely. Take a book, mind.');
-    if (s.job) lines.push(`How’s the job going? ${s.job === 'rider' ? 'Mind the potholes on Albion Road.' : s.job === 'barista' ? 'Do they let you have the free pastries?' : s.job === 'bus' ? 'Do you get to drive the 436? Don’t tell me, I’ll only complain.' : 'Is it all spreadsheets? Sounds awful. Is it nice?'}`);
-    if (s.home === 'sofa') lines.push('Still on Dave’s sofa? Bless. He’s a good lad, Dave. Smells of Lynx.');
-    else if (s.damp > 40) lines.push('Damp still bad? Get Tomasz round. He’ll come next Tuesday.');
+    if (!s.job) lines.push('Still looking for work? The Jobcentre Minus lot are alright. Take a book, mind.');
+    if (s.job) lines.push(`How’s the job going? ${s.job === 'rider' ? 'Mind the potholes.' : s.job === 'barista' ? 'Do they let you have the free pastries?' : s.job === 'bus' ? `Do you get to drive the ${city.strings.busRoute}? Don’t tell me, I’ll only complain.` : 'Is it all spreadsheets? Sounds awful. Is it nice?'}`);
+    if (s.home === 'sofa') lines.push(`Still on ${city.homes.sofa.landlord}’s sofa? Bless. Good lad. Smells of Lynx.`);
+    else if (s.damp > 40) lines.push('Damp still bad? Get someone round. They’ll come next Tuesday.');
     if (s.arrears > 0) lines.push('Behind on rent? Happens to everyone, love. Talk to your landlord before they talk to you.');
     if (!lines.length) lines.push('Sounds like you’re doing alright, actually. Annoying.');
     return pick(lines);
   }
   // gossip: about another local (with their pronouns), or about you
-  const others = BOT_NAMES.filter((n) => n !== who.name);
+  const others = botNamesFor(city).filter((n) => n !== who.name);
   const n = pick(others);
-  const p = pronounsOf(npcAvatar(n));
+  const p = pronounsOf(npcAvatar(n, city));
   const g = pick([
-    `Did you hear about ${n}? {They} {was} in the Brolly till closing. On a Tuesday!`,
+    `Did you hear about ${n}? {They} {was} in ${city.guide?.pubName ?? 'the Brolly'} till closing. On a Tuesday!`,
     `${n} owes me a tenner. Don’t tell {them} I told you.`,
     `I saw ${n} at the bookies. {They} said {they} {was} “just getting change”.`,
     `${n}’s been very quiet lately. In love, or lost a lot at the bookies. One of the two.`,
@@ -359,15 +379,15 @@ export function talkReply(who: PersonRef, topic: Topic, s: SaveState, ctx: { rai
 }
 
 // ------------------------------------------------------------------ profiles
-const persona = (name: string) => PERSONAS.find((p) => p.name === name);
-export function staffByName(name: string): (Staff & { place: string }) | null {
-  for (const r of Object.values(INTERIORS)) for (const st of r.staff) if (st.name === name) return { ...st, place: r.id };
+const persona = (name: string, city: CityDef = ACTIVE_CITY) => personasFor(city).find((p) => p.name === name);
+export function staffByName(name: string, city: CityDef = ACTIVE_CITY): (Staff & { place: string }) | null {
+  for (const r of Object.values(interiorsForCity(city))) for (const st of r.staff) if (st.name === name) return { ...st, place: r.id };
   return null;
 }
-export function bioOf(who: PersonRef): string {
-  if (who.kind === 'npc') return persona(who.name)?.bio ?? 'A Peckwell local.';
-  if (who.kind === 'staff') return staffByName(who.name)?.bio ?? who.role ?? 'Works here.';
-  return who.status || 'Another real person in Peckwell.';
+export function bioOf(who: PersonRef, city: CityDef = ACTIVE_CITY): string {
+  if (who.kind === 'npc') return persona(who.name, city)?.bio ?? `A ${city.shortName} local.`;
+  if (who.kind === 'staff') return staffByName(who.name, city)?.bio ?? who.role ?? 'Works here.';
+  return who.status || `Another real person in ${city.shortName}.`;
 }
 export const pronounLabel = (a: Avatar) => PRONOUN_LABEL[pronounsOf(a)];
 /** An NPC's mood right now: changes through the day, worse in the rain. */
@@ -378,15 +398,15 @@ export function npcMood(name: string, t: LondonTime, raining: boolean): { emoji:
 export const moodWord = (v: number) => (v >= 75 ? { emoji: '😄', word: 'Buzzing' } : v >= 58 ? { emoji: '🙂', word: 'Alright' } : v >= 42 ? { emoji: '😐', word: 'Meh' } : { emoji: '😩', word: 'Fed up' });
 
 /** The Natter author for a person (staff get their own little accounts). */
-export function authorOf(who: PersonRef): Author {
-  const p = persona(who.name);
+export function authorOf(who: PersonRef, city: CityDef = ACTIVE_CITY): Author {
+  const p = persona(who.name, city);
   if (who.kind === 'npc' && p) return personaAuthor(p, who.avatar);
   if (who.kind === 'player') return { id: who.pid ?? who.key, name: who.name, handle: handleOf(who.name), kind: 'player', avatar: who.avatar };
-  const place = staffByName(who.name)?.place;
-  const where = place ? buildingById(place)?.name.split(' · ')[0] : '';
+  const place = staffByName(who.name, city)?.place;
+  const where = place ? buildingIn(city, place)?.name.split(' · ')[0] : '';
   return { id: 'npc:staff' + who.name.toLowerCase().replace(/[^\w]/g, ''), name: `${who.name}${where ? ` (${where})` : ''}`, handle: handleOf(who.name + 'works'), kind: 'npc', colour: '#636e72', avatar: who.avatar };
 }
-export const authorIdOf = (who: PersonRef) => authorOf(who).id;
+export const authorIdOf = (who: PersonRef, city: CityDef = ACTIVE_CITY) => authorOf(who, city).id;
 
 /** A level-up line they post on Natter (about you, with your pronouns). */
 export function levelUpPost(level: string, s: SaveState): string {
@@ -411,18 +431,24 @@ export interface Wish {
   reward: number;
   progress: (s: SaveState) => [number, number];
 }
-export const WISHES: Wish[] = [
-  { id: 'brolly', emoji: '🍺', label: 'Where everybody knows your name', desc: 'Get on nodding terms with Mo and 4 Leaky Brolly regulars.', reward: 20, progress: (s) => [Math.min(1, lvl(s, staffKey('Mo'))) + Math.min(4, BROLLY_REGULARS.filter((n) => lvl(s, npcKey(n)) >= 1).length), 5] },
-  { id: 'mates', emoji: '🤝', label: 'Everybody’s mate', desc: 'Get 4 locals up to Mate.', reward: 40, progress: (s) => [Math.min(4, BOT_NAMES.filter((n) => lvl(s, npcKey(n)) >= MATE).length), 4] },
+export function wishesFor(city: CityDef = ACTIVE_CITY): Wish[] {
+  const pubId = city.guide?.pub ?? 'pub';
+  const pubStaff = interiorsForCity(city)[pubId]?.staff[0]?.name ?? 'Mo';
+  const regulars = city.npcs ? botNamesFor(city).slice(0, 7) : BROLLY_REGULARS;
+  return [
+  { id: 'brolly', emoji: '🍺', label: 'Where everybody knows your name', desc: `Get on nodding terms with ${pubStaff} and 4 ${city.guide?.pubName ?? 'Leaky Brolly'} regulars.`, reward: 20, progress: (s) => [Math.min(1, lvl(s, staffKey(pubStaff))) + Math.min(4, regulars.filter((n) => lvl(s, npcKey(n)) >= 1).length), 5] },
+  { id: 'mates', emoji: '🤝', label: 'Everybody’s mate', desc: 'Get 4 locals up to Mate.', reward: 40, progress: (s) => [Math.min(4, botNamesFor(city).filter((n) => lvl(s, npcKey(n)) >= MATE).length), 4] },
   { id: 'staff', emoji: '🛎️', label: 'Knows the staff', desc: 'Be on Acquaintance terms with 5 members of staff.', reward: 25, progress: (s) => [Math.min(5, Object.keys(s.rel ?? {}).filter((k) => k.startsWith('staff:') && lvl(s, k) >= 2).length), 5] },
   { id: 'streak', emoji: '🔥', label: 'Seven days straight', desc: 'Keep a 7-day friendship streak going with someone.', reward: 30, progress: (s) => [Math.min(7, Math.max(0, ...Object.values(s.rel ?? {}).map((r) => r.streak))), 7] },
   { id: 'friend', emoji: '💛', label: 'A real friend', desc: 'Become Mates with another real player, or Best mates with a local.', reward: 50, progress: (s) => [Object.entries(s.rel ?? {}).some(([k, r]) => (k.startsWith('player:') && levelOf(r.pts).i >= MATE) || levelOf(r.pts).i >= 5) ? 1 : 0, 1] },
-  { id: 'quiz', emoji: '🏆', label: 'Quiz legend', desc: 'Win 5 pub quizzes at the Leaky Brolly.', reward: 30, progress: (s) => [Math.min(5, s.stats.quizWins), 5] },
+  { id: 'quiz', emoji: '🏆', label: 'Quiz legend', desc: `Win 5 pub quizzes at ${city.guide?.pubName ?? 'the Leaky Brolly'}.`, reward: 30, progress: (s) => [Math.min(5, s.stats.quizWins), 5] },
   { id: 'career', emoji: '📈', label: 'Top of the ladder', desc: 'Reach level 5 in any job.', reward: 50, progress: (s) => [Math.min(5, s.job ? s.jobLevel : 0), 5] },
-];
-export function checkWishes(s: SaveState, out: GameEvent[]) {
+  ];
+}
+export const WISHES: Wish[] = wishesFor();
+export function checkWishes(s: SaveState, out: GameEvent[], city: CityDef = cityById(s.city)) {
   s.wishes ??= {};
-  for (const w of WISHES) {
+  for (const w of wishesFor(city)) {
     if (s.wishes[w.id]) continue;
     const [a, b] = w.progress(s);
     if (a >= b) {
@@ -450,7 +476,7 @@ export class RateLimiter {
   }
 }
 
-export const genderOfNpc = (name: string) => NPC_GENDER[name];
+export const genderOfNpc = (name: string, city: CityDef = ACTIVE_CITY) => city.npcs?.gender[name] ?? NPC_GENDER[name];
 
 /** Staff look: seeded by name and gender, plus their work clothes. */
 export const staffAvatar = (st: Staff): Avatar => ({ ...avatarForName(st.name, st.gender), ...st.look, gender: st.gender });
@@ -474,7 +500,19 @@ const CHATTER: Record<string, string[]> = {
   garage: ['436 is running late. Shocking, I know.', 'Who’s on the night route?', 'Bus is on diversion. Via Wales.'],
 };
 const STAFF_LINES = ['Next please!', 'Who’s next?', 'Two minutes, love.', 'Card or cash?', 'You alright there?'];
-export function chatterLine(place: string, staff = false): string {
+const VENUE_CHATTER: Record<string, string[]> = {
+  bakery: ['Two sausage rolls and a coffee, ta.', 'Are the steak bakes out yet?', 'Is that the last vegan one? Course it is.'],
+  pub: ['Whose round is it?', 'Quiz Tuesday. We need a geography person.', 'Same again?', 'Last orders my foot, it’s half nine.'],
+  takeaway: ['Half parmo, garlic sauce. Obviously.', 'Full parmo? On a Tuesday? Respect.', 'Extra garlic sauce. EXTRA.', 'Who said mayo? WHO SAID MAYO?'],
+  uni: ['Deadline’s Friday. I have not started.', 'Free pens at the society stall!', 'Library seats are a blood sport.'],
+  gallery: ['It’s about the Tees, apparently.', 'Shhh. It’s art.', 'The café does a lovely flat white.'],
+  library: ['*whispers* Has anyone seen the printer card?', 'Shhh.', 'Is the Wi-Fi down or is it me?'],
+  gym: ['You using this? I’ll work in.', 'Leg day. Unfortunately.', 'Who left the dumbbells on the floor?'],
+  cafe: ['Oat, not soya. Oat.', 'It’s how much for a sandwich??'],
+  cornershop: ['Just the scratchcard, ta. Feeling lucky.', 'Card machine working? Cash it is.'],
+};
+export function chatterLine(place: string, staff = false, city: CityDef = ACTIVE_CITY): string {
   if (staff && Math.random() < 0.6) return pick(STAFF_LINES);
-  return pick(CHATTER[place] ?? ['Alright?', 'You good?', 'Can’t complain.']);
+  const b = city.places.find((x) => x.id === place);
+  return pick(city.npcs?.chatter?.[place] ?? CHATTER[place] ?? (b ? VENUE_CHATTER[venueOf(b)] : undefined) ?? ['Alright?', 'You good?', 'Can’t complain.']);
 }

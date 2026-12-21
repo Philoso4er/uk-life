@@ -5,6 +5,7 @@ import { MOODLETS } from '../game/needs';
 import { randomAvatar } from '../game/avatar';
 import { london } from '../game/time';
 import { places } from '../game/world';
+import { CITIES } from '../game/cities';
 
 const fresh = () => newSave('Test', randomAvatar());
 const at = (utc: number): ActionCtx => ({ raining: false, regulars: 3, t: london(utc) });
@@ -14,8 +15,8 @@ const WED_1100 = Date.UTC(2026, 6, 15, 10, 0);
 
 describe('timed actions', () => {
   it('every action lives somewhere real and lasts 4–40 seconds', () => {
-    const venues = new Set(places.map((p) => p.venue ?? p.kind));
-    const ids = new Set(places.map((p) => p.id));
+    const venues = new Set(CITIES.flatMap((c) => c.places.map((p) => p.venue ?? p.kind)));
+    const ids = new Set(CITIES.flatMap((c) => c.places.map((p) => p.id)));
     for (const a of ACTIONS) {
       for (const v of [a.venue].flat()) expect(venues.has(v), `${a.id} @ ${v}`).toBe(true);
       for (const b of a.buildings ?? []) expect(ids.has(b), `${a.id} @ ${b}`).toBe(true);

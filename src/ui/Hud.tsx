@@ -3,6 +3,7 @@ import { jobTitle, money } from '../game/economy';
 import type { Snapshot } from '../game/engine';
 import { DOW, london } from '../game/time';
 import type { SaveState } from '../game/types';
+import { cityById } from '../game/cities';
 
 function Bar({ icon, label, value, wide }: { icon: string; label: string; value: number; wide?: boolean }) {
   const colour = value > 55 ? '#3ecf6e' : value > 25 ? '#ffb53f' : '#ff5a4f';
@@ -47,7 +48,7 @@ export function Hud({ snap, save, onCancelDelivery, onOpenMe, children }: { snap
             {money(snap.money)}
             {delta ? <span key={delta.id} className={'money-delta ' + (delta.amt > 0 ? 'up' : 'down')}>{delta.amt > 0 ? '+' : '−'}{money(Math.abs(delta.amt))}</span> : null}
           </div>
-          <div className="hud-oyster" title="Oyster card balance">
+          <div className="hud-oyster" title={`${cityById(save.city).economy.currencyLabel} balance`}>
             <span className="oyster-mini" /> {money(snap.oyster)}
           </div>
           <div className="hud-spacer" />
@@ -75,7 +76,7 @@ export function Hud({ snap, save, onCancelDelivery, onOpenMe, children }: { snap
                 {m.emoji} <span className="chip-name">{m.name}</span> <b>{m.mood > 0 ? '+' : ''}{m.mood}</b>
               </span>
             ))}
-            {!chips.length && snap.streak <= 1 ? <span className="muted small">{jobTitle(save)} · {snap.home === 'sofa' ? "Dave's sofa" : snap.ownsHome ? 'Homeowner' : `Rent ${money(snap.rent)}/wk`}</span> : null}
+            {!chips.length && snap.streak <= 1 ? <span className="muted small">{jobTitle(save)} · {snap.home === 'sofa' ? `${cityById(save.city).homes.sofa.landlord}'s sofa` : snap.ownsHome ? 'Homeowner' : `Rent ${money(snap.rent)}/wk`}</span> : null}
           </div>
           <span className={'pill ' + (online ? 'pill-on' : '')} data-testid="online-pill">
             {online ? (

@@ -49,6 +49,7 @@ export default function App() {
     return (
       <Creator
         mode="new"
+        city={cityById(cityId)}
         initial={save?.avatar}
         initialName={save?.name}
         onBack={() => setScreen('title')}

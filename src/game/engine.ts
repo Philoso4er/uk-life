@@ -170,6 +170,7 @@ export class Engine {
   vehicles: Car[] = [];
   private pigeons: Pigeon[] = [];
   private train = { x: -9999, next: 6 };
+  private railRow = -1;
   private drops: { x: number; y: number; l: number; s: number }[] = [];
   raining = false;
   private rainLevel = 0;
@@ -227,7 +228,7 @@ export class Engine {
     this.netId = `${save.id}.${Math.random().toString(36).slice(2, 6)}`;
     this.ctx = canvas.getContext('2d', { alpha: false })!;
     this.social = new SocialStore('uklife.social.' + save.id, { id: save.id, name: save.name, avatar: save.avatar }, city.id);
-    this.brain = new NpcBrain(this.social, save);
+    this.brain = new NpcBrain(this.social, save, city);
     this.brain.onSpeak = (name, text) => {
       const b = this.bots.find((x) => x.name === name);
       if (b) b.bubble = { text: text.length > 90 ? text.slice(0, 88) + '…' : text, until: this.t + 6 };
@@ -236,6 +237,7 @@ export class Engine {
     this.player = { x: p.x, y: p.y, facing: 'down', moving: false, path: [], pending: null, stuck: 0, spd: 0, dirX: 0, dirY: 1 };
     this.cam = { x: p.x * TILE, y: p.y * TILE };
     this.snap = this.makeSnapshot();
+    this.railRow = Array.from({ length: city.size.h }, (_, y) => y).find((y) => city.tiles[y * city.size.w + Math.floor(city.size.w / 2)] === T.Rail) ?? -1;
     this.initVehicles();
     this.initPigeons();
     this.raining = false;
@@ -670,7 +672,7 @@ export class Engine {
     const t = london();
     for (const b of this.bots) {
       if (b.ambient) continue;
-      const want = wantedPlace(b.name, t, this.overrides.get(b.name));
+      const want = wantedPlace(b.name, t, this.overrides.get(b.name), Date.now(), this.city);
       if (b.inside && b.inside !== want) {
         // out the door
         const f = doorFrontOf(buildingIn(this.city, b.inside));
@@ -779,12 +781,12 @@ export class Engine {
     const useStaff = !locals.length || Math.random() < 0.3;
     if (useStaff && sc.staff.length && sc.b.kind !== 'home') {
       const st = sc.staff[Math.floor(Math.random() * sc.staff.length)];
-      const text = chatterLine(sc.b.id, true);
+      const text = chatterLine(sc.b.id, true, this.city);
       st.bubble = { text, until: this.t + 5 };
       this.pushRoom({ id: newId(), name: st.name, text, ts: Date.now(), kind: 'staff' });
     } else if (locals.length) {
       const b = locals[Math.floor(Math.random() * locals.length)];
-      const text = chatterLine(sc.b.id);
+      const text = chatterLine(sc.b.id, false, this.city);
       b.bubble = { text, until: this.t + 5 };
       this.pushRoom({ id: newId(), name: b.name, text, ts: Date.now(), kind: 'npc' });
     }
@@ -824,7 +826,7 @@ export class Engine {
 
   startDelivery() {
     if (this.scene) this.exitScene(); // the bike's outside
-    const pfc = doorFrontOf(buildingIn(this.city, 'pfc'));
+    const pfc = doorFrontOf(buildingIn(this.city, this.city.jobs.rider.building));
     const pool = [...this.city.deliveryDoors].sort(() => Math.random() - 0.5).slice(0, 3);
     this.delivery = { stops: pool, index: 0, deadline: 0, limit: 0, earned: 0, onTime: 0 };
     this.setDropTimer(pfc.x, pfc.y);
@@ -1106,7 +1108,7 @@ export class Engine {
           p.path = [];
           p.pending = null;
           p.stuck = 0;
-          this.bubble = { text: carBlocked ? 'Oi — bus! 🚌' : 'Blocked. Classic Peckwell.', until: this.t + 2.2 };
+          this.bubble = { text: carBlocked ? 'Oi — bus! 🚌' : `Blocked. Classic ${this.city.shortName}.`, until: this.t + 2.2 };
           this.dirty = true;
         }
       } else p.stuck = 0;
@@ -1137,7 +1139,7 @@ export class Engine {
       if (this.t >= this.schedAt) {
         this.schedAt = this.t + 3;
         this.scheduleLocals();
-        checkWishes(this.save, events);
+        checkWishes(this.save, events, this.city);
       }
       this.roomChatter();
       if (tNow > this.weatherAt) {
@@ -1293,10 +1295,17 @@ export class Engine {
 
   // ------------------------------------------------------------ ambient life
   private initVehicles() {
+    // lanes come from the city def (they drive on the LEFT here); 'high' is
+    // the busier road, 'albion' the quieter one
+    const roads = this.city.traffic.roads;
+    const laneY = (road: 'high' | 'albion', dir: 1 | -1) => {
+      const r = roads[road === 'high' ? roads.length - 1 : 0] ?? roads[0];
+      return r.lanes.find((l) => l.dir === dir)?.y ?? r.lanes[0].y;
+    };
     const v = (x: number, dir: 1 | -1, road: 'high' | 'albion', kind: Car['kind'], color: string, speed: number): Car => ({
       x,
       dir,
-      y: road === 'high' ? (dir > 0 ? 20.5 : 21.5) : dir > 0 ? 10.5 : 11.5, // they drive on the LEFT here
+      y: laneY(road, dir),
       kind,
       color,
       speed,
@@ -1316,7 +1325,9 @@ export class Engine {
   }
 
   private initPigeons() {
-    const spots = [[8, 19], [15, 22.6], [27.5, 18.7], [33, 23], [44, 22.8], [52, 19.2], [5, 22.7], [38.5, 19], [54, 27], [47, 28]];
+    const spots = this.city.id === 'peckwell'
+      ? [[8, 19], [15, 22.6], [27.5, 18.7], [33, 23], [44, 22.8], [52, 19.2], [5, 22.7], [38.5, 19], [54, 27], [47, 28]]
+      : this.city.npcSpots.slice(0, 10).map((p) => [p.x, p.y]);
     this.pigeons = spots.map(([x, y], i) => ({ x, y, fly: 0, vx: 0, vy: 0, flip: i % 2 === 0, phase: Math.random() * 6 }));
   }
 
@@ -1381,7 +1392,7 @@ export class Engine {
         this.train.x = -9999;
         this.train.next = this.t + 30 + Math.random() * 40;
       }
-    } else if (this.t > this.train.next) this.train.x = -560;
+    } else if (this.railRow >= 0 && this.t > this.train.next) this.train.x = -560;
     // rain
     this.rainLevel += ((this.raining ? 1 : 0) - this.rainLevel) * Math.min(1, dt * 0.8);
     const want = Math.round(((this.vw * this.vh) / 5200) * this.rainLevel);
@@ -1417,7 +1428,7 @@ export class Engine {
     const viewB = top + this.vh / this.zoom;
     const vis = (x: number, y: number, m = 80) => x > left - m && x < viewR + m && y > top - m && y < viewB + m;
 
-    if (this.train.x > -9000) drawTrain(ctx, this.train.x);
+    if (this.train.x > -9000) drawTrain(ctx, this.train.x, this.railRow);
 
     // tap marker
     // spot markers (park bits, bus stop)
@@ -1482,7 +1493,7 @@ export class Engine {
       ctx.fill();
     }
 
-    for (const bb of this.city.billboards) if (vis(bb.x * TILE, bb.y * TILE, 200)) drawBillboard(ctx, bb, this.t, this.hoverBillboard === bb.id);
+    for (const bb of this.city.billboards) if (vis(bb.x * TILE, bb.y * TILE, 200)) drawBillboard(ctx, bb, this.t, this.hoverBillboard === bb.id, this.city);
 
     // pigeons (grounded)
     for (const g of this.pigeons) if (g.fly <= 0 && vis(g.x * TILE, g.y * TILE)) drawPigeon(ctx, g.x * TILE, g.y * TILE, this.t + g.phase, false, g.flip);
@@ -1530,7 +1541,7 @@ export class Engine {
     }
     for (const v of this.vehicles) {
       if (!vis(v.x * TILE, v.y * TILE, 140)) continue;
-      ents.push({ y: v.y + vehHalfW(v.kind), draw: () => drawVehicle(ctx, v), tag: () => {} });
+      ents.push({ y: v.y + vehHalfW(v.kind), draw: () => drawVehicle(ctx, v, this.city), tag: () => {} });
     }
     ents.sort((a, b) => a.y - b.y);
     for (const e of ents) e.draw();
