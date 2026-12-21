@@ -1,4 +1,4 @@
-import { T, TILE, tileIndex, type Billboard, type Building, type CityDef } from './city';
+import { T, TILE, tileIndex, venueOf, type Billboard, type Building, type CityDef } from './city';
 import { ACTIVE_CITY } from './cities';
 
 // The city currently being drawn. prerenderWorld/billboardAt set it; drawing is
@@ -62,6 +62,7 @@ export function prerenderWorld(scale: number, city: CityDef = ACTIVE_CITY): HTML
   drawGround(ctx);
   drawBackdrop(ctx);
   drawStreetMarkings(ctx);
+  drawTramLines(ctx);
   drawPark(ctx);
   for (const b of buildings) drawBuilding(ctx, b);
   drawFurniture(ctx);
@@ -280,11 +281,102 @@ function drawBackdrop(ctx: CanvasRenderingContext2D) {
     ctx.font = `800 10px ${FONT}`; ctx.textAlign = 'center';
     ctx.fillText(bd.bridge.label, bx, top + 10);
   }
+  if (bd.tower) {
+    // Beetham-ish tower: a slim glass slab with a blade on top, north-edge backdrop
+    const tx = bd.tower.x * TILE;
+    const tw = 1.6 * TILE;
+    const top = 2;
+    const base = 4.6 * TILE;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.fillRect(tx - tw / 2 + 5, top + 6, tw, base - top);
+    const g = ctx.createLinearGradient(tx - tw / 2, 0, tx + tw / 2, 0);
+    g.addColorStop(0, '#3d5a73');
+    g.addColorStop(0.5, '#7fa3b8');
+    g.addColorStop(1, '#33506a');
+    ctx.fillStyle = g;
+    ctx.fillRect(tx - tw / 2, top + 14, tw, base - top - 14);
+    ctx.fillStyle = '#22384c';
+    ctx.beginPath();
+    ctx.moveTo(tx - tw / 2, top + 14);
+    ctx.lineTo(tx + tw / 2, top + 14);
+    ctx.lineTo(tx + tw / 2 + 10, top);
+    ctx.lineTo(tx - tw / 2 + 10, top);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(245,215,122,0.85)';
+    for (let r = 0; r < 9; r++) for (let cix = 0; cix < 3; cix++)
+      if (hash(r * 3 + cix, bd.tower.x) > 0.45) ctx.fillRect(tx - tw / 2 + 6 + cix * 15, top + 24 + r * 13, 7, 6);
+    ctx.fillStyle = '#22384c';
+    ctx.font = `800 10px ${FONT}`; ctx.textAlign = 'center';
+    ctx.fillText(bd.tower.label, tx, base + 13);
+  }
+  if (bd.wheel) {
+    // big wheel silhouette, north-edge backdrop
+    const cx = bd.wheel.x * TILE;
+    const cy = 2.1 * TILE;
+    const r = 1.85 * TILE;
+    ctx.strokeStyle = '#4a5568';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(cx - r * 0.55, 4.6 * TILE); ctx.lineTo(cx, cy);
+    ctx.moveTo(cx + r * 0.55, 4.6 * TILE); ctx.lineTo(cx, cy);
+    ctx.stroke();
+    ctx.lineWidth = 3.5;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 1.8;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); ctx.stroke();
+      ctx.fillStyle = i % 2 ? '#f2b705' : '#e05fa8';
+      ctx.beginPath(); ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 6, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#4a5568';
+    ctx.beginPath(); ctx.arc(cx, cy, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.font = `800 10px ${FONT}`; ctx.textAlign = 'center';
+    ctx.fillText(bd.wheel.label, cx, 4.6 * TILE + 13);
+  }
   for (const l of bd.labels ?? []) {
     ctx.fillStyle = 'rgba(40,45,55,0.55)';
     ctx.font = `700 ${l.size ?? 11}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.fillText(l.text, l.x * TILE, l.y * TILE);
+  }
+}
+
+/** Tram rails over the street markings (Manchester): twin steel lines + sleepers. */
+function drawTramLines(ctx: CanvasRenderingContext2D) {
+  for (const line of C.backdrop?.tram ?? []) {
+    const pts = line.points.map(([x, y]) => [x * TILE, y * TILE] as const);
+    // sleepers
+    ctx.strokeStyle = 'rgba(70,58,44,0.8)';
+    ctx.lineWidth = 3;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [x0, y0] = pts[i];
+      const [x1, y1] = pts[i + 1];
+      const len = Math.hypot(x1 - x0, y1 - y0);
+      const nx = (-(y1 - y0) / len) * 9;
+      const ny = ((x1 - x0) / len) * 9;
+      for (let d = 4; d < len; d += 16) {
+        const px = x0 + ((x1 - x0) * d) / len;
+        const py = y0 + ((y1 - y0) * d) / len;
+        ctx.beginPath(); ctx.moveTo(px - nx, py - ny); ctx.lineTo(px + nx, py + ny); ctx.stroke();
+      }
+    }
+    // rails
+    ctx.strokeStyle = '#c9ced4';
+    ctx.lineWidth = 2.5;
+    for (const off of [-6, 6]) {
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => {
+        const [px, py] = pts[Math.min(i + 1, pts.length - 1)];
+        const [qx, qy] = pts[Math.max(i - 1, 0)];
+        const len = Math.hypot(px - qx, py - qy) || 1;
+        const nx = (-(py - qy) / len) * off;
+        const ny = ((px - qx) / len) * off;
+        if (i === 0) ctx.moveTo(x + nx, y + ny); else ctx.lineTo(x + nx, y + ny);
+      });
+      ctx.stroke();
+    }
   }
 }
 
@@ -690,7 +782,7 @@ function drawShopfront(ctx: CanvasRenderingContext2D, b: Building, x: number, y:
 }
 
 function drawWindowGoods(ctx: CanvasRenderingContext2D, b: Building, x: number, y: number, _w: number, h: number) {
-  const k = b.kind;
+  const k = venueOf(b);
   for (let i = 0; i < b.w; i++) {
     if (i === b.door) continue;
     const cx = x + i * TILE + 16;
@@ -732,11 +824,22 @@ function drawWindowGoods(ctx: CanvasRenderingContext2D, b: Building, x: number, 
       ctx.fillStyle = '#f6e7c1';
       ctx.fillRect(cx - 8, cy - 6, 5, 6);
       ctx.fillRect(cx + 2, cy - 6, 5, 6);
-    } else if (k === 'takeaway') {
+    } else if (k === 'takeaway' || k === 'kebab') {
       ctx.fillStyle = '#ffb703';
       ctx.font = `700 7px ${FONT}`;
       ctx.textAlign = 'center';
-      ctx.fillText('PARMO', cx, cy - 6);
+      ctx.fillText(k === 'kebab' ? 'KEBAB' : 'PARMO', cx, cy - 6);
+    } else if (k === 'records') {
+      ctx.fillStyle = '#111111';
+      ctx.beginPath(); ctx.arc(cx, cy - 8, 7, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f2b705';
+      ctx.beginPath(); ctx.arc(cx, cy - 8, 2.5, 0, Math.PI * 2); ctx.fill();
+    } else if (k === 'gig') {
+      ctx.fillStyle = ['#e05fa8', '#f2b705', '#3a6fd8'][i % 3];
+      ctx.fillRect(cx - 8, cy - 16, 16, 12);
+      ctx.fillStyle = '#111111';
+      ctx.fillRect(cx - 6, cy - 13, 12, 2);
+      ctx.fillRect(cx - 6, cy - 9, 9, 2);
     } else if (k === 'gallery') {
       ctx.fillStyle = ['#e63946', '#2d6cdf', '#f1c40f'][(i + 1) % 3];
       ctx.fillRect(cx - 8, cy - 16, 16, 12);
@@ -957,9 +1060,9 @@ export function drawVehicle(ctx: CanvasRenderingContext2D, v: Vehicle, city: Cit
   const front = v.dir > 0 ? x + len : x;
   if (v.kind === 'bus') {
     // double-decker roof from above
-    ctx.fillStyle = city.id === 'peckwell' ? '#e8473f' : '#0e7c86';
+    ctx.fillStyle = city.id === 'peckwell' ? '#e8473f' : city.id === 'manchester' ? '#f2b705' : '#0e7c86';
     ctx.fillRect(x + 4, y + 3, len - 8, wid - 6);
-    ctx.fillStyle = city.id === 'peckwell' ? '#b81d1d' : '#0a5c64';
+    ctx.fillStyle = city.id === 'peckwell' ? '#b81d1d' : city.id === 'manchester' ? '#c99300' : '#0a5c64';
     for (let i = 0; i < 6; i++) ctx.fillRect(x + 10 + i * 17, y + 6, 10, wid - 12);
     ctx.fillStyle = '#ffffff';
     ctx.font = `700 9px ${FONT}`;

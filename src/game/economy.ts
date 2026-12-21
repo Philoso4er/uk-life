@@ -1,5 +1,5 @@
 import type { Avatar, CityLifeState, GoalId, HomeId, JobId, SaveState, SkillId } from './types';
-import type { CityDef, Job } from './city';
+import { venueOf, type CityDef, type Job } from './city';
 import { ACTIVE_CITY, CITIES, cityById, isKnownCity } from './cities';
 import { sanitizeAvatar } from './avatar';
 import { addDays, london, now, rentKey } from './time';
@@ -58,9 +58,10 @@ export function goalsFor(city: CityDef = ACTIVE_CITY): { id: GoalId; label: stri
     { id: 'job', label: 'Get a job at Jobcentre Minus' },
     { id: 'shift', label: 'Finish your first shift' },
     { id: 'sausage', label: 'Eat a sausage roll from Crumbs & Co.' },
-    ...(city.buildings.some((b) => b.kind === 'takeaway') ? [{ id: 'parmo' as GoalId, label: 'Eat a parmo (garlic sauce mandatory)' }] : []),
+    ...(city.buildings.some((b) => venueOf(b) === 'takeaway') ? [{ id: 'parmo' as GoalId, label: 'Eat a parmo (garlic sauce mandatory)' }] : []),
+    ...(city.buildings.some((b) => venueOf(b) === 'kebab') ? [{ id: 'parmo' as GoalId, label: 'Eat a rice and three (Curry Mile-ish)' }] : []),
     { id: 'chat', label: 'Post something on Natter (📱)' },
-    { id: 'ducks', label: 'Feed the ducks at the park pond' },
+    { id: 'ducks', label: city.strings.ducksGoal ?? 'Feed the ducks at the park pond' },
     { id: 'pint', label: `Have a pint at ${pub}` },
     { id: 'dm', label: 'Slide into someone’s DMs (Messages)' },
     { id: 'tube', label: `Tap in with ${card} at a station` },

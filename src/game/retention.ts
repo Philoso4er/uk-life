@@ -156,6 +156,7 @@ export interface RhythmDay {
   hint: string;
 }
 export function rhythmFor(city: CityDef = ACTIVE_CITY): RhythmDay[] {
+  if (city.rhythm) return city.rhythm;
   if (city.id !== 'peckwell') return [
     { dayIdx: 0, emoji: '🏠', label: 'Rent day', hint: 'Monday 09:00. The landlord is watching.' },
     { dayIdx: 1, emoji: '🧠', label: 'Pub quiz', hint: `Tuesday at ${city.guide?.pubName ?? 'the pub'}. £50 prize.` },

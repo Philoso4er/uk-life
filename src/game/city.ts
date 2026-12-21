@@ -62,7 +62,11 @@ export type VenueKind =
   | 'allotments'
   | 'busstop'
   | 'plaza'
-  | 'landmark';
+  | 'landmark'
+  | 'kebab'
+  | 'gig'
+  | 'records'
+  | 'tramstop';
 
 export interface Building {
   id: string;
@@ -318,6 +322,12 @@ export interface Backdrop {
   bridge?: { x: number; label: string };
   /** a stadium bowl silhouette */
   stadium?: Rect & { label: string };
+  /** a tall tower silhouette at this tile x (Manchester's Beetham-ish) */
+  tower?: { x: number; label: string };
+  /** a big wheel silhouette at this tile x */
+  wheel?: { x: number; label: string };
+  /** tram lines as polylines in tile units (rails + sleepers, no vehicles) */
+  tram?: { points: [number, number][] }[];
   /** free-floating map labels (street names, landmarks) */
   labels?: { x: number; y: number; text: string; size?: number }[];
 }
@@ -380,6 +390,8 @@ export interface CityDef {
     busBlind?: string;
     /** who the welcome DM / weekly story comes from is in npcs; this is the landlord-ish rent nag name */
     parkSigns?: { x: number; y: number; title: string; sub: string }[];
+    /** ducks goal wording when the ducks aren't at a park pond (Manchester's canal) */
+    ducksGoal?: string;
   };
   /** scenery behind the slice (river, bridge, stadium…) */
   backdrop?: Backdrop;
@@ -393,6 +405,8 @@ export interface CityDef {
   busStops?: { id: string; name: string; note: string }[];
   /** weekly story arcs for this city (retention); omitted = Peckwell's */
   stories?: { id: string; emoji: string; title: string; blurb: string; bonusCat: 'earn' | 'life' | 'social'; bonus: number }[];
+  /** weekly rhythm days for this city (retention); omitted = Peckwell/Boro defaults */
+  rhythm?: { dayIdx: number; emoji: string; label: string; hint: string }[];
   /** Supabase Realtime channel for this city's presence/broadcast */
   channel: string;
   /**

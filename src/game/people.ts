@@ -122,10 +122,10 @@ export const ACTS: Record<ActKind, { label: string; emoji: string; cd: number; p
 export function drinkHere(place: string | null | undefined, city: CityDef = ACTIVE_CITY): { what: string; emoji: string; cost: number } | null {
   const b = place ? city.places.find((x) => x.id === place) : undefined;
   const venue = b ? venueOf(b) : place;
-  if (venue === 'pub') return { what: 'a pint', emoji: '🍺', cost: city.id === 'peckwell' ? 5.4 : city.economy.pint };
+  if (venue === 'pub' || venue === 'gig') return { what: 'a pint', emoji: '🍺', cost: city.id === 'peckwell' ? 5.4 : city.economy.pint };
   if (venue === 'bakery') return { what: 'a cuppa', emoji: '☕', cost: 2.2 };
-  if (venue === 'cafe') return { what: 'a flat white', emoji: '☕', cost: 3.85 };
-  if (venue === 'chicken' || venue === 'takeaway') return { what: 'a can of pop', emoji: '🥤', cost: 1.2 };
+  if (venue === 'cafe' || venue === 'records') return { what: 'a flat white', emoji: '☕', cost: 3.85 };
+  if (venue === 'chicken' || venue === 'takeaway' || venue === 'kebab') return { what: 'a can of pop', emoji: '🥤', cost: 1.2 };
   return null;
 }
 
