@@ -349,6 +349,8 @@ export function loadSave(): SaveState | null {
     return null;
   }
 }
+/** Cloud-sync hook: notified after every local write (see net/sync.ts). */
+export const saveListeners = new Set<(s: SaveState) => void>();
 export function writeSave(s: SaveState) {
   try {
     s.lastSeen = now();
@@ -357,6 +359,7 @@ export function writeSave(s: SaveState) {
   } catch {
     /* private mode / quota: carry on regardless */
   }
+  saveListeners.forEach((fn) => { try { fn(s); } catch { /* sync must never break play */ } });
 }
 
 // ------------------------------------------------------------------ landlords

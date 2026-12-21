@@ -4,9 +4,9 @@ import { CompositeTransport } from './composite';
 import { LocalTransport } from './local';
 import type { Transport } from './types';
 
-export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-export const SUPABASE_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
-export const hasRealtime = () => !!(SUPABASE_URL && SUPABASE_KEY);
+export { SUPABASE_URL, SUPABASE_KEY, hasSupabase } from './client';
+import { hasSupabase } from './client';
+export const hasRealtime = hasSupabase;
 
 /**
  * Per-city presence/Natter channel + a global DM channel (see composite.ts).
@@ -16,8 +16,8 @@ export async function createTransport(city: CityDef = ACTIVE_CITY): Promise<Tran
   if (hasRealtime()) {
     const { SupabaseTransport } = await import('./supabase');
     return new CompositeTransport(
-      new SupabaseTransport(SUPABASE_URL!, SUPABASE_KEY!, city.channel),
-      new SupabaseTransport(SUPABASE_URL!, SUPABASE_KEY!, GLOBAL_CHANNEL),
+      new SupabaseTransport(city.channel),
+      new SupabaseTransport(GLOBAL_CHANNEL),
     );
   }
   return new CompositeTransport(

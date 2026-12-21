@@ -42,14 +42,14 @@ Working title, prototype stage. Inspired by the *idea* of Lagos Life (a social l
 | **Multiplayer** | See other players walking around in real time with name tags and speech bubbles. Players' Natter posts appear in that city's feed and as speech bubbles (Natter is per-city); DMs go only to the addressed player and are global, reaching them in any city (they're relayed, **not end-to-end encrypted**, and the UI says so). Posts are limited to 140 characters (1 per 8s), DMs to 200, and everything goes through a profanity filter. Mute and report are on every post and thread. The filter allows mild British banter ("bloody", "git", "muppet"), masks strong swearing including leetspeak, removes slurs, and is re-applied on receive. There's a live player counter in the HUD. |
 | **Sound & haptics** | Quiet synthesised sound (no audio files): rain that follows the weather (muffled indoors), footsteps, the two-tone Tube chime, a phone buzz (plus a real vibration on supporting phones) for DMs, a till ka-ching for purchases and a soft pop for cards. Audio only starts after your first tap/keypress (browser autoplay rules). Sound and Vibration toggles live in 📱 → Settings. |
 | **First-session guide** | New characters get a small, skippable banner and a bouncing arrow through the first three goals: a sausage roll at Crumbs, a job from Jobcentre Minus, then your first shift. Existing saves never see it. |
-| **Persistence** | Your progress saves to `localStorage` every few seconds and when the tab is hidden. Save v3 is per-city (position/home/job in each city, one character free to travel); v1/v2 saves migrate automatically. |
+| **Persistence** | Your progress saves to `localStorage` every few seconds and when the tab is hidden. Save v3 is per-city (position/home/job in each city, one character free to travel); v1/v2 saves migrate automatically. **Optional account** (email magic link, no password): syncs the one character across devices with revision-checked uploads; first-login merge never silently overwrites a life (loser is backed up); anonymous play is untouched. Sign in from the title screen or 📱 Settings. |
 | **Controls** | Tap or click to walk there (hold to keep walking). Tap a building to walk to its door and go in, then tap furniture, use spots or people inside. WASD or arrow keys also work. `E`/`Enter` goes in, `T` opens Natter, `P` opens the phone, `Esc` closes things. |
 
 ### Single-player vs multiplayer
 
 - **No env vars (default, e.g. local dev or a fresh Vercel deploy):** the HUD shows **Offline mode**. Peckwell is populated by 8 NPC locals (tagged `NPC`) who wander between shops and post on Natter. Other tabs in **the same browser** also show up as real players over `BroadcastChannel`, which is handy for testing.
 - **With `VITE_SUPABASE_URL` + `VITE_SUPABASE_ANON_KEY`:** everyone joins their city's Supabase Realtime channel (`uklife:peckwell`, later `uklife:middlesbrough`) plus a global DM channel (`uklife:global`). **Presence** handles who's online in that city and the player count. **Broadcast** carries positions (about 5 messages/s while moving, plus a heartbeat every 2.5s), Natter posts and likes on the city channel, and DMs on the global one. 4 NPCs still wander around locally so the street never feels dead. They're clearly tagged and their posts only appear on your own screen.
-- Your money, job, home and stats are always local to your device. Nothing economic is shared or server-authoritative yet (see caveats).
+- Your money, job, home and stats live in your save: local to your device when anonymous, synced to your account's `saves` row (RLS, only you can read it) when signed in. Nothing economic is server-authoritative yet (see caveats).
 
 ---
 
@@ -102,6 +102,12 @@ To enable multiplayer locally, copy `.env.example` to `.env.local` and fill it i
 **Supabase setup you need: nothing else.** Realtime is on by default, and Broadcast and Presence don't use any database tables, migrations or RLS policies. The one setting to check is **Realtime → Settings → "Allow public access"**, which must stay **Enabled** (that's the default). If you switch it off, the project only allows private channels, and you'd have to add Realtime Authorization (RLS on `realtime.messages`) and `config: { private: true }` in `src/net/supabase.ts`.
 
 The anon key is public by design, so it's fine to ship in a static bundle. Because the channel is public, anyone with the key could post to it. That's why every incoming message is validated and re-filtered on each client (`src/net/types.ts`).
+
+### Turn on accounts + cloud save (optional)
+
+1. In Supabase **SQL Editor**, run `supabase/migrations/20261221_accounts_cloud_save.sql` once (creates `saves` + `save_backups` with RLS, `upsert_save` and `delete_my_account` RPCs). Safe to re-run.
+2. Supabase **Authentication → URL Configuration**: set Site URL to `https://uklife.vercel.app` and add redirect URLs `https://uklife.vercel.app/**` and `http://localhost:5173/**`.
+3. Same env vars as multiplayer; redeploy. Before promoting accounts publicly, set up custom SMTP (Authentication → Emails) — the built-in mailer is rate-limited.
 
 ---
 

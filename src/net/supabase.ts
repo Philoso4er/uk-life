@@ -1,5 +1,6 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { ACTIVE_CITY } from '../game/cities';
+import { getSupabaseClient } from './client';
 import { sanitizePlayer, sanitizeSocial, type NetHandlers, type PlayerState, type SocialWire, type Transport } from './types';
 
 /**
@@ -15,15 +16,12 @@ export class SupabaseTransport implements Transport {
   private me!: PlayerState;
   private ready = false;
 
-  constructor(private url: string, private key: string, private room = ACTIVE_CITY.channel) {}
+  constructor(private room = ACTIVE_CITY.channel) {}
 
   async start(me: PlayerState, h: NetHandlers) {
     this.me = me;
-    const { createClient } = await import('@supabase/supabase-js');
-    this.client = createClient(this.url, this.key, {
-      auth: { persistSession: false, autoRefreshToken: false },
-      realtime: { params: { eventsPerSecond: 15 } },
-    });
+    this.client = await getSupabaseClient();
+    if (!this.client) return;
     const ch = this.client.channel(this.room, {
       config: { presence: { key: me.id }, broadcast: { self: false, ack: false } },
     });

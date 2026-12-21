@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { loadSave, newSave, switchCity, writeSave } from './game/economy';
 import { ACTIVE_CITY, cityById, isKnownCity } from './game/cities';
 import type { SaveState } from './game/types';
@@ -6,6 +6,7 @@ import { Title } from './ui/Title';
 import { Creator } from './ui/Creator';
 import { Game } from './ui/Game';
 import { cleanName } from './net/filter';
+import { accountSync } from './net/sync';
 
 type Screen = 'title' | 'create' | 'game';
 
@@ -13,6 +14,15 @@ export default function App() {
   const [save, setSave] = useState<SaveState | null>(() => loadSave());
   const [screen, setScreen] = useState<Screen>('title');
   const [cityId, setCityId] = useState<string>(() => (save && isKnownCity(save.city) ? save.city : ACTIVE_CITY.id));
+  const [saveEpoch, setSaveEpoch] = useState(0);
+  useEffect(() => {
+    accountSync.onSaveReplaced = (s) => {
+      setSave(s);
+      setCityId(s.city);
+      setSaveEpoch((n) => n + 1); // remount Game with the downloaded life
+    };
+    void accountSync.init();
+  }, []);
 
   if (screen === 'title')
     return (
@@ -50,7 +60,7 @@ export default function App() {
     );
   return (
     <Game
-      key={save.city}
+      key={`${save.city}:${save.id}:${saveEpoch}`}
       save={save}
       onQuit={() => {
         const s = loadSave();

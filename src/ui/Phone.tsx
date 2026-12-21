@@ -12,6 +12,7 @@ import { audioSettings, sfx } from '../game/audio';
 import { MAX_DM, MAX_POST } from '../net/filter';
 import { avatarUrl } from './avatarUrl';
 import { IdentityEditor } from './Identity';
+import { AccountPanel } from './Account';
 import { WISHES, levelOf } from '../game/people';
 import { cityById } from '../game/cities';
 
@@ -744,6 +745,7 @@ function Settings({ engine, social, onQuit, onReset }: { engine: Engine; social:
   const [soundOn, hapticsOn] = audio.split('|').map((x) => x === 'true');
   return (
     <div className="app-pad">
+      <AccountPanel />
       <label className="toggle-row">
         <span>
           <b>Sound</b>

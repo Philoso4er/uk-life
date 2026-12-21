@@ -4,6 +4,7 @@ import { money, jobTitle } from '../game/economy';
 import { hasRealtime } from '../net';
 import { CITY_OPTIONS, cityById } from '../game/cities';
 import { AvatarCanvas } from './AvatarCanvas';
+import { AccountPanel } from './Account';
 
 export function Title({ save, cityId, onSelectCity, onContinue, onNew }: { save: SaveState | null; cityId: string; onSelectCity: (id: string) => void; onContinue: () => void; onNew: () => void }) {
   const selected = CITY_OPTIONS.find((c) => c.id === cityId) ?? CITY_OPTIONS[0];
@@ -86,9 +87,10 @@ export function Title({ save, cityId, onSelectCity, onContinue, onNew }: { save:
             {save ? 'New character' : cityById(selected.id).strings.moveIn}
           </button>
         </div>
+        <AccountPanel compact />
         <div className="title-foot">
           <span className={hasRealtime() ? 'pill pill-on' : 'pill'}>{hasRealtime() ? 'Multiplayer on' : 'Offline mode · NPC locals'}</span>
-          <span className="muted">Free · no sign-up · progress saved on this device</span>
+          <span className="muted">Free · sign-in optional · progress saved on this device</span>
         </div>
       </div>
     </div>
