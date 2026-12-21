@@ -65,9 +65,12 @@ const META: Record<string, Omit<WorldNode, keyof CityOption>> = {
     region: 'County Durham coast',
     landmark: 'Marina & the monkey legend',
     districts: [
-      { name: 'Marina', blurb: 'Boats, sea air and harbour lights.' },
-      { name: 'Headland', blurb: 'Old town streets and North Sea weather.' },
-      { name: 'Seaton Carew', blurb: 'Beach, arcades and lemon tops.' },
+      { name: 'Church Street & Station', rect: { x: 0, y: 0, w: 64, h: 14 }, blurb: 'Station, Church Street and engineering works, obviously.' },
+      { name: 'Middleton Grange', rect: { x: 0, y: 14, w: 64, h: 7 }, blurb: 'Shops, Crumbs and the great shuffle.' },
+      { name: 'Marina & Fish Quay', rect: { x: 0, y: 21, w: 64, h: 8 }, blurb: 'Boats, harbour lights, cod and chips.' },
+      { name: 'The Headland', rect: { x: 0, y: 29, w: 64, h: 13 }, blurb: 'Old town streets and North Sea weather.' },
+      { name: 'The Prom', rect: { x: 0, y: 42, w: 64, h: 6 }, blurb: 'Marina ducks, bandstand and sea air.' },
+      { name: 'Seaton Carew', rect: { x: 0, y: 48, w: 64, h: 12 }, blurb: 'Beach, arcades and lemon tops.' },
     ],
   },
   sunderland: {

@@ -23,7 +23,7 @@ describe('Manchester city def', () => {
     expect(M.channel).not.toBe(PECKWELL.channel);
     expect(M.channel).not.toBe(MIDDLESBROUGH.channel);
     // queued cities are announced, not playable
-    for (const id of ['hartlepool', 'sunderland', 'london'])
+    for (const id of ['sunderland', 'london'])
       expect(CITY_OPTIONS.find((c) => c.id === id)?.available).toBe(false);
   });
 

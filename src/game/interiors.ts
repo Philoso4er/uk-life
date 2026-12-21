@@ -476,6 +476,52 @@ export const INTERIOR_TEMPLATES: Partial<Record<VenueKind, (b: Building) => Inte
     staff: [{ name: 'Imogen', role: 'Gallery assistant', gender: 'female', at: [12.5, 4.45], face: 'down', look: { outfit: 'knit', outfitColor: '#111111', hair: 'long', hairColor: '#e05fa8' }, bio: 'Gallery assistant. Will explain the static televisions if you stand still too long.' }],
     hang: [[6.5, 6.6], [8.5, 6.6], [1.5, 7.7], [3.5, 7.7], [5.5, 8.6], [9.5, 8.6], [12.5, 7.6]],
   }),
+  chippy: (b) => shopShell(b.id, b.name, 12, 9, 6, {
+    floor: 'tile', floorC: ['#f4efe4', '#e6ddc9'], wallC: '#0e4d64', trimC: '#ffd23f', mood: 'bright',
+    furn: [
+      F('kitchen', 1, 2, 6, 1, { c: '#b9bec4' }),
+      F('counter', 2, 4, 6, 1, { c: '#0e4d64', use: 'counter' }),
+      F('till', 6, 4, 1, 1),
+      F('board', 2, 0, 5, 1, { label: 'COD · CHIPS · SCRAPS', c: '#ffd23f', use: 'counter' }),
+      F('desk', 9, 3, 2, 1, { c: '#555', use: 'riders' }),
+      F('bike', 10, 2, 1, 1),
+      F('fridge', 10, 5, 1, 1, { use: 'counter' }),
+      F('table', 2, 6, 2, 1), F('stool', 1, 6), F('stool', 4, 6),
+      F('table', 8, 7, 2, 1), F('stool', 7, 7), F('stool', 10, 7),
+      F('sign', 8, 0, 3, 1, { label: 'MIND THE GULLS', c: '#ffffff' }),
+    ],
+    uses: [
+      { id: 'counter', label: 'Counter (Carl)', emoji: '🐟', at: [5, 5.5], face: 'up', rest: true, actions: ['fish-chips', 'haddock-chips', 'chips-scraps', 'mushy-peas', 'lemon-top', 'chippy-debate'] },
+      { id: 'riders', label: 'Rider desk', emoji: '🛵', at: [9.5, 4.55], face: 'up', special: 'shift' },
+    ],
+    staff: [{ name: 'Carl', role: 'Chippy counter legend', gender: 'male', at: [4.5, 3.45], face: 'down', look: { outfit: 'hoodie', outfitColor: '#0e4d64', hair: 'short', beard: 'beard', accessory: 'cap' }, bio: 'Runs the Fish Quay counter. Judges your salt and vinegar, silently, then nods. The nod is everything.' }],
+    hang: [[1.5, 6.7], [4.5, 6.7], [7.5, 7.7], [10.5, 7.7], [7.5, 5.5], [9.5, 6.6]],
+  }),
+  arcade: (b) => shopShell(b.id, b.name, 14, 10, 7, {
+    floor: 'carpet', floorC: ['#3a2a5a', '#2e2148'], wallC: '#55156f', trimC: '#ffd23f', mood: 'bright',
+    furn: [
+      F('sign', 4, 0, 6, 1, { label: 'PENNY FALLS · GRABBERS', c: '#ffd23f' }),
+      F('quizmachine', 1, 2, 1, 1, { use: 'falls' }),
+      F('quizmachine', 2, 2, 1, 1, { use: 'falls' }),
+      F('case', 4, 2, 3, 1, { c: '#e05fa8', use: 'grabber' }),
+      F('desk', 8, 2, 4, 1, { c: '#2d6cdf', use: 'racing' }),
+      F('pool', 4, 5, 4, 2, { use: 'hockey' }),
+      F('counter', 11, 5, 2, 1, { c: '#55156f', use: 'change' }),
+      F('till', 11, 5, 1, 1),
+      F('board', 11, 0, 2, 1, { label: 'CHANGE', c: '#ffd23f', use: 'change' }),
+      F('stool', 8, 6), F('stool', 10, 6),
+      F('plant', 12, 8),
+    ],
+    uses: [
+      { id: 'falls', label: 'Penny falls', emoji: '🪙', at: [2, 3.6], face: 'up', rest: true, actions: ['penny-falls'] },
+      { id: 'grabber', label: 'Grabber machine', emoji: '🧸', at: [5.5, 3.6], face: 'up', actions: ['grabber'] },
+      { id: 'racing', label: 'Racing game', emoji: '🏎️', at: [10, 3.6], face: 'up', actions: ['arcade-racing'] },
+      { id: 'hockey', label: 'Air hockey', emoji: '🏒', at: [6, 7.6], face: 'up', actions: ['air-hockey'] },
+      { id: 'change', label: 'Change desk (Alfie)', emoji: '🪙', at: [12, 6.6], face: 'up', actions: ['penny-falls'] },
+    ],
+    staff: [{ name: 'Alfie', role: 'Arcade legend', gender: 'male', at: [12, 4.45], face: 'down', look: { outfit: 'hoodie', outfitColor: '#55156f', hair: 'curly', hairColor: '#e05fa8' }, bio: 'Penny-falls strategist, grabber whisperer, keeper of the 2p hoard.' }],
+    hang: [[2, 4.7], [5.5, 4.7], [10, 4.7], [6, 8.2], [8.5, 6.7], [10.5, 6.7], [3, 7.5]],
+  }),
 };
 
 // stations share a layout; line colour from the building's sign (flavour can override trimC)

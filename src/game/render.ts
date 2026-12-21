@@ -824,6 +824,11 @@ function drawWindowGoods(ctx: CanvasRenderingContext2D, b: Building, x: number, 
       ctx.fillStyle = '#f6e7c1';
       ctx.fillRect(cx - 8, cy - 6, 5, 6);
       ctx.fillRect(cx + 2, cy - 6, 5, 6);
+    } else if (k === 'chippy' || k === 'arcade') {
+      ctx.fillStyle = k === 'chippy' ? '#ffd23f' : '#e05fa8';
+      ctx.font = `700 7px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(k === 'chippy' ? 'CHIPPY' : '2p FALLS', cx, cy - 6);
     } else if (k === 'takeaway' || k === 'kebab') {
       ctx.fillStyle = '#ffb703';
       ctx.font = `700 7px ${FONT}`;
@@ -1060,9 +1065,9 @@ export function drawVehicle(ctx: CanvasRenderingContext2D, v: Vehicle, city: Cit
   const front = v.dir > 0 ? x + len : x;
   if (v.kind === 'bus') {
     // double-decker roof from above
-    ctx.fillStyle = city.id === 'peckwell' ? '#e8473f' : city.id === 'manchester' ? '#f2b705' : '#0e7c86';
+    ctx.fillStyle = city.id === 'peckwell' ? '#e8473f' : city.id === 'manchester' ? '#f2b705' : city.id === 'hartlepool' ? '#2f8f4e' : '#0e7c86';
     ctx.fillRect(x + 4, y + 3, len - 8, wid - 6);
-    ctx.fillStyle = city.id === 'peckwell' ? '#b81d1d' : city.id === 'manchester' ? '#c99300' : '#0a5c64';
+    ctx.fillStyle = city.id === 'peckwell' ? '#b81d1d' : city.id === 'manchester' ? '#c99300' : city.id === 'hartlepool' ? '#1f6b39' : '#0a5c64';
     for (let i = 0; i < 6; i++) ctx.fillRect(x + 10 + i * 17, y + 6, 10, wid - 12);
     ctx.fillStyle = '#ffffff';
     ctx.font = `700 9px ${FONT}`;

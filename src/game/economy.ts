@@ -59,6 +59,7 @@ export function goalsFor(city: CityDef = ACTIVE_CITY): { id: GoalId; label: stri
     { id: 'shift', label: 'Finish your first shift' },
     { id: 'sausage', label: 'Eat a sausage roll from Crumbs & Co.' },
     ...(city.buildings.some((b) => venueOf(b) === 'takeaway') ? [{ id: 'parmo' as GoalId, label: 'Eat a parmo (garlic sauce mandatory)' }] : []),
+    ...(city.buildings.some((b) => venueOf(b) === 'chippy') ? [{ id: 'parmo' as GoalId, label: 'Eat fish and chips (salt and vinegar mandatory)' }] : []),
     ...(city.buildings.some((b) => venueOf(b) === 'kebab') ? [{ id: 'parmo' as GoalId, label: 'Eat a rice and three (Curry Mile-ish)' }] : []),
     { id: 'chat', label: 'Post something on Natter (📱)' },
     { id: 'ducks', label: city.strings.ducksGoal ?? 'Feed the ducks at the park pond' },

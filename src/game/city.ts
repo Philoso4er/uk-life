@@ -66,7 +66,9 @@ export type VenueKind =
   | 'kebab'
   | 'gig'
   | 'records'
-  | 'tramstop';
+  | 'tramstop'
+  | 'chippy'
+  | 'arcade';
 
 export interface Building {
   id: string;

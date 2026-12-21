@@ -80,6 +80,8 @@ export const MOODLETS: Record<string, MoodletDef> = Object.fromEntries(
     M('parmo_coma', '🧀', 'Parmo Coma', 7, 150, 'Cheese, béchamel, zero regrets. You are horizontal in spirit. Fullness holds; energy does not.', { hunger: 0.5, energy: 1.3 }),
     M('garlic_breath', '🧄', 'Garlic Sauce Breath', -3, 90, 'Worth it. Everyone within a metre knows exactly what you had for tea.'),
     M('curry_coma', '🍛', 'Rice-and-Three Coma', 7, 150, 'Three curries, one rice, zero regrets. Horizontal in spirit. Fullness holds; energy does not.', { hunger: 0.5, energy: 1.3 }),
+    M('chippy_coma', '🐟', 'Chippy Coma', 7, 150, 'Cod, chips, scraps, zero regrets. Horizontal in spirit. Fullness holds; energy does not.', { hunger: 0.5, energy: 1.3 }),
+    M('seaside_glow', '🍋', 'Seaside Glow', 8, 180, 'Sea air, lemon top, penny falls. You are briefly a holiday person.'),
     M('gig_high', '🎸', 'Gig High', 10, 180, 'Ears ringing, voice gone, best night in ages. You will tell everyone about the encore.'),
   ].map((m) => [m.id, m]),
 );
