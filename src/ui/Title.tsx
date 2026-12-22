@@ -3,11 +3,13 @@ import type { SaveState } from '../game/types';
 import { money, jobTitle } from '../game/economy';
 import { hasRealtime } from '../net';
 import { CITY_OPTIONS, cityById } from '../game/cities';
+import { titlePicker } from './titlePicker';
 import { AvatarCanvas } from './AvatarCanvas';
 import { AccountPanel } from './Account';
 
 export function Title({ save, cityId, onSelectCity, onContinue, onNew }: { save: SaveState | null; cityId: string; onSelectCity: (id: string) => void; onContinue: () => void; onNew: () => void }) {
-  const selected = CITY_OPTIONS.find((c) => c.id === cityId) ?? CITY_OPTIONS[0];
+  const picker = titlePicker(save, cityId);
+  const selected = picker.selected;
   const tagline = useMemo(() => {
     const t = [
       'Rent is due. It is always due.',
@@ -64,32 +66,28 @@ export function Title({ save, cityId, onSelectCity, onContinue, onNew }: { save:
             </div>
           </div>
         ) : null}
-        <div className="city-select" role="radiogroup" aria-label="Choose your city">
-          {CITY_OPTIONS.map((c) => (
-            <button
-              key={c.id}
-              role="radio"
-              aria-checked={c.id === cityId}
-              className={'city-option' + (c.id === cityId ? ' on' : '')}
-              disabled={!c.available}
-              onClick={() => onSelectCity(c.id)}
-            >
-              <span className="city-option-main">
-                <b>{c.name}</b>
-                <span className="muted">{c.tagline}</span>
-              </span>
-              <span className={c.available ? 'pill pill-on' : 'pill'}>{c.available ? (c.id === cityId ? 'Selected' : 'Playable') : 'Coming soon'}</span>
-            </button>
-          ))}
+        <div className="city-picker">
+          <label className="city-picker-label" htmlFor="title-city">
+            {save ? 'City — carry on, travel, or start fresh' : 'Choose your city'}
+          </label>
+          <select id="title-city" className="city-picker-select" value={selected.id} onChange={(e) => onSelectCity(e.target.value)} aria-label="Choose your city">
+            {CITY_OPTIONS.map((c) => (
+              <option key={c.id} value={c.id} disabled={!c.available}>
+                {c.name}{c.available ? '' : ' — coming soon'}
+              </option>
+            ))}
+          </select>
+          <div className="muted small city-picker-tagline">{selected.tagline}</div>
+          {picker.note ? <p className="muted small city-picker-note">{picker.note}</p> : null}
         </div>
         <div className="title-buttons">
           {save ? (
             <button className="btn btn-primary btn-big" onClick={onContinue} autoFocus>
-              Carry on in {selected.shortName}
+              {picker.carryLabel}
             </button>
           ) : null}
           <button className={save ? 'btn btn-ghost' : 'btn btn-primary btn-big'} onClick={onNew} autoFocus={!save}>
-            {save ? 'New character' : cityById(selected.id).strings.moveIn}
+            {save ? picker.newLabel : cityById(selected.id).strings.moveIn}
           </button>
         </div>
         <AccountPanel compact />

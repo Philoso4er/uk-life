@@ -27,7 +27,7 @@ const dismiss = async () => {
 await page.goto(BASE + '/?debug=1');
 await page.evaluate(() => localStorage.clear());
 await page.reload(); await w(1200);
-await page.getByRole('radio', { name: /Manchester/ }).click(); await w(400);
+await page.getByLabel('Choose your city').selectOption('manchester'); await w(400);
 await btn(/Move to Manchester/).click(); await w(400);
 await page.getByLabel('Character name').fill('Dee');
 await btn(/Move to Manchester →/).click(); await w(1800);

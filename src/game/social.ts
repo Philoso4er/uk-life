@@ -225,6 +225,19 @@ export class SocialStore {
     if (p.liked && p.authorId !== this.me.id) this.sender?.({ t: 'like', id: newId(), from: this.me.id, post: postId, city: this.cityId });
     this.changed();
   }
+  /**
+   * Delete one of your own posts (or replies). Replies to a deleted
+   * top-level post go with it. Broadcasts so other players' feeds drop it
+   * too. Returns false when the post isn't yours / doesn't exist.
+   */
+  deletePost(postId: string): boolean {
+    const p = this.posts.find((x) => x.id === postId);
+    if (!p || p.authorId !== this.me.id) return false;
+    this.posts = this.posts.filter((x) => x.id !== postId && x.replyTo !== postId);
+    this.sender?.({ t: 'delete', id: newId(), from: this.me.id, post: postId, city: p.city ?? this.cityId });
+    this.changed();
+    return true;
+  }
   bumpLikes(postId: string, n = 1) {
     const p = this.posts.find((x) => x.id === postId);
     if (!p) return;
@@ -322,6 +335,14 @@ export class SocialStore {
       const p = this.posts.find((x) => x.id === m.post);
       if (p) {
         p.likes++;
+        this.changed();
+      }
+    } else if (m.t === 'delete') {
+      if ((m.city ?? 'peckwell') !== this.cityId) return;
+      const p = this.posts.find((x) => x.id === m.post);
+      // only the author can delete their post — never someone else's
+      if (p && p.authorId === m.from) {
+        this.posts = this.posts.filter((x) => x.id !== m.post && x.replyTo !== m.post);
         this.changed();
       }
     } else if (m.t === 'dm') {

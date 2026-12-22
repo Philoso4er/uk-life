@@ -42,6 +42,8 @@ export type WireAct = (typeof WIRE_ACTS)[number];
 export type SocialWire =
   | { t: 'post'; id: string; from: string; name: string; text: string; ts: number; replyTo?: string; avatar?: Avatar; city?: string }
   | { t: 'like'; id: string; from: string; post: string; city?: string }
+  /** author deletes their own post (receivers only honour it for the author's posts; old clients ignore it) */
+  | { t: 'delete'; id: string; from: string; post: string; city?: string }
   | { t: 'dm'; id: string; from: string; name: string; to: string; text: string; ts: number }
   /** a tap-to-interact action aimed at one player (to = their network id) */
   | { t: 'act'; id: string; from: string; name: string; to: string; kind: WireAct; n?: number; place?: string; city?: string }
@@ -117,6 +119,7 @@ export function sanitizeSocial(raw: unknown): SocialWire | null {
     return { t: 'post', id: m.id, from: m.from, name: cleanName(String(m.name ?? '')), text, ts, replyTo: okId(m.replyTo) ? m.replyTo : undefined, avatar: m.avatar ? sanitizeAvatar(m.avatar) : undefined, city: okId(m.city, 32) ? (m.city as string) : undefined };
   }
   if (m.t === 'like') return okId(m.post) ? { t: 'like', id: m.id, from: m.from, post: m.post, city: okId(m.city, 32) ? (m.city as string) : undefined } : null;
+  if (m.t === 'delete') return okId(m.post) ? { t: 'delete', id: m.id, from: m.from, post: m.post, city: okId(m.city, 32) ? (m.city as string) : undefined } : null;
   if (m.t === 'dm') {
     if (!okId(m.to)) return null;
     const text = cleanMessage(String(m.text ?? ''), MAX_DM);

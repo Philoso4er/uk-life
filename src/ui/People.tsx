@@ -80,15 +80,20 @@ export function RoomBar({ engine, snap, onOpen, onPerson }: { engine: Engine; sn
 export function HereSheet({ engine, snap, onClose, onPerson, onMenu, toast }: { engine: Engine; snap: Snapshot; onClose: () => void; onPerson: (p: PersonRef) => void; onMenu: () => void; toast: (t: string, tone?: 'good' | 'bad' | 'info') => void }) {
   const here = engine.hereNow();
   const [text, setText] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
   const logRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     logRef.current?.scrollTo({ top: 99999 });
   }, [snap.chatN]);
   const s = engine.save;
   const send = () => {
-    const err = engine.sayInRoom(text);
+    // uncontrolled field (IME-safe): read the DOM value, never write it mid-composition
+    const err = engine.sayInRoom(inputRef.current?.value ?? text);
     if (err) toast(err, 'bad');
-    else setText('');
+    else {
+      if (inputRef.current) inputRef.current.value = '';
+      setText('');
+    }
   };
   return (
     <Modal title={<>📍 {snap.scene?.title}</>} sub="Here now. Tap anyone to say hello." onClose={onClose} className="here-modal">
@@ -132,7 +137,7 @@ export function HereSheet({ engine, snap, onClose, onPerson, onMenu, toast }: { 
           send();
         }}
       >
-        <input value={text} maxLength={100} onChange={(e) => setText(e.target.value)} placeholder="Say something to the room…" aria-label="Say something to the room" />
+        <input ref={inputRef} defaultValue="" maxLength={100} onInput={(e) => setText(e.currentTarget.value)} placeholder="Say something to the room…" aria-label="Say something to the room" />
         <button className="btn btn-primary" disabled={!text.trim()}>
           Say
         </button>

@@ -321,6 +321,7 @@ function Today({ engine, snap, toast }: { engine: Engine; snap: Snapshot; toast:
 // ------------------------------------------------------------------ Natter (the feed)
 function Natter({ engine, social, onEvents, toast, openDM }: { engine: Engine; social: SocialSnapshot; onEvents: (ev: GameEvent[]) => void; toast: (t: string, tone?: 'good' | 'bad' | 'info') => void; openDM: (id: string) => void }) {
   const [text, setText] = useState('');
+  const composerRef = useRef<HTMLTextAreaElement>(null);
   const [replyTo, setReplyTo] = useState<string | null>(null);
   const [menu, setMenu] = useState<string | null>(null);
   const [limit, setLimit] = useState(25);
@@ -354,12 +355,26 @@ function Natter({ engine, social, onEvents, toast, openDM }: { engine: Engine; s
         className="composer"
         onSubmit={(e) => {
           e.preventDefault();
-          if (send(text)) setText('');
+          const raw = composerRef.current?.value ?? text;
+          if (send(raw)) {
+            if (composerRef.current) composerRef.current.value = '';
+            setText('');
+          }
         }}
       >
         <Face a={social.me} size={36} />
         <div className="composer-main">
-          <textarea value={text} onChange={(e) => setText(e.target.value.slice(0, MAX_POST))} placeholder={placeholder} rows={2} maxLength={MAX_POST} aria-label="New post" enterKeyHint="send" onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), send(text) && setText(''))} />
+          {/* uncontrolled on purpose: see the IME note above — the field owns its text */}
+          <textarea ref={composerRef} defaultValue="" onInput={(e) => setText(e.currentTarget.value)} placeholder={placeholder} rows={2} maxLength={MAX_POST} aria-label="New post" enterKeyHint="send" onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              const raw = e.currentTarget.value;
+              if (send(raw)) {
+                e.currentTarget.value = '';
+                setText('');
+              }
+            }
+          }} />
           <div className="composer-foot">
             <span className={'muted small' + (text.length > MAX_POST - 15 ? ' warn' : '')}>{MAX_POST - text.length}</span>
             <button className="btn btn-primary btn-small" disabled={!text.trim()}>
@@ -406,6 +421,8 @@ function Natter({ engine, social, onEvents, toast, openDM }: { engine: Engine; s
 
 function PostBody({ p, a, engine, menuOpen, setMenu, openDM, toast, onReply, replies = 0, small }: { p: Post; a: Author; engine: Engine; menuOpen: boolean; setMenu: (id: string | null) => void; openDM: (id: string) => void; toast: (t: string, tone?: 'good' | 'bad' | 'info') => void; onReply?: () => void; replies?: number; small?: boolean }) {
   const canDM = a.kind === 'npc' || a.kind === 'player';
+  const mine = a.kind === 'me';
+  const [confirmDelete, setConfirmDelete] = useState(false);
   return (
     <div className="post-body">
       <button className="face-btn" onClick={() => canDM && openDM(a.id)} aria-label={canDM ? `Message ${a.name}` : a.name} disabled={!canDM}>
@@ -418,39 +435,62 @@ function PostBody({ p, a, engine, menuOpen, setMenu, openDM, toast, onReply, rep
           <span className="muted">
             {a.handle} · {ago(p.ts)}
           </span>
-          {a.kind !== 'me' ? (
-            <button
-              className="post-more"
-              aria-label="More"
-              onClick={(e) => {
-                e.stopPropagation();
-                setMenu(menuOpen ? null : p.id);
-              }}
-            >
-              ⋯
-            </button>
-          ) : null}
+          <button
+            className="post-more"
+            aria-label="More"
+            onClick={(e) => {
+              e.stopPropagation();
+              setConfirmDelete(false);
+              setMenu(menuOpen ? null : p.id);
+            }}
+          >
+            ⋯
+          </button>
           {menuOpen ? (
             <div className="post-menu" onClick={(e) => e.stopPropagation()}>
-              {canDM ? <button onClick={() => (setMenu(null), openDM(a.id))}>✉️ Message {a.name.split(' ')[0]}</button> : null}
-              <button
-                onClick={() => {
-                  setMenu(null);
-                  engine.social.mute(a.id);
-                  toast(`Muted ${a.name}. Peace at last. (Unmute in Settings.)`, 'info');
-                }}
-              >
-                🔇 Mute {a.name.split(' ')[0]}
-              </button>
-              <button
-                onClick={() => {
-                  setMenu(null);
-                  engine.social.report('post', p.id);
-                  toast(`Reported and hidden. Thanks for keeping ${engine.city.shortName} nice.`, 'info');
-                }}
-              >
-                🚩 Report post
-              </button>
+              {mine ? (
+                confirmDelete ? (
+                  <>
+                    <button
+                      className="post-menu-danger"
+                      onClick={() => {
+                        setMenu(null);
+                        setConfirmDelete(false);
+                        if (engine.social.deletePost(p.id)) toast(p.replyTo ? 'Reply deleted.' : 'Post deleted. Gone from the feed.', 'info');
+                      }}
+                    >
+                      🗑️ Tap again to delete{p.replyTo ? '' : replies ? ` (and ${replies} ${replies === 1 ? 'reply' : 'replies'})` : ''}
+                    </button>
+                    <button onClick={() => setConfirmDelete(false)}>Keep it</button>
+                  </>
+                ) : (
+                  <button className="post-menu-danger" onClick={() => setConfirmDelete(true)}>
+                    🗑️ Delete {p.replyTo ? 'reply' : 'post'}
+                  </button>
+                )
+              ) : (
+                <>
+                  {canDM ? <button onClick={() => (setMenu(null), openDM(a.id))}>✉️ Message {a.name.split(' ')[0]}</button> : null}
+                  <button
+                    onClick={() => {
+                      setMenu(null);
+                      engine.social.mute(a.id);
+                      toast(`Muted ${a.name}. Peace at last. (Unmute in Settings.)`, 'info');
+                    }}
+                  >
+                    🔇 Mute {a.name.split(' ')[0]}
+                  </button>
+                  <button
+                    onClick={() => {
+                      setMenu(null);
+                      engine.social.report('post', p.id);
+                      toast(`Reported and hidden. Thanks for keeping ${engine.city.shortName} nice.`, 'info');
+                    }}
+                  >
+                    🚩 Report post
+                  </button>
+                </>
+              )}
             </div>
           ) : null}
         </div>
@@ -479,10 +519,14 @@ function ReplyBox({ to, onSend }: { to: string; onSend: (t: string) => boolean |
       className="reply-box"
       onSubmit={(e) => {
         e.preventDefault();
-        if (onSend(t)) setT('');
+        // uncontrolled field (IME-safe, as the composer): read the DOM value
+        if (onSend(ref.current?.value ?? t)) {
+          if (ref.current) ref.current.value = '';
+          setT('');
+        }
       }}
     >
-      <input ref={ref} value={t} onChange={(e) => setT(e.target.value.slice(0, MAX_POST))} placeholder={`Reply to ${to}…`} maxLength={MAX_POST} enterKeyHint="send" />
+      <input ref={ref} defaultValue="" onInput={(e) => setT(e.currentTarget.value)} placeholder={`Reply to ${to}…`} maxLength={MAX_POST} enterKeyHint="send" />
       <button className="btn btn-primary btn-small" disabled={!t.trim()}>
         Reply
       </button>
@@ -607,6 +651,7 @@ function ThreadHead({ peer, engine, toast, onGone }: { peer: Author; engine: Eng
 function Thread({ engine, social, peer, onEvents, toast }: { engine: Engine; social: SocialSnapshot; peer: Author; onEvents: (ev: GameEvent[]) => void; toast: (t: string, tone?: 'good' | 'bad' | 'info') => void }) {
   const th = social.threads.find((x) => x.peerId === peer.id);
   const [text, setText] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
   const end = useRef<HTMLDivElement>(null);
   const typing = (th?.typing ?? 0) > Date.now();
   useEffect(() => {
@@ -616,8 +661,10 @@ function Thread({ engine, social, peer, onEvents, toast }: { engine: Engine; soc
     end.current?.scrollIntoView({ block: 'end' });
   }, [th?.msgs.length, typing]);
   const send = () => {
-    const err = engine.social.dm(peer.id, text);
+    // uncontrolled field (IME-safe, as the composer): read the DOM value
+    const err = engine.social.dm(peer.id, inputRef.current?.value ?? text);
     if (err) return toast(err, 'bad');
+    if (inputRef.current) inputRef.current.value = '';
     setText('');
     const out: GameEvent[] = [];
     completeGoal(engine.save, 'dm', out);
@@ -666,7 +713,7 @@ function Thread({ engine, social, peer, onEvents, toast }: { engine: Engine; soc
             send();
           }}
         >
-          <input value={text} onChange={(e) => setText(e.target.value.slice(0, MAX_DM))} placeholder={`Message ${peer.name}`} maxLength={MAX_DM} enterKeyHint="send" aria-label="Message" />
+          <input ref={inputRef} defaultValue="" onInput={(e) => setText(e.currentTarget.value)} placeholder={`Message ${peer.name}`} maxLength={MAX_DM} enterKeyHint="send" aria-label="Message" />
           <button className="btn btn-primary" disabled={!text.trim()} aria-label="Send">
             ➤
           </button>

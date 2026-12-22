@@ -51,12 +51,12 @@ interface Slot {
 /** Where each local likes to be, by the (real London) clock. Outside these hours they're out and about. */
 export const SCHEDULE: Record<string, Slot[]> = {
   'Big Tel': [{ place: 'bookies', from: 12, to: 15 }, { place: 'pub', from: 17, to: 24 }],
-  'Auntie Bev': [{ place: 'laundry', from: 9, to: 11 }, { place: 'charity', from: 13, to: 15 }, { place: 'crumbs', from: 16, to: 17 }, { place: 'pub', from: 19, to: 21, days: [4, 5] }],
+  'Auntie Bev': [{ place: 'laundry', from: 9, to: 11 }, { place: 'charity', from: 13, to: 15 }, { place: 'peckrye-cafe', from: 15, to: 16 }, { place: 'crumbs', from: 16, to: 17 }, { place: 'pub', from: 19, to: 21, days: [4, 5] }],
   Tomasz: [{ place: 'kwik', from: 7, to: 8 }, { place: 'crumbs', from: 12, to: 13 }, { place: 'pub', from: 18, to: 20 }],
   Priya: [{ place: 'pret', from: 8, to: 10 }, { place: 'synergy', from: 10, to: 16, days: [0, 1, 2, 3, 4] }, { place: 'gym', from: 18, to: 19 }],
-  'Gary & dog': [{ place: 'kwik', from: 9, to: 10 }, { place: 'pub', from: 15, to: 18 }],
+  'Gary & dog': [{ place: 'kwik', from: 9, to: 10 }, { place: 'peckrye-cafe', from: 10, to: 12 }, { place: 'pub', from: 15, to: 18 }],
   'Josh (Fleecems)': [{ place: 'pret', from: 8, to: 9 }, { place: 'fleecems', from: 9, to: 18 }, { place: 'gym', from: 19, to: 20 }],
-  Nan: [{ place: 'crumbs', from: 7, to: 11 }, { place: 'charity', from: 11, to: 12 }, { place: 'library', from: 13, to: 16 }],
+  Nan: [{ place: 'crumbs', from: 7, to: 11 }, { place: 'charity', from: 11, to: 12 }, { place: 'library', from: 13, to: 16 }, { place: 'peckrye-books', from: 16, to: 17 }],
   Kev: [{ place: 'gym', from: 6, to: 9 }, { place: 'gym', from: 17, to: 19 }, { place: 'pfc', from: 21, to: 24 }],
   Siobhan: [{ place: 'pfc', from: 7, to: 8 }, { place: 'laundry', from: 10, to: 11 }, { place: 'barber', from: 14, to: 15 }, { place: 'pub', from: 20, to: 23 }],
   Femi: [{ place: 'barber', from: 11, to: 13 }, { place: 'pub', from: 19, to: 22 }, { place: 'pfc', from: 22, to: 24 }],
@@ -65,7 +65,7 @@ export const SCHEDULE: Record<string, Slot[]> = {
 };
 
 /** Places you can invite people to. */
-export const INVITE_PLACES = ['pub', 'crumbs', 'pret', 'gym', 'library'];
+export const INVITE_PLACES = ['pub', 'crumbs', 'pret', 'gym', 'library', 'peckrye-arms', 'peckrye-cafe'];
 export const invitePlacesFor = (city: CityDef = ACTIVE_CITY): string[] => city.npcs?.invitePlaces ?? INVITE_PLACES;
 
 const hash = (s: string) => {
@@ -504,6 +504,9 @@ const CHATTER: Record<string, string[]> = {
   fleecems: ['It’s going fast, so…', 'Does it have a window? Like, a real one?', 'Deposit’s how much??'],
   synergy: ['Can we circle back on that?', 'Who microwaved the fish?', 'Lunch-and-learn in the breakout space.'],
   garage: ['436 is running late. Shocking, I know.', 'Who’s on the night route?', 'Bus is on diversion. Via Wales.'],
+  'peckrye-arms': ['Roast on Sunday?', 'Rye! RYE. Drop it.', 'Quiz Tuesday, don’t forget.'],
+  'peckrye-cafe': ['Flat white, love?', 'Noticeboard says the fete’s Saturday.'],
+  'peckrye-chippy': ['Cod or haddock? Choose carefully.', 'Scraps on that?', 'Queue’s out the door, must be Friday.'],
 };
 const STAFF_LINES = ['Next please!', 'Who’s next?', 'Two minutes, love.', 'Card or cash?', 'You alright there?'];
 const VENUE_CHATTER: Record<string, string[]> = {

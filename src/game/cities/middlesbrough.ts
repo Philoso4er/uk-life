@@ -1,7 +1,8 @@
 // Middlesbrough — city #2, and the first real place. A stylised slice:
 // River Tees + Transporter Bridge + Riverside backdrop, station, Captain
 // Cook Square, Albert Road, Linthorpe Road, Tees Uni campus, Southfield
-// Road student houses and Albert Park. Business names are parodies
+// Road student houses, Albert Park, and (appended south of the park)
+// Linthorpe Village & Acklam-ish. Business names are parodies
 // (a letter changed, a word added); real streets/landmarks keep their names.
 // This is a fictional, virtual Middlesbrough for players — not affiliated
 // with any real business or institution named or parodied here.
@@ -9,7 +10,7 @@ import { T, type Billboard, type Building, type CityDef, type Furn, type Home, t
 import type { HomeId, JobId } from '../types';
 
 const W = 64;
-const H = 48;
+const H = 60; // 48 original rows + 12 appended southern rows (Linthorpe Village & Acklam-ish); existing coordinates never move
 
 const B = (b: Building) => b;
 
@@ -57,6 +58,16 @@ export const buildings: Building[] = [
   B({ id: 'dorman', name: 'Dorman-ish Museum', sign: 'DORMAN-ISH MUSEUM', kind: 'gallery', x: 34, y: 36, w: 7, h: 5, door: 3, facade: '#a9785a', roof: '#4a4140', signBg: '#28334a', signFg: '#f0e6d2', blurb: 'Local history, stuffed animals, and the story of iron and steel. Free, warm, quietly brilliant.' }),
   B({ id: 'terrace-boro1', name: 'Southfield Terrace', sign: '', kind: 'decor', venue: 'terrace', x: 42, y: 36, w: 5, h: 5, door: 2, facade: '#b5654a', roof: '#4f4545', signBg: '#000', signFg: '#fff', blurb: 'Student terrace. Bins out on the wrong day, every week, with confidence.' }),
   B({ id: 'terrace-boro2', name: 'Southfield Terrace', sign: '', kind: 'decor', venue: 'terrace', x: 48, y: 36, w: 5, h: 5, door: 2, facade: '#a85a45', roof: '#4f4545', signBg: '#000', signFg: '#fff', blurb: 'A sofa in the front garden. It has been there since freshers’ week. It lives there now.' }),
+
+  // ---- Linthorpe Village & Acklam-ish (appended district, south of Albert Park; north-facing) ----
+  B({ id: 'linthorpe-cafe', face: 'N', name: 'Linthorpe Village Café', sign: 'LINTHORPE VILLAGE CAFÉ', kind: 'cafe', x: 2, y: 50, w: 6, h: 5, door: 3, facade: '#7b1730', roof: '#4b4b52', signBg: '#7b1730', signFg: '#f6e7c1', awning: '#7b1730', blurb: 'Village café by the park gates. Flat whites, prams in formation, and a noticeboard that runs the whole village.' }),
+  B({ id: 'linthorpe-deli', face: 'N', name: 'Linthorpe-ish Deli & Grocer', sign: 'LINTHORPE-ISH DELI', kind: 'cornershop', x: 9, y: 50, w: 6, h: 5, door: 3, facade: '#2f8f4e', roof: '#55585e', signBg: '#14532d', signFg: '#ffffff', awning: '#2f8f4e', blurb: 'Sourdough, olives, emergency oat milk and a cheese counter with strong opinions about Wensleydale.' }),
+  B({ id: 'linthorpe-books', face: 'N', name: 'Linthorpe-ish Books & Charity', sign: 'BOOKS & CHARITY', kind: 'decor', venue: 'charity', x: 16, y: 50, w: 6, h: 5, door: 3, facade: '#3f8f6a', roof: '#57575d', signBg: '#ffffff', signFg: '#3f8f6a', blurb: 'Charity-shop gold: first editions, a wedding dress, and seventeen copies of The Da Vinci Code (Boro branch office).' }),
+  B({ id: 'linthorpe-arms', face: 'N', name: 'The Linthorpe-ish Arms', sign: 'LINTHORPE-ISH ARMS', kind: 'pub', x: 34, y: 50, w: 7, h: 5, door: 3, facade: '#4a2c14', roof: '#3d2b1f', signBg: '#2d1a0a', signFg: '#e4c46a', blurb: 'Leafy village local past the park gates. Sunday roasts, quiz Tuesdays, and a dog called Albert who runs the beer garden.' }),
+  B({ id: 'fade-linthorpe', face: 'N', name: 'Fade to Grey Barbers (Linthorpe)', sign: 'FADE TO GREY', kind: 'barber', x: 42, y: 50, w: 5, h: 5, door: 2, facade: '#20232a', roof: '#4e4e55', signBg: '#20232a', signFg: '#ffffff', awning: '#e23b3b', blurb: 'Skin fades and strong opinions about the Boro back four. Village branch, same opinions. New look: £12.' }),
+  B({ id: 'terrace-linth1', face: 'N', name: 'Linthorpe Village Terrace', sign: '', kind: 'decor', venue: 'terrace', x: 48, y: 50, w: 5, h: 5, door: 2, facade: '#b5654a', roof: '#4f4545', signBg: '#000', signFg: '#fff', blurb: 'Bay windows, a skip, and a house price that makes Southfield students go quiet.' }),
+  B({ id: 'terrace-linth2', face: 'N', name: 'Acklam-ish Terrace', sign: '', kind: 'decor', venue: 'terrace', x: 54, y: 50, w: 5, h: 5, door: 2, facade: '#c27a55', roof: '#4f4545', signBg: '#000', signFg: '#fff', blurb: 'Bikes in the hall, herbs on the step, bins out on the correct day. Show-offs.' }),
+  B({ id: 'kwik-linthorpe', face: 'N', name: 'Kwik Mart (Linthorpe Village)', sign: 'KWIK MART', kind: 'cornershop', x: 59, y: 50, w: 4, h: 5, door: 2, facade: '#2f8f4e', roof: '#55585e', signBg: '#d92b2b', signFg: '#ffffff', awning: '#2f8f4e', blurb: 'Corner shop for the leafy streets. Milk, bread, emergency garlic sauce.' }),
 ];
 
 const spot = (id: string, venue: VenueKind, name: string, x: number, y: number, emoji: string, blurb: string): Building => ({ id, name, sign: '', kind: 'spot', venue, x, y, w: 0, h: 0, door: 0, facade: '#000', roof: '#000', signBg: '#000', signFg: '#fff', blurb, emoji });
@@ -68,6 +79,9 @@ export const spots: Building[] = [
   spot('busstop', 'busstop', '36 Bus Stop', 33.4, 26.3, '🚌', 'Route 36: station, Albert Road, Linthorpe, Southfield, Albert Park. Every 8 minutes, allegedly.'),
   spot('pond', 'pond', 'Albert Park Lake', 11.5, 44.6, '🦆', 'Ducks, rowing boats in summer, and a swan with a criminal record. Peas, not bread.'),
   spot('bandstand', 'bandstand', 'Albert Park Bandstand', 51.5, 46.8, '🎸', 'Victorian bandstand by the lake. Five-a-side on the grass, jumpers for goalposts.'),
+  spot('busstop-linthorpe', 'busstop', '36 Bus Stop (Linthorpe Village)', 32.5, 49.4, '🚌', 'End of the line south. Leafy, calm, and the board still says 2 minutes. The board is an optimist.'),
+  spot('linthorpe-green', 'landmark', 'Linthorpe-ish Village Green', 10.5, 58.6, '🌳', 'Village green energy inside the town: cricket-ish, picnics, and one very confident squirrel.'),
+  spot('acklam-green', 'landmark', 'Acklam-ish Green', 46.5, 58.6, '🌿', 'Quiet green past the terraces: dog walkers, five-a-side, and the park gates in the distance.'),
 ];
 export const places: Building[] = [...buildings, ...spots];
 
@@ -78,6 +92,7 @@ export const billboards: Billboard[] = [
   { id: 'bb-uni', name: 'Campus Heart Panel', x: 19.5, y: 29.1, w: 5, h: 1.8, price: 39, footfall: '~8,000 students / week', blurb: 'Society stalls below, your brand above. Free pens not included.' },
   { id: 'bb-halls', name: 'Halls Rooftop', x: 50.5, y: 29.1, w: 5, h: 1.8, price: 45, footfall: '~6,000 residents / week', blurb: 'Visible from every en-suite window. They will see it. They will remember it.' },
   { id: 'bb-park', name: 'Albert Park Gate Panel', x: 54, y: 40.1, w: 5, h: 2, price: 55, footfall: '~10,000 dog walkers & joggers / week', blurb: 'At the park gate. Rain-proof, unlike everyone walking past it.' },
+  { id: 'bb-linthorpe', name: 'Linthorpe Village Panel', x: 44, y: 49.1, w: 5, h: 1.8, price: 42, footfall: '~7,000 café-goers & dog walkers / week', blurb: 'Over the village high street. Pram traffic alone justifies it.' },
 ];
 
 export const stations: Station[] = [
@@ -141,6 +156,22 @@ export const bandstand = { x: 50, y: 43, w: 4, h: 4 };
       if (dx * dx + dy * dy <= 1.05) tiles[idx(x, y)] = T.Water;
     }
   fill(bandstand.x, bandstand.y, bandstand.x + bandstand.w - 1, bandstand.y + bandstand.h - 1, T.Solid);
+  // ---- Linthorpe Village & Acklam-ish (appended rows 48–59; nothing above row 48 moves) ----
+  // The park's south path (row 47) is the gate: the village hangs off it, and
+  // Linthorpe Road's spine carries on south through the new district.
+  fill(0, 48, W - 1, 48, T.Path); // park south path / village green edge
+  fill(0, 49, W - 1, 49, T.Pave); // village high-street pavement (doors face north onto it)
+  fill(0, 55, W - 1, 55, T.Pave);
+  fill(0, 56, W - 1, 57, T.Road); // Acklam Road-ish
+  fill(0, 58, W - 1, 58, T.Pave);
+  fill(0, 59, W - 1, 59, T.Grass); // village green / Acklam-ish green edge
+  fill(29, 48, 29, 58, T.Pave); // Linthorpe Road spine continues south
+  fill(32, 48, 32, 58, T.Pave);
+  fill(30, 49, 31, 58, T.Road);
+  fill(29, 56, 32, 57, T.Road);
+  fill(23, 50, 28, 54, T.Plaza); // village market square west of the spine
+  fill(0, 50, 1, 54, T.Pave);
+  fill(63, 50, 63, 54, T.Pave);
   // Buildings
   for (const b of buildings) fill(b.x, b.y, b.x + b.w - 1, b.y + b.h - 1, T.Building);
   // Billboard legs at Captain Cook Square
@@ -161,6 +192,8 @@ export const bandstand = { x: 50, y: 43, w: 4, h: 4 };
   ];
   parkTrees.forEach(([x, y]) => addTree(x, y, 0.8 + ((x * 7 + y) % 3) * 0.1));
   [56, 59, 62].forEach((x) => addTree(x, 38, 0.7));
+  [2, 6, 14, 20, 26, 38, 44, 52, 58, 62].forEach((x) => addTree(x, 59, 0.85));
+  addTree(22, 52, 0.7);
 
   for (let x = 3; x < W; x += 7) {
     if (x < 29 || x > 32) {
@@ -168,10 +201,12 @@ export const bandstand = { x: 50, y: 43, w: 4, h: 4 };
       lamps.push({ x: x + 3.5, y: 13.7 });
       lamps.push({ x: x + 0.5, y: 26.3 });
       lamps.push({ x: x + 3.5, y: 35.3 });
+      lamps.push({ x: x + 0.5, y: 49.3 });
+      lamps.push({ x: x + 3.5, y: 58.3 });
     }
   }
   [[25.5, 19.2], [31, 24], [31, 33], [14, 44], [51, 44]].forEach(([x, y]) => lamps.push({ x, y }));
-  benches.push({ x: 23, y: 19.4 }, { x: 14, y: 20.4 }, { x: 20, y: 44 }, { x: 44, y: 45.6 }, { x: 56, y: 44 }, { x: 31, y: 38 });
+  benches.push({ x: 23, y: 19.4 }, { x: 14, y: 20.4 }, { x: 20, y: 44 }, { x: 44, y: 45.6 }, { x: 56, y: 44 }, { x: 31, y: 38 }, { x: 12, y: 58.4 }, { x: 46, y: 58.4 }, { x: 20, y: 48.4 });
 })();
 
 const doorFront = (b: Building) => (b.kind === 'spot' ? { x: b.x, y: b.y } : { x: b.x + b.door + 0.5, y: b.face === 'N' ? b.y - 0.55 : b.y + b.h + 0.55 });
@@ -182,6 +217,7 @@ export const deliveryDoors: { name: string; x: number; y: number }[] = [
   ...buildings.filter((b) => b.kind === 'home' || b.id.startsWith('terrace') || b.kind === 'uni').map((b) => ({ name: b.name.replace("Dan's sofa · ", ''), ...doorFront(b) })),
   { name: 'Albert Park bench', x: 44, y: 45.4 },
   { name: 'The library steps', ...doorFront(buildingById('central-library')) },
+  { name: 'Linthorpe Village green bench', x: 10, y: 58.4 },
 ];
 
 export const NPC_SPOTS = [
@@ -211,12 +247,15 @@ export const JOBS: Partial<Record<JobId, Job>> = {
 export const ROADS = [
   { y0: 11, y1: 13, lanes: [{ y: 11.5, dir: 1 as const }, { y: 12.5, dir: -1 as const }] },
   { y0: 27, y1: 29, lanes: [{ y: 27.5, dir: 1 as const }, { y: 28.5, dir: -1 as const }] },
+  { y0: 56, y1: 58, lanes: [{ y: 56.5, dir: 1 as const }, { y: 57.5, dir: -1 as const }] },
 ];
 export const ZEBRAS = [
   { x0: 14, x1: 16, road: 0 },
   { x0: 44, x1: 46, road: 0 },
   { x0: 14, x1: 16, road: 1 },
   { x0: 44, x1: 46, road: 1 },
+  { x0: 14, x1: 16, road: 2 },
+  { x0: 44, x1: 46, road: 2 },
 ];
 
 // ------------------------------------------------------------------ the cast
@@ -324,7 +363,7 @@ export const MIDDLESBROUGH: CityDef = {
   tagline: 'Parmos, the Transporter, Linthorpe Road. £3.50 pints.',
   size: { w: W, h: H },
   travelFare: BORO_FARE,
-  park: { x0: 0, y0: 42, x1: W - 1, y1: H - 1 },
+  park: { x0: 0, y0: 42, x1: W - 1, y1: 48 }, // Albert Park only; the village south of row 48 is not park
   tiles,
   buildings,
   spots,
@@ -344,8 +383,8 @@ export const MIDDLESBROUGH: CityDef = {
   traffic: {
     roads: ROADS,
     zebras: ZEBRAS,
-    crossStreet: { x0: 29, x1: 32, kerbRows: [10, 13, 19, 20, 26, 29, 35, 41], minY: 4 },
-    pavementRows: [4, 10, 13, 19, 20, 26, 29, 35, 41],
+    crossStreet: { x0: 29, x1: 32, kerbRows: [10, 13, 19, 20, 26, 29, 35, 41, 49, 55, 58], minY: 4 },
+    pavementRows: [4, 10, 13, 19, 20, 26, 29, 35, 41, 49, 55, 58],
   },
   economy: { pint: 3.5, fare: BORO_FARE, currencyLabel: 'bus pass', rentScale: 0.55 },
   strings: {
@@ -372,6 +411,8 @@ export const MIDDLESBROUGH: CityDef = {
       { x: 14, y: 29.7, text: 'TEES UNI' },
       { x: 16, y: 35.7, text: 'SOUTHFIELD ROAD' },
       { x: 44, y: 44.2, text: 'ALBERT PARK' },
+      { x: 14, y: 49.7, text: 'LINTHORPE VILLAGE' },
+      { x: 46, y: 58.7, text: 'ACKLAM-ISH', size: 10 },
     ],
   },
   fakeAds: [
@@ -381,6 +422,7 @@ export const MIDDLESBROUGH: CityDef = {
     { head: 'SU TERRACE-ISH', sub: 'Pints £3.50 · quiz Tuesdays', bg: ['#12304f', '#0b1f33'], fg: '#ffd23f' },
     { head: 'PUREGRIND 24/7', sub: 'Student deal · squat rack not included', bg: ['#ff6a00', '#cc5500'], fg: '#111111' },
     { head: 'BORO COUNCIL-ISH', sub: 'Bin day is Tuesday. Probably.', bg: ['#1f3b2c', '#14271c'], fg: '#e9f5e1' },
+    { head: 'LINTHORPE VILLAGE CAFÉ', sub: 'Flat whites by the park gates', bg: ['#7b1730', '#551021'], fg: '#f6e7c1' },
   ],
   guide: { bakery: 'crumbs-boro', jobcentre: 'jobcentre-boro', pub: 'su-terrace', bakeryName: 'Crumbs & Co.', pubName: 'The SU Terrace-ish' },
   busStops: [
@@ -390,6 +432,8 @@ export const MIDDLESBROUGH: CityDef = {
     { id: 'southfield-house', name: 'Southfield Road', note: 'Student houses, Dan’s sofa' },
     { id: 'pond', name: 'Albert Park', note: 'Lake, bandstand, ducks' },
     { id: 'bus-station', name: 'Boro Bus Station', note: 'End of the line. Cheers drive.' },
+    { id: 'busstop-linthorpe', name: 'Linthorpe Village', note: 'Leafy south, past Albert Park' },
+    { id: 'linthorpe-arms', name: 'Linthorpe Village high street', note: 'Café, deli, the Arms' },
   ],
   stories: [
     { id: 'matchday', emoji: '🏟️', title: 'Matchday Week', blurb: 'Boro at home on Saturday. The Riverside will be loud, the pubs fuller, and Big Tel unbearable. Social plans pay extra this week.', bonusCat: 'social', bonus: 3 },
@@ -416,6 +460,7 @@ export const MIDDLESBROUGH: CityDef = {
   interiorFlavour: {
     'su-terrace': pubInterior('The SU Terrace-ish', 'Sarah', 'SU bar lead', 'female', 'Runs the SU bar and three societies. Quiz Tuesday is her Super Bowl.', 'PINTS £3.50 · QUIZ TUE', 'Parmo'),
     swatters: pubInterior('The Swatters-ish Arms', 'Tel', 'Landlord', 'male', 'Big Tel of Teesside. Season ticket, strong opinions, soft spot for regulars.', 'UP THE BORO', 'Pat'),
+    'linthorpe-arms': pubInterior('The Linthorpe-ish Arms', 'Marj', 'Landlady', 'female', 'Leafy village local, Sunday roasts, and Albert the dog in the beer garden.', 'ROASTS · QUIZ TUE', 'Albert'),
     'boro-station': { staff: [{ name: 'Announcer', role: 'Station staff', gender: 'female', at: [5.5, 3.45], face: 'down', bio: 'Knows every delay before the board does.' }] },
     'bus-station': { staff: [{ name: 'Brenda', role: 'Depot lead', gender: 'female', at: [5.5, 3.45], face: 'down', bio: 'Drives the 36. Cheers drive is her love language.' }] },
     'fleecems-boro': { staff: [{ name: 'Josh', role: 'Lettings agent', gender: 'male', at: [5.5, 3.45], face: 'down', bio: 'Deceptively spacious is a term of art.' }] },
@@ -450,20 +495,20 @@ export const MIDDLESBROUGH: CityDef = {
       'Matchday traffic round the Riverside. Worth it. Still moaning.',
     ],
     schedule: {
-      'Big Tel of Teesside': [{ from: 9, to: 12, place: 'captain-cook' }, { from: 12, to: 17, place: 'swatters' }, { from: 17, to: 23, place: 'swatters' }],
+      'Big Tel of Teesside': [{ from: 9, to: 12, place: 'captain-cook' }, { from: 15, to: 17, place: 'linthorpe-arms' }, { from: 12, to: 17, place: 'swatters' }, { from: 17, to: 23, place: 'swatters' }],
       'Auntie Bev (Boro)': [{ from: 9, to: 13, place: 'captain-cook' }, { from: 13, to: 17, place: 'crumbs-boro' }, { from: 17, to: 20, place: 'pond' }],
       'Parmo Pete': [{ from: 11, to: 23, place: 'parmo-palace' }],
       'Dissertation Dan': [{ from: 10, to: 18, place: 'uni-library' }, { from: 18, to: 22, place: 'southfield-house' }],
       'Society Sarah': [{ from: 10, to: 17, place: 'campus-heart' }, { from: 17, to: 23, place: 'su-terrace' }],
-      'Smoggie Sue': [{ from: 10, to: 14, place: 'dorman' }, { from: 14, to: 18, place: 'captain-cook' }],
+      'Smoggie Sue': [{ from: 10, to: 14, place: 'dorman' }, { from: 14, to: 18, place: 'captain-cook' }, { from: 18, to: 20, place: 'linthorpe-green' }],
       'Gym Kev (Boro)': [{ from: 6, to: 10, place: 'puregrind-boro' }, { from: 17, to: 21, place: 'puregrind-boro' }],
-      'Nurse Siobhan': [{ from: 8, to: 12, place: 'pond' }, { from: 12, to: 16, place: 'crumbs-boro' }],
+      'Nurse Siobhan': [{ from: 8, to: 12, place: 'pond' }, { from: 12, to: 16, place: 'crumbs-boro' }, { from: 16, to: 18, place: 'linthorpe-cafe' }],
       'Josh (Fleecems Boro)': [{ from: 9, to: 17, place: 'fleecems-boro' }, { from: 17, to: 19, place: 'southfield-share' }],
       Mei: [{ from: 10, to: 16, place: 'uni-library' }, { from: 16, to: 19, place: 'campus-heart' }],
       'Bus Driver Brenda': [{ from: 7, to: 15, place: 'bus-station' }, { from: 15, to: 17, place: 'busstop' }],
       'Posh Rupert (placement)': [{ from: 9, to: 17, place: 'synergy-tees' }, { from: 17, to: 22, place: 'su-terrace' }],
     },
-    invitePlaces: ['su-terrace', 'crumbs-boro', 'pret-boro', 'puregrind-boro', 'uni-library'],
+    invitePlaces: ['su-terrace', 'crumbs-boro', 'pret-boro', 'puregrind-boro', 'uni-library', 'linthorpe-arms', 'linthorpe-cafe'],
     about: {
       'Big Tel of Teesside': ['Season ticket since I was nine. Riverside, home and away. Seagulls owe me chips.'],
       'Auntie Bev (Boro)': ['I know Boro like the back of my hand, love. Square, park, parmo — that’s the holy trinity.'],
@@ -501,6 +546,9 @@ export const MIDDLESBROUGH: CityDef = {
       mima: ['“It’s about the Tees, apparently.”', '“Free heating though.”'],
       'boro-station': ['“Darlington train’s delayed. Obviously.”', '“Mind the seagulls.”'],
       'bus-station': ['“Does this go to town?”', '“Cheers drive.”'],
+      'linthorpe-arms': ['“Roast on Sunday?”', '“Albert is in the beer garden again.”'],
+      'linthorpe-cafe': ['“Flat white, love?”', '“Noticeboard says the fete’s Saturday.”'],
+      'linthorpe-books': ['“Seventeen copies. Seventeen.”', '“That wedding dress is £8, you know.”'],
     },
     ladderWorth: {
       'Big Tel of Teesside': 850, 'Auntie Bev (Boro)': 2400, 'Parmo Pete': 5200, 'Dissertation Dan': 180,

@@ -40,7 +40,7 @@ const enter = async (x, y, re, name) => {
 await page.goto(BASE + '/?debug=1');
 await page.evaluate(() => localStorage.clear());
 await page.reload(); await w(1200);
-await page.getByRole('radio', { name: /Middlesbrough/ }).click(); await w(500);
+await page.getByLabel('Choose your city').selectOption('middlesbrough'); await w(500);
 await shot('boro-01-title');
 await btn(/Move to Middlesbrough/).click(); await w(400);
 await page.getByLabel('Character name').fill('Dee');

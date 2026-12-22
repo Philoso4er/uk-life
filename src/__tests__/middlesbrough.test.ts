@@ -22,9 +22,22 @@ describe('Middlesbrough city def', () => {
     expect(B.channel).not.toBe(PECKWELL.channel);
   });
 
-  it('has 30 venues, spawn at the station, Boro economy', () => {
+  it('has 38 venues, spawn at the station, Boro economy', () => {
     const venues = B.buildings.filter((b) => b.kind !== 'home');
-    expect(venues.length).toBe(30);
+    expect(venues.length).toBe(38);
+    // Append-only expansion: original 64×48 slice plus Linthorpe Village &
+    // Acklam-ish rows south of Albert Park. No pre-expansion coordinate
+    // moved, so saved pos/posByCity values stay valid.
+    expect(B.size).toEqual({ w: 64, h: 60 });
+    expect(B.buildings.find((b) => b.id === 'boro-station')).toMatchObject({ x: 2, y: 5 });
+    expect(B.buildings.find((b) => b.id === 'parmo-palace')).toMatchObject({ x: 2, y: 21 });
+    expect(B.buildings.find((b) => b.id === 'southfield-house')).toMatchObject({ x: 2, y: 36 });
+    expect(B.spots.find((x) => x.id === 'pond')).toMatchObject({ x: 11.5, y: 44.6 });
+    expect(B.spots.find((x) => x.id === 'bandstand')).toMatchObject({ x: 51.5, y: 46.8 });
+    for (const id of ['linthorpe-cafe', 'linthorpe-deli', 'linthorpe-books', 'linthorpe-arms', 'fade-linthorpe', 'terrace-linth1', 'terrace-linth2', 'kwik-linthorpe'])
+      expect(B.buildings.find((b) => b.id === id)?.y, id).toBeGreaterThanOrEqual(48);
+    expect(B.spots.map((x) => x.id)).toContain('busstop-linthorpe');
+    expect(B.spots.map((x) => x.id)).toContain('linthorpe-green');
     expect(B.spawn).toEqual(doorFrontOf(B.buildings.find((b) => b.id === 'boro-station')!));
     expect(B.economy.pint).toBe(3.5);
     expect(B.economy.currencyLabel).toBe('bus pass');
@@ -66,9 +79,14 @@ describe('Middlesbrough city def', () => {
     expect(actionsFor('uni-library', undefined, B).length).toBeGreaterThan(0);
     expect(actionsFor('mima', undefined, B).length).toBeGreaterThan(0);
     const interiors = interiorsForCity(B);
-    for (const id of ['parmo-palace', 'uni-library', 'mima', 'su-terrace', 'boro-station', 'bus-station'])
+    for (const id of ['parmo-palace', 'uni-library', 'mima', 'su-terrace', 'boro-station', 'bus-station', 'linthorpe-arms', 'linthorpe-cafe', 'linthorpe-books'])
       expect(interiors[id], id).toBeTruthy();
     expect(interiors['su-terrace'].staff[0].name).toBe('Sarah');
+    expect(interiors['linthorpe-arms'].staff[0].name).toBe('Marj');
+    // every place has something to do, new district included (terraces ring doorbells)
+    for (const p of B.places) expect(actionsFor(p.id, p.kind, B).length, p.id).toBeGreaterThan(0);
+    expect(actionsFor('terrace-linth1', 'decor', B).map((a) => a.id)).toContain('bell-linth1');
+    expect(actionsFor('terrace-linth2', 'decor', B).map((a) => a.id)).toContain('bell-linth2');
   });
 
   it('NPCs live in Boro too: cast, schedules and invites resolve', () => {
@@ -100,5 +118,7 @@ describe('Middlesbrough city def', () => {
     const base = { id: 'a.1', name: 'Al', avatar: {}, x: 6, y: 10, city: 'middlesbrough' };
     expect(sanitizePlayer(base)!.city).toBe('middlesbrough');
     expect(sanitizePlayer({ ...base, x: B.size.w + 1 })).toBeNull();
+    expect(sanitizePlayer({ ...base, y: 58 })!.y).toBe(58); // appended Linthorpe rows are legal positions
+    expect(sanitizePlayer({ ...base, y: B.size.h + 1 })).toBeNull();
   });
 });

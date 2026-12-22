@@ -108,6 +108,6 @@ describe('a busy street', () => {
     expect(crossings).toBeGreaterThan(3);
     // traffic still flows
     expect(vs.some((v) => v.cur > 1)).toBe(true);
-    expect(ROADS.length).toBe(2);
+    expect(ROADS.length).toBe(3); // Albion Road, High Street, Peckwell Rye-ish road
   }, 30_000); // 4 simulated minutes; ~5s wall-clock, flaky at the 5s default under parallel load
 });

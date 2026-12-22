@@ -7,7 +7,7 @@ import { T, type Billboard, type Building, type CityDef, type Home, type Job, ty
 import type { HomeId, JobId } from '../types';
 
 const W = 60;
-const H = 46;
+const H = 58; // 46 original rows + 12 appended southern rows (Peckwell Rye-ish & the second high street); existing coordinates never move
 
 const B = (b: Building) => b;
 
@@ -45,15 +45,28 @@ export const buildings: Building[] = [
   B({ id: 'terrace3', name: 'Inkerman Terrace', sign: '', kind: 'decor', venue: 'terrace', x: 11, y: 31, w: 5, h: 5, door: 2, facade: '#a85a45', roof: '#4f4545', signBg: '#000', signFg: '#fff', blurb: 'Loft conversion in progress since the last general election.' }),
   B({ id: 'gym', name: 'PureGrind 24/7 Gym', sign: 'PUREGRIND 24/7', kind: 'gym', x: 16, y: 31, w: 5, h: 5, door: 2, facade: '#2b2d33', roof: '#4f4545', signBg: '#ff6a00', signFg: '#111111', blurb: 'Converted end-of-terrace. Open 24/7. The squat rack has been occupied by the same man since January.' }),
   B({ id: 'common', name: 'Peckwell Common', sign: 'PECKWELL COMMON', kind: 'tube', tube: 'common', x: 14, y: 38, w: 7, h: 4, door: 3, facade: '#a8382f', roof: '#3a3a3a', signBg: '#ffffff', signFg: '#1d3f9a', blurb: 'Underground station by the park. The escalator has been "under repair" for a generation.' }),
+
+  // ---- Peckwell Rye-ish & the second high street (appended district, south of the Common; north-facing) ----
+  B({ id: 'peckrye-cafe', face: 'N', name: 'Rye-ish Corner Café', sign: 'RYE-ISH CAFÉ', kind: 'cafe', x: 1, y: 48, w: 5, h: 5, door: 2, facade: '#7b1730', roof: '#4b4b52', signBg: '#7b1730', signFg: '#f6e7c1', awning: '#7b1730', blurb: 'Second-high-street café. Flat whites, prams in formation, laptops writing the next big thing.' }),
+  B({ id: 'peckrye-books', face: 'N', name: 'Rye-ish Books & Charity', sign: 'BOOKS & CHARITY', kind: 'decor', venue: 'charity', x: 7, y: 48, w: 5, h: 5, door: 2, facade: '#3f8f6a', roof: '#57575d', signBg: '#ffffff', signFg: '#3f8f6a', blurb: 'Charity-shop gold: first editions, a wedding dress, and a jumper that definitely belonged to a lecturer.' }),
+  B({ id: 'peckrye-deli', face: 'N', name: 'Rye-ish Deli & Grocer', sign: 'RYE-ISH DELI', kind: 'cornershop', x: 13, y: 48, w: 5, h: 5, door: 2, facade: '#2f8f4e', roof: '#55585e', signBg: '#14532d', signFg: '#ffffff', awning: '#2f8f4e', blurb: 'Sourdough, olives, emergency oat milk and a cheese counter with strong opinions.' }),
+  B({ id: 'spin-peckrye', face: 'N', name: 'Spin City Launderette (Rye-ish)', sign: 'SPIN CITY LAUNDERETTE', kind: 'decor', venue: 'launderette', x: 18, y: 48, w: 4, h: 5, door: 2, facade: '#4aa3c7', roof: '#5a5d63', signBg: '#ffffff', signFg: '#1b6d8f', blurb: 'One machine works. The other is “resting”. Inkerman Terrace makes the pilgrimage.' }),
+  B({ id: 'peckrye-arms', face: 'N', name: 'The Rye-ish Arms', sign: 'RYE-ISH ARMS', kind: 'pub', x: 34, y: 48, w: 7, h: 5, door: 3, facade: '#4a2c14', roof: '#3d2b1f', signBg: '#2d1a0a', signFg: '#e4c46a', blurb: 'Leafy local past the Common. Sunday roasts, quiz Tuesdays, and a dog called Rye who runs the beer garden.' }),
+  B({ id: 'peckrye-chippy', face: 'N', name: 'Rye-ish Chippy', sign: 'RYE-ISH CHIPPY', kind: 'takeaway', venue: 'chippy', x: 42, y: 48, w: 6, h: 5, door: 3, facade: '#0e4d64', roof: '#55555c', signBg: '#0e4d64', signFg: '#ffd23f', awning: '#ffd23f', blurb: 'Cod, chips, scraps if you ask nicely. Friday queue out the door, as is law.' }),
+  B({ id: 'terrace-peckrye1', face: 'N', name: 'Rye-ish Terrace', sign: '', kind: 'decor', venue: 'terrace', x: 49, y: 48, w: 5, h: 5, door: 2, facade: '#b5654a', roof: '#4f4545', signBg: '#000', signFg: '#fff', blurb: 'Bay windows, a skip, and a house price that makes Inkerman Terrace go quiet.' }),
+  B({ id: 'terrace-peckrye2', face: 'N', name: 'Rye-ish Terrace', sign: '', kind: 'decor', venue: 'terrace', x: 54, y: 48, w: 5, h: 5, door: 2, facade: '#c27a55', roof: '#4f4545', signBg: '#000', signFg: '#fff', blurb: 'Bikes in the hall, herbs on the step, bins out on the correct day. Show-offs.' }),
 ];
 
 /** Things you can use that aren't buildings: park bits and the bus stop. Not drawn by the prerender. */
-const spot = (id: VenueKind, name: string, x: number, y: number, emoji: string, blurb: string): Building => ({ id, name, sign: '', kind: 'spot', venue: id, x, y, w: 0, h: 0, door: 0, facade: '#000', roof: '#000', signBg: '#000', signFg: '#fff', blurb, emoji });
+const spot = (id: string, venue: VenueKind, name: string, x: number, y: number, emoji: string, blurb: string): Building => ({ id, name, sign: '', kind: 'spot', venue, x, y, w: 0, h: 0, door: 0, facade: '#000', roof: '#000', signBg: '#000', signFg: '#fff', blurb, emoji });
 export const spots: Building[] = [
-  spot('pond', 'The Duck Pond', 42.5, 33.25, '🦆', 'Ducks, a trolley, and a swan with a criminal record. A sign says “Please don’t feed the ducks bread”. Everyone does.'),
-  spot('bandstand', 'The Bandstand', 54, 39.7, '🎸', 'Victorian bandstand. Currently hosting a man called Tez and his acoustic guitar.'),
-  spot('allotments', 'Peckwell Allotments', 6.5, 37.35, '🥕', 'Waiting list: 14 years. Marrows the size of toddlers. Nan is in charge, unofficially.'),
-  spot('busstop', '436 Bus Stop', 46.2, 19.3, '🚌', 'Route 436. Every 8 minutes, or three at once after 40 minutes. Sometimes both.'),
+  spot('pond', 'pond', 'The Duck Pond', 42.5, 33.25, '🦆', 'Ducks, a trolley, and a swan with a criminal record. A sign says “Please don’t feed the ducks bread”. Everyone does.'),
+  spot('bandstand', 'bandstand', 'The Bandstand', 54, 39.7, '🎸', 'Victorian bandstand. Currently hosting a man called Tez and his acoustic guitar.'),
+  spot('allotments', 'allotments', 'Peckwell Allotments', 6.5, 37.35, '🥕', 'Waiting list: 14 years. Marrows the size of toddlers. Nan is in charge, unofficially.'),
+  spot('busstop', 'busstop', '436 Bus Stop', 46.2, 19.3, '🚌', 'Route 436. Every 8 minutes, or three at once after 40 minutes. Sometimes both.'),
+  spot('busstop-peckrye', 'busstop', '436 Bus Stop (Peckwell Rye-ish)', 28.5, 47.4, '🚌', 'End of the line south. Leafy, calm, and the board still says 2 minutes. The board is an optimist.'),
+  spot('peckrye-green', 'landmark', 'Peckwell Rye-ish Green', 10.5, 56.6, '🌳', 'The Rye: cricket-ish, picnics, dog walkers, and one very confident squirrel.'),
+  spot('peckrye-common-edge', 'landmark', 'Rye-ish Common Edge', 44.5, 56.6, '🌿', 'Quiet green past the terraces. The Common in the distance, chippy behind you. Sorted.'),
 ];
 export const places: Building[] = [];
 
@@ -64,6 +77,7 @@ export const billboards: Billboard[] = [
   { id: 'bb-pub', name: 'Leaky Brolly Gable', x: 41.5, y: 12.2, w: 4, h: 1.9, price: 59, footfall: '~7,500 pint-holders / week', blurb: 'Visible from the beer garden and the smoking area, which is the same place.' },
   { id: 'bb-garage', name: 'Bus Garage Mega-Panel', x: 13, y: 26, w: 7, h: 1.9, price: 79, footfall: '~12,000 bus passengers / week', blurb: 'Every bus in Peckwell drives past it. Twice. Slowly.' },
   { id: 'bb-park', name: 'Common Gate 48-Sheet', x: 49.5, y: 25.2, w: 5, h: 2.2, price: 69, footfall: '~10,000 dog walkers & joggers / week', blurb: 'Freestanding at the park gate. Rain-proof, unlike everyone walking past it.' },
+  { id: 'bb-peckrye', name: 'Rye-ish High Street Panel', x: 42, y: 47.1, w: 5, h: 1.8, price: 55, footfall: '~9,000 café-goers & dog walkers / week', blurb: 'Over the second high street. Pram traffic alone justifies it.' },
 ];
 
 export const stations: Station[] = [
@@ -134,6 +148,22 @@ export const bandstand = { x: 52, y: 35, w: 4, h: 4 };
       if (dx * dx + dy * dy <= 1.05) tiles[idx(x, y)] = T.Water;
     }
   fill(bandstand.x, bandstand.y, bandstand.x + bandstand.w - 1, bandstand.y + bandstand.h - 1, T.Solid);
+  // ---- Peckwell Rye-ish (appended rows 46–57; nothing above row 46 moves) ----
+  // The Common's south paths and Station Approach carry on into the district.
+  fill(0, 46, W - 1, 46, T.Path); // Common south path / Rye green edge
+  fill(0, 47, W - 1, 47, T.Pave); // second-high-street pavement (doors face north onto it)
+  fill(0, 53, W - 1, 53, T.Pave);
+  fill(0, 54, W - 1, 55, T.Road); // Peckwell Rye-ish road
+  fill(0, 56, W - 1, 56, T.Pave);
+  fill(0, 57, W - 1, 57, T.Grass); // Rye green edge
+  fill(22, 46, 22, 56, T.Pave); // Station Approach spine continues south
+  fill(25, 46, 25, 56, T.Pave);
+  fill(23, 47, 24, 56, T.Road);
+  fill(22, 54, 25, 55, T.Road);
+  fill(26, 48, 32, 52, T.Plaza); // Rye market square east of the spine
+  fill(0, 48, 0, 52, T.Pave);
+  fill(59, 48, 59, 52, T.Pave);
+  fill(22, 57, 25, 57, T.Path); // spine tails off into the Rye green
   // Buildings
   for (const b of buildings) fill(b.x, b.y, b.x + b.w - 1, b.y + b.h - 1, T.Building);
   // Billboard legs at the park gate
@@ -157,6 +187,8 @@ export const bandstand = { x: 52, y: 35, w: 4, h: 4 };
   [0, 21].forEach((x) => addTree(x, 30, 0.6));
   [12].forEach((x) => addTree(x, 40, 0.7));
   [2, 7, 11, 17, 21].forEach((x) => addTree(x, 45, 0.7));
+  [2, 6, 14, 20, 28, 36, 44, 50, 56].forEach((x) => addTree(x, 57, 0.85));
+  addTree(33, 50, 0.7);
 
   for (let x = 3; x < W; x += 7) {
     if (x < 22 || x > 25) {
@@ -166,7 +198,13 @@ export const bandstand = { x: 52, y: 35, w: 4, h: 4 };
   }
   [4, 16, 30, 45, 56].forEach((x) => lamps.push({ x: x + 0.5, y: 9.3 }));
   [[33.5, 35], [48.5, 36], [33.5, 42]].forEach(([x, y]) => lamps.push({ x, y }));
-  benches.push({ x: 35, y: 33 }, { x: 44, y: 33 }, { x: 50, y: 39 }, { x: 37, y: 41.5 }, { x: 47, y: 26.6 }, { x: 56, y: 26.6 });
+  for (let x = 3; x < W; x += 7) {
+    if (x < 22 || x > 25) {
+      lamps.push({ x: x + 0.5, y: 47.3 });
+      lamps.push({ x: x + 3.5, y: 56.3 });
+    }
+  }
+  benches.push({ x: 35, y: 33 }, { x: 44, y: 33 }, { x: 50, y: 39 }, { x: 37, y: 41.5 }, { x: 47, y: 26.6 }, { x: 56, y: 26.6 }, { x: 12, y: 56.4 }, { x: 44, y: 56.4 }, { x: 18, y: 46.4 });
 })();
 
 export const isSolid = (tx: number, ty: number) => {
@@ -178,7 +216,7 @@ export const isSolid = (tx: number, ty: number) => {
 /** Pavement point in front of a building's door, in tile units. */
 export const doorFront = (b: Building) => (b.kind === 'spot' ? { x: b.x, y: b.y } : { x: b.x + b.door + 0.5, y: b.face === 'N' ? b.y - 0.55 : b.y + b.h + 0.55 });
 
-export const PARK = { x0: 26, y0: 31, x1: W, y1: H };
+export const PARK = { x0: 26, y0: 31, x1: W, y1: 46 }; // the Common only; the Rye south of row 46 is not park
 export const inPark = (x: number, y: number) => x >= PARK.x0 && x < PARK.x1 && y >= PARK.y0 && y < PARK.y1;
 
 export const SPAWN = doorFront(buildings[0]);
@@ -192,6 +230,7 @@ export const deliveryDoors: { name: string; x: number; y: number }[] = [
   { name: 'Bandstand (a man called Tez)', x: 54, y: 39.6 },
   { name: 'Park bench by the pond', x: 44, y: 33.4 },
   { name: 'The library steps', ...doorFront(buildingById('library')) },
+  { name: 'Peckwell Rye-ish green bench', x: 10, y: 56.4 },
 ];
 
 export const NPC_SPOTS = [
@@ -221,11 +260,14 @@ export const JOBS: Partial<Record<JobId, Job>> = {
 export const ROADS = [
   { y0: 10, y1: 12, lanes: [{ y: 10.5, dir: 1 as const }, { y: 11.5, dir: -1 as const }] },
   { y0: 20, y1: 22, lanes: [{ y: 20.5, dir: 1 as const }, { y: 21.5, dir: -1 as const }] },
+  { y0: 54, y1: 56, lanes: [{ y: 54.5, dir: 1 as const }, { y: 55.5, dir: -1 as const }] },
 ];
 export const ZEBRAS = [
   { x0: 10, x1: 12, road: 1 },
   { x0: 30, x1: 32, road: 1 },
   { x0: 29, x1: 31, road: 0 },
+  { x0: 12, x1: 14, road: 2 },
+  { x0: 42, x1: 44, road: 2 },
 ];
 
 // ------------------------------------------------------------------ the city
@@ -256,8 +298,8 @@ export const PECKWELL: CityDef = {
     zebras: ZEBRAS,
     // The cross street (Station Approach) has no through traffic; the junction
     // mouths line up with the main roads' pavements.
-    crossStreet: { x0: 23, x1: 25, kerbRows: [9, 12, 18, 19, 22, 23, 28], minY: 3 },
-    pavementRows: [9, 12, 18, 19, 22, 23],
+    crossStreet: { x0: 23, x1: 25, kerbRows: [9, 12, 18, 19, 22, 23, 28, 47, 53, 56], minY: 3 },
+    pavementRows: [9, 12, 18, 19, 22, 23, 47, 53, 56],
   },
   homes: HOMES,
   jobs: JOBS as Record<JobId, Job>, // completed by withCareers() in the registry
@@ -270,6 +312,33 @@ export const PECKWELL: CityDef = {
     feedPlaceholders: ['What’s happening in Peckwell?', 'Moan about the weather…', 'Rate today’s sausage roll…', 'Tell the 436 how you feel…'],
   },
   channel: 'uklife:peckwell',
+  backdrop: {
+    labels: [
+      { x: 14, y: 9.75, text: 'ALBION ROAD' },
+      { x: 14, y: 19.7, text: 'PECKWELL HIGH STREET' },
+      { x: 44, y: 32.7, text: 'PECKWELL COMMON' },
+      { x: 10, y: 36.7, text: 'INKERMAN TERRACE' },
+      { x: 12, y: 47.7, text: 'PECKWELL RYE-ISH' },
+      { x: 44, y: 56.7, text: 'THE RYE', size: 10 },
+    ],
+  },
+  fakeAds: [
+    { head: 'CRUMBS & CO.', sub: 'Warm ones. Every morning. Probably.', bg: ['#26498c', '#1b3568'], fg: '#ffd23f' },
+    { head: 'RIDE THE 436', sub: 'It goes to Peckwell. Eventually.', bg: ['#c8102e', '#8f0b21'], fg: '#ffffff' },
+    { head: 'FLEECEMS', sub: 'Deceptively spacious. Book a viewing.', bg: ['#7a1fa2', '#55136f'], fg: '#ffffff' },
+    { head: 'LEAKY BROLLY', sub: 'Quiz Tuesdays. Clive judges silently.', bg: ['#1e3a2b', '#122619'], fg: '#e4c46a' },
+    { head: 'PUREGRIND 24/7', sub: 'Squat rack still occupied. Join anyway.', bg: ['#ff6a00', '#c24e00'], fg: '#141414' },
+    { head: 'PECKWELL COUNCIL', sub: 'Bin day is Thursday. This week.', bg: ['#e8e4d8', '#cfc9b8'], fg: '#28334a' },
+    { head: 'RYE-ISH CHIPPY', sub: 'Cod, chips, scraps. Friday queue law.', bg: ['#0e4d64', '#093344'], fg: '#ffd23f' },
+  ],
+  busStops: [
+    { id: 'albion', name: 'Albion Road', note: 'Up by the Overground and the posh flats.' },
+    { id: 'pond', name: 'Peckwell Common (pond)', note: 'Ducks. Swan. Trolley.' },
+    { id: 'allotments', name: 'Inkerman Allotments', note: 'Nan’s turf. Mind the marrows.' },
+    { id: 'common', name: 'Peckwell Common station', note: 'The far end of the park.' },
+    { id: 'busstop-peckrye', name: 'Peckwell Rye-ish', note: 'Leafy south, past the Common' },
+    { id: 'peckrye-arms', name: 'Rye-ish high street', note: 'Café, chippy, the Arms' },
+  ],
   guide: { bakery: 'crumbs', jobcentre: 'jobcentre', pub: 'pub', bakeryName: 'Crumbs & Co.', pubName: 'The Leaky Brolly' },
   // Peckwell's local layer over the shared venue templates.
   actionFlavour: {
@@ -282,6 +351,7 @@ export const PECKWELL: CityDef = {
   },
   interiorFlavour: {
     charity: { title: 'Second Chances' },
+    'peckrye-arms': { title: 'The Rye-ish Arms', staff: [{ name: 'Mo', role: 'Landlady', gender: 'female', at: [5.5, 3.45], face: 'down', bio: 'Leafy local, Sunday roasts, and Rye the dog in the beer garden.' }] },
     gym: { title: 'PureGrind 24/7' },
     albion: { trimC: '#e8732a' },
   },

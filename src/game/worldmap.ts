@@ -31,6 +31,7 @@ const META: Record<string, Omit<WorldNode, keyof CityOption>> = {
       { name: 'Peckwell Broadway', rect: { x: 0, y: 13, w: 60, h: 11 }, blurb: 'Station, Crumbs, the high street and the 436.' },
       { name: 'Peckwell Common', rect: { x: 34, y: 24, w: 26, h: 22 }, blurb: 'Pond, bandstand and one criminal swan.' },
       { name: 'Inkerman Terrace', rect: { x: 0, y: 24, w: 34, h: 22 }, blurb: 'Terraces, allotments, bins and Nan’s marrows.' },
+      { name: 'Peckwell Rye-ish', rect: { x: 0, y: 46, w: 60, h: 12 }, blurb: 'Second high street, chippy and the Rye green.' },
     ],
   },
   middlesbrough: {
@@ -43,6 +44,7 @@ const META: Record<string, Omit<WorldNode, keyof CityOption>> = {
       { name: 'Linthorpe Road', rect: { x: 0, y: 24, w: 34, h: 14 }, blurb: 'Parmos, takeaways and student essentials.' },
       { name: 'Tees Uni', rect: { x: 34, y: 24, w: 30, h: 14 }, blurb: 'Campus, library, SU and deadline week.' },
       { name: 'Albert Park', rect: { x: 0, y: 38, w: 64, h: 10 }, blurb: 'Lake, bandstand and a slower pace.' },
+      { name: 'Linthorpe Village & Acklam-ish', rect: { x: 0, y: 48, w: 64, h: 12 }, blurb: 'Leafy village high street past the park gates.' },
     ],
   },
   manchester: {

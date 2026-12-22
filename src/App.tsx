@@ -14,7 +14,8 @@ type Screen = 'title' | 'create' | 'game';
 export default function App() {
   const [save, setSave] = useState<SaveState | null>(() => loadSave());
   const [screen, setScreen] = useState<Screen>('title');
-  const [cityId, setCityId] = useState<string>(() => (save && isKnownCity(save.city) ? save.city : ACTIVE_CITY.id));
+  // Peckwell is the default selection; the picker spells out when carry-on means travelling there
+  const [cityId, setCityId] = useState<string>(ACTIVE_CITY.id);
   const [saveEpoch, setSaveEpoch] = useState(0);
   useEffect(() => {
     track('app_open', { returning: !!save });

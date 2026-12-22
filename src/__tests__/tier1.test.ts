@@ -22,7 +22,7 @@ describe('tier1 billboards', () => {
   it('every slot has an in-world fake ad, none say YOUR AD HERE', () => {
     for (const bb of ACTIVE_CITY.billboards) {
       const ad = fakeAdFor(bb);
-      expect(FAKE_ADS).toContain(ad);
+      expect(ACTIVE_CITY.fakeAds ?? FAKE_ADS).toContain(ad);
       expect(ad.head).not.toContain('YOUR AD');
     }
   });

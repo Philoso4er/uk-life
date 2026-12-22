@@ -2,8 +2,8 @@
 
 ## Why
 
-Playable cities are slices (Peckwell 60×46, Middlesbrough 64×48, Manchester
-was 64×48). On their own they can feel small, especially next to games that
+Playable cities are slices (Peckwell was 60×46, Middlesbrough and
+Manchester were 64×48; all six are now 58–60 rows tall). On their own they can feel small, especially next to games that
 show a whole city at once. Two different levers fix the *feeling* of scale:
 
 1. **Zoom out** — a UK map that shows every city, where it sits, who's there,
@@ -119,18 +119,26 @@ point into. That makes the *direction* of growth the whole safety story:
 
 ## Suggested order from here
 
-1. **Hartlepool, Sunderland, London** (already queued) — build them at
-   64×60 from day one with the district structure in `worldmap.ts`, so they
-   never need the append treatment.
-2. **Middlesbrough south**: Linthorpe village / Acklam-ish strip below
-   Albert Park (rows 48–59), same template as Manchester. Boro's park is
-   already the south edge, so the district hangs off the park gates.
-3. **Peckwell south-east**: extend beyond the Common (rows 46–57) —
-   Peckwell Rye-ish + a second high street. Peckwell is the smallest map
-   (60×46) and the starter city, so it gains the most feel per row.
+1. ~~**Hartlepool, Sunderland, London**~~ — done: all three built at 64×60
+   from day one with the district structure in `worldmap.ts`.
+2. ~~**Middlesbrough south**~~ — done: **Linthorpe Village & Acklam-ish**
+   appended below Albert Park (64×48 → 64×60, rows 48–59), hanging off the
+   park's south path with Linthorpe Road's spine carried through: village
+   café, deli, books & charity, the Linthorpe-ish Arms, Fade to Grey branch,
+   two terraces, Kwik Mart, village market square, Acklam Road-ish traffic
+   with zebras, 36 bus stop, village/Acklam greens, billboard + fake ad.
+3. ~~**Peckwell south-east**~~ — done: **Peckwell Rye-ish** beyond the
+   Common (60×46 → 60×58, rows 46–57), a second high street off Station
+   Approach: Rye-ish café, books & charity, deli, Spin City branch, the
+   Rye-ish Arms, Rye-ish Chippy, two terraces, Rye market square, Rye road
+   traffic with zebras, 436 bus stop, Rye green, billboard + fake ad.
+   Peckwell was the smallest map and the starter city, so it gained the
+   most feel per row. Every playable city is now 58–60 rows tall.
 4. **Manchester east/west** only if it stays the flagship: columns are
    append-only too (x 64–79), but the tram spine and cross-street logic
-   assume a centred spine — budget extra care there.
+   assume a centred spine — budget extra care there. Same applies to any
+   further south appends (rows 60+ / 58+) in the other cities: the template
+   is proven three times now, so the cost is content, not engineering.
 5. Revisit **interior district maps** (building-level minimap) only if
    players get lost; the city minimap + district names should carry it.
 
