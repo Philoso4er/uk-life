@@ -56,9 +56,9 @@ describe('billboard enquiry + reservations', () => {
 
 describe('landing/SEO + legal pages', () => {
   const read = (f: string) => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
-  it('index has six-city title, OG/Twitter, canonical, JSON-LD, noscript', () => {
+  it('index has seven-city title, OG/Twitter, canonical, JSON-LD, noscript', () => {
     const html = read('index.html');
-    for (const city of ['Peckwell', 'Middlesbrough', 'Manchester', 'Hartlepool', 'Sunderland', 'London']) expect(html).toContain(city);
+    for (const city of ['Peckwell', 'Middlesbrough', 'Manchester', 'Hartlepool', 'Sunderland', 'London', 'Lagos']) expect(html).toContain(city);
     for (const needle of ['og:image', 'twitter:card', 'rel="canonical"', 'application/ld+json', '<noscript>', '/privacy.html', '/terms.html']) expect(html).toContain(needle);
     expect(fs.existsSync(new URL('../../public/og.png', import.meta.url))).toBe(true);
     expect(read('public/robots.txt')).toContain('sitemap.xml');

@@ -3049,6 +3049,8 @@ kbd {
 .rail-link { stroke: rgba(255,255,255,.48); stroke-width: .45; stroke-dasharray: 1.4 1.1; }
 .rail-link.soon { stroke: rgba(255,255,255,.24); }
 .rail-link.active { stroke: #ffd23f; stroke-width: .9; stroke-dasharray: none; }
+.flight-link { stroke: rgba(255,210,63,.65); stroke-dasharray: 2.2 1.4; }
+.world-view-toggle { display: flex; gap: 8px; margin-bottom: 10px; }
 .uk-region { fill: rgba(255,255,255,.48); font-size: 3.1px; font-weight: 800; letter-spacing: .18em; text-anchor: middle; }
 .world-node {
   position: absolute;

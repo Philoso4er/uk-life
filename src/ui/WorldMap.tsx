@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { T, type CityDef, type Point } from '../game/city';
-import { INTERCITY_FARE, money } from '../game/economy';
-import { RAIL_LINKS, WORLD_NODES, districtFor, journeyLabel, nodeCity, worldNode, type WorldNode } from '../game/worldmap';
+import { intercityFare, isFlight, money } from '../game/economy';
+import { FLIGHT_LINKS, RAIL_LINKS, WORLD_NODES, districtFor, journeyLabel, nodeCity, worldNode, type WorldNode } from '../game/worldmap';
 import { Modal } from './Dialogs';
 
 // Stylised Great Britain + Northern Ireland silhouette, hand-drawn for the
@@ -10,6 +10,10 @@ import { Modal } from './Dialogs';
 const GB_PATH =
   'M38 4 L46 2 L52 7 L50 13 L56 16 L54 22 L59 25 L62 31 L66 34 L64 40 L67 46 L65 54 L68 60 L66 68 L70 74 L66 82 L61 86 L57 92 L50 90 L45 94 L39 90 L35 94 L30 88 L34 82 L28 78 L31 71 L25 67 L29 60 L24 54 L29 47 L25 40 L31 34 L28 27 L34 21 L31 14 L37 10 Z';
 const NI_PATH = 'M12 34 L20 31 L24 36 L21 43 L14 44 L10 39 Z';
+// Stylised world view (Europe + Africa), same hand-drawn spirit: UK cities
+// cluster at the top, Lagos sits on the West African coast. Not to scale.
+const EUROPE_PATH = 'M30 22 L42 14 L58 12 L70 18 L74 28 L64 34 L54 32 L48 38 L40 34 L30 32 Z';
+const AFRICA_PATH = 'M34 44 L52 40 L66 46 L70 58 L62 76 L52 90 L44 82 L38 66 L32 54 Z';
 
 function CityMinimap({ city, playerPos, showPlayer }: { city: CityDef; playerPos: Point; showPlayer: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
@@ -110,6 +114,7 @@ export function WorldMap({
   onClose: () => void;
 }) {
   const [selectedId, setSelectedId] = useState(currentCityId);
+  const [view, setView] = useState<'uk' | 'world'>(worldNode(currentCityId).scope);
   const selected: WorldNode = worldNode(selectedId);
   const city = nodeCity(selected);
   const here = selected.id === currentCityId;
@@ -122,40 +127,62 @@ export function WorldMap({
     return 'Offline';
   };
   const currentDistrict = districtFor(currentCityId, playerPos);
-  const canTravel = selected.available && !here && balance >= INTERCITY_FARE && !travelBlocked;
+  const fare = intercityFare(currentCityId, selected.id);
+  const flight = isFlight(currentCityId, selected.id);
+  const canTravel = selected.available && !here && balance >= fare && !travelBlocked;
+  const visibleNodes = view === 'uk' ? WORLD_NODES.filter((n) => n.scope === 'uk') : WORLD_NODES;
+  const posOf = (n: WorldNode) => (view === 'uk' ? n.map : n.world);
 
   return (
     <Modal
-      title="🗺️ UK Life map"
+      title="🗺️ UK Life map — UK & world"
       sub={`You are in ${worldNode(currentCityId).name}${currentDistrict ? ` · ${currentDistrict.name}` : ''}. One character, every city.`}
       onClose={onClose}
       className="world-map-modal"
     >
-      <div className="world-map" role="group" aria-label="Map of the United Kingdom with UK Life cities">
+      <div className="world-view-toggle" role="group" aria-label="Map view">
+        <button className={'btn btn-small' + (view === 'uk' ? ' btn-primary' : ' btn-ghost')} aria-pressed={view === 'uk'} onClick={() => setView('uk')}>🇬🇧 UK</button>
+        <button className={'btn btn-small' + (view === 'world' ? ' btn-primary' : ' btn-ghost')} aria-pressed={view === 'world'} onClick={() => setView('world')}>🌍 World</button>
+      </div>
+      <div className="world-map" role="group" aria-label={view === 'uk' ? 'Map of the United Kingdom with UK Life cities' : 'World map with UK Life cities including Lagos'}>
         <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden>
-          <path d={NI_PATH} className="uk-land uk-land-ni" />
-          <path d={GB_PATH} className="uk-land" />
-          {RAIL_LINKS.map(([a, b]) => {
-            const na = worldNode(a);
-            const nb = worldNode(b);
-            const active = (a === currentCityId && b === selectedId) || (b === currentCityId && a === selectedId);
-            return (
-              <line
-                key={`${a}-${b}`}
-                x1={na.map.x}
-                y1={na.map.y}
-                x2={nb.map.x}
-                y2={nb.map.y}
-                className={'rail-link' + (active ? ' active' : '') + (!na.available || !nb.available ? ' soon' : '')}
-              />
-            );
-          })}
-          <text x="43" y="18" className="uk-region">SCOTLAND</text>
-          <text x="34" y="62" className="uk-region">WALES</text>
-          <text x="52" y="58" className="uk-region">ENGLAND</text>
-          <text x="7" y="50" className="uk-region">NI</text>
+          {view === 'uk' ? (
+            <>
+              <path d={NI_PATH} className="uk-land uk-land-ni" />
+              <path d={GB_PATH} className="uk-land" />
+              {RAIL_LINKS.map(([a, b]) => {
+                const na = worldNode(a);
+                const nb = worldNode(b);
+                const active = (a === currentCityId && b === selectedId) || (b === currentCityId && a === selectedId);
+                return (
+                  <line key={`${a}-${b}`} x1={na.map.x} y1={na.map.y} x2={nb.map.x} y2={nb.map.y}
+                    className={'rail-link' + (active ? ' active' : '') + (!na.available || !nb.available ? ' soon' : '')} />
+                );
+              })}
+              <text x="43" y="18" className="uk-region">SCOTLAND</text>
+              <text x="34" y="62" className="uk-region">WALES</text>
+              <text x="52" y="58" className="uk-region">ENGLAND</text>
+              <text x="7" y="50" className="uk-region">NI</text>
+            </>
+          ) : (
+            <>
+              <path d={EUROPE_PATH} className="uk-land" />
+              <path d={AFRICA_PATH} className="uk-land uk-land-ni" />
+              {FLIGHT_LINKS.map(([a, b]) => {
+                const na = worldNode(a);
+                const nb = worldNode(b);
+                const active = (a === currentCityId && b === selectedId) || (b === currentCityId && a === selectedId);
+                return (
+                  <line key={`${a}-${b}`} x1={na.world.x} y1={na.world.y} x2={nb.world.x} y2={nb.world.y}
+                    className={'rail-link flight-link' + (active ? ' active' : '')} />
+                );
+              })}
+              <text x="50" y="10" className="uk-region">EUROPE</text>
+              <text x="52" y="52" className="uk-region">AFRICA</text>
+            </>
+          )}
         </svg>
-        {WORLD_NODES.map((n) => (
+        {visibleNodes.map((n) => (
           <button
             key={n.id}
             className={
@@ -163,9 +190,9 @@ export function WorldMap({
               (n.id === selectedId ? ' selected' : '') +
               (n.id === currentCityId ? ' here' : '') +
               (!n.available ? ' soon' : '') +
-              (n.map.x >= 55 ? ' east' : '')
+              (posOf(n).x >= 55 ? ' east' : '')
             }
-            style={{ left: `${n.map.x}%`, top: `${n.map.y}%` }}
+            style={{ left: `${posOf(n).x}%`, top: `${posOf(n).y}%` }}
             onClick={() => setSelectedId(n.id)}
             aria-pressed={n.id === selectedId}
             aria-label={`${n.name}, ${countLabel(n)}${n.id === currentCityId ? ', you are here' : ''}`}
@@ -207,10 +234,10 @@ export function WorldMap({
         {!here && selected.available ? (
           <>
             <button className="btn btn-primary wide" disabled={!canTravel} onClick={() => onTravel(selected.id)}>
-              🚆 Travel to {selected.shortName} · {money(INTERCITY_FARE)} · {journeyLabel(currentCityId, selected.id)}
+              {flight ? '✈️ Fly' : '🚆 Travel'} to {selected.shortName} · {money(fare)} · {journeyLabel(currentCityId, selected.id)}
             </button>
             {travelBlocked ? <p className="warn">{travelBlocked}</p> : null}
-            {!travelBlocked && balance < INTERCITY_FARE ? <p className="warn">Advance single is {money(INTERCITY_FARE)}. The ticket machine is judging your balance.</p> : null}
+            {!travelBlocked && balance < fare ? <p className="warn">{flight ? 'Flight' : 'Advance single'} is {money(fare)}. The ticket machine is judging your balance.</p> : null}
             <p className="muted small">Your home, job and exact spot in {worldNode(currentCityId).shortName} will be waiting when you come back. Rent still bills every city on Monday.</p>
           </>
         ) : null}

@@ -1,8 +1,9 @@
-// The zoomed-out UK: where each city sits, what districts it contains, and
-// how the rail routes join up. This is deliberately a stylised game map, not
-// a geographic dataset — positions are hand-placed so the country reads at a
-// glance on a phone, Peckwell (fictional, south-London-ish) sits just beside
-// the real London to come, and no third-party map data is involved.
+// The zoomed-out map: where each city sits, what districts it contains, and
+// how the routes join up. This is deliberately a stylised game map, not a
+// geographic dataset — positions are hand-placed so it reads at a glance on
+// a phone, Peckwell (fictional, south-London-ish) sits just beside the real
+// London, Lagos (the first global city) sits on the world view south of
+// the UK, and no third-party map data is involved.
 import { CITY_OPTIONS, cityById, isKnownCity, type CityOption } from './cities';
 import type { Point, Rect } from './city';
 
@@ -14,8 +15,12 @@ export interface District {
 }
 
 export interface WorldNode extends CityOption {
-  /** position on the stylised UK map, 0–100 in both axes */
+  /** position on the stylised UK map, 0–100 in both axes (UK cities) */
   map: Point;
+  /** 'uk' cities draw on the UK view; 'world' cities (Lagos) on the global view */
+  scope: 'uk' | 'world';
+  /** position on the stylised world view, 0–100 in both axes */
+  world: Point;
   region: string;
   landmark: string;
   districts: District[];
@@ -24,6 +29,7 @@ export interface WorldNode extends CityOption {
 const META: Record<string, Omit<WorldNode, keyof CityOption>> = {
   peckwell: {
     map: { x: 55, y: 83 },
+    scope: 'uk', world: { x: 42, y: 33 },
     region: 'Fictional London',
     landmark: 'Peckwell Broadway & the Common',
     districts: [
@@ -36,6 +42,7 @@ const META: Record<string, Omit<WorldNode, keyof CityOption>> = {
   },
   middlesbrough: {
     map: { x: 58, y: 38 },
+    scope: 'uk', world: { x: 52, y: 25 },
     region: 'Teesside',
     landmark: 'Transporter Bridge',
     districts: [
@@ -49,6 +56,7 @@ const META: Record<string, Omit<WorldNode, keyof CityOption>> = {
   },
   manchester: {
     map: { x: 44, y: 50 },
+    scope: 'uk', world: { x: 41, y: 27 },
     region: 'Greater Manchester',
     landmark: 'Piccadilly & the trams',
     districts: [
@@ -64,6 +72,7 @@ const META: Record<string, Omit<WorldNode, keyof CityOption>> = {
   },
   hartlepool: {
     map: { x: 60, y: 31.5 },
+    scope: 'uk', world: { x: 53, y: 22 },
     region: 'County Durham coast',
     landmark: 'Marina & the monkey legend',
     districts: [
@@ -77,6 +86,7 @@ const META: Record<string, Omit<WorldNode, keyof CityOption>> = {
   },
   sunderland: {
     map: { x: 63, y: 25 },
+    scope: 'uk', world: { x: 55, y: 19 },
     region: 'Wearside',
     landmark: 'Wear bridges & Roker',
     districts: [
@@ -90,6 +100,7 @@ const META: Record<string, Omit<WorldNode, keyof CityOption>> = {
   },
   london: {
     map: { x: 63, y: 73 },
+    scope: 'uk', world: { x: 51, y: 32 },
     region: 'Capital',
     landmark: 'Shard-ish & Rye Lane',
     districts: [
@@ -101,13 +112,30 @@ const META: Record<string, Omit<WorldNode, keyof CityOption>> = {
       { name: 'The Rye', rect: { x: 0, y: 48, w: 64, h: 12 }, blurb: 'Park, pub, barbers and chicken after.' },
     ],
   },
+  lagos: {
+    map: { x: 50, y: 50 },
+    scope: 'world',
+    world: { x: 47, y: 62 },
+    region: 'Nigeria · global expansion',
+    landmark: 'Lagoon & Third Mainland-ish Bridge',
+    districts: [
+      { name: 'Lagoon & Lekki-ish', rect: { x: 0, y: 0, w: 64, h: 14 }, blurb: 'Lagos Lagoon, Third Mainland-ish Bridge, Oshodi-ish Interchange and go-slow, obviously.' },
+      { name: 'Yaba-ish Tech Hub', rect: { x: 0, y: 14, w: 64, h: 7 }, blurb: 'Startups, Computer Village-ish, barbers and pitch decks.' },
+      { name: 'Markets & Suya', rect: { x: 0, y: 21, w: 64, h: 8 }, blurb: 'Balogun-ish market, Chickeez wings, Mama Put-ish jollof and suya.' },
+      { name: 'Surulere-ish & Lekki Homes', rect: { x: 0, y: 29, w: 64, h: 13 }, blurb: 'Terraces, Unilag-ish and the danfo across Lagos-ish.' },
+      { name: 'Freedom Park-ish', rect: { x: 0, y: 42, w: 64, h: 6 }, blurb: 'Pond ducks, bandstand and goats.' },
+      { name: 'Ikeja-ish', rect: { x: 0, y: 48, w: 64, h: 12 }, blurb: 'Park, parlour, barbers and chicken after.' },
+    ],
+  },
 };
 
-/** Every place on the UK map, playable and coming soon, in registry order. */
+/** Every place on the map, playable and coming soon, in registry order. */
 export const WORLD_NODES: WorldNode[] = CITY_OPTIONS.map((c) => ({
   ...c,
   ...(META[c.id] ?? {
     map: { x: 50, y: 50 },
+    scope: 'uk' as const,
+    world: { x: 50, y: 50 },
     region: 'United Kingdom',
     landmark: c.tagline,
     districts: [{ name: c.shortName, blurb: c.tagline }],
@@ -126,12 +154,20 @@ export const RAIL_LINKS: [string, string][] = [
   ['peckwell', 'london'],
 ];
 
+/** Flight links drawn on the world view (global expansion). */
+export const FLIGHT_LINKS: [string, string][] = [
+  ['london', 'lagos'],
+  ['peckwell', 'lagos'],
+];
+
 /**
  * Compressed in-fiction journey time. The fare stays the flat advance single
  * everywhere (economy decision); this only sets expectations on the map.
  */
 export function journeyMins(fromId: string, toId: string): number {
   if (fromId === toId) return 0;
+  // Global expansion: UK <-> Lagos is a flight, not an advance single.
+  if ((fromId === 'lagos') !== (toId === 'lagos')) return 390; // ~6h30, compressed
   const a = worldNode(fromId).map;
   const b = worldNode(toId).map;
   const d = Math.hypot(a.x - b.x, a.y - b.y);

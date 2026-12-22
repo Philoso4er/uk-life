@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Engine, type Snapshot } from '../game/engine';
-import { INTERCITY_FARE, goalsFor, SAVE_KEY, completeGoal, finishShift, gainMoodlet, levelPay, money, shiftAvailability, shiftPay, writeSave, type GameEvent } from '../game/economy';
+import { intercityFare, isFlight, goalsFor, SAVE_KEY, completeGoal, finishShift, gainMoodlet, levelPay, money, shiftAvailability, shiftPay, writeSave, type GameEvent } from '../game/economy';
 import { buildingIn, doorFrontOf, type Billboard, type Building } from '../game/city';
 import { cityById } from '../game/cities';
 import { MOODLETS, effectiveMood, moodPayMult, passTime } from '../game/needs';
@@ -513,13 +513,17 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
   };
   const travelCity = (destId: string) => {
     const dest = cityById(destId);
-    if (dest.id === city.id || s.money < INTERCITY_FARE || !onTravelCity || snap.delivery) return;
+    const fare = intercityFare(city.id, dest.id);
+    if (dest.id === city.id || s.money < fare || !onTravelCity || snap.delivery) return;
     setWorldMapOpen(false);
-    s.money = Math.round((s.money - INTERCITY_FARE) * 100) / 100;
-    passTime(s, 170, { raining: false, outdoors: false }); // 2h50, compressed
+    s.money = Math.round((s.money - fare) * 100) / 100;
+    const flight = isFlight(city.id, dest.id);
+    passTime(s, flight ? 390 : 170, { raining: false, outdoors: false }); // compressed journey
     sfx.chime();
     setDialog(null);
-    setTravel({ icon: '🚆', text: `The train to ${dest.name}. A trolley, a warm white wine, and somebody's phone on speaker…` });
+    setTravel(flight
+      ? { icon: '✈️', text: `The flight to ${dest.name}. A tiny pretzel, a warm white wine, and somebody's phone on speaker…` }
+      : { icon: '🚆', text: `The train to ${dest.name}. A trolley, a warm white wine, and somebody's phone on speaker…` });
     writeSave(s);
     setTimeout(() => onTravelCity(dest.id), 1600); // App switches the save + remounts Game there
   };

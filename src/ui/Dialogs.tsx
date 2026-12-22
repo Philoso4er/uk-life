@@ -1,5 +1,5 @@
 
-import { INTERCITY_FARE, jobTitle, levelPay, money, shiftAvailability } from '../game/economy';
+import { intercityFare, isFlight, jobTitle, levelPay, money, shiftAvailability } from '../game/economy';
 import { ACTIVE_CITY, CITY_OPTIONS } from '../game/cities';
 import { journeyLabel } from '../game/worldmap';
 import type { CityDef } from '../game/city';
@@ -181,7 +181,7 @@ export function TravelList({
       {snap.oyster < fare ? <p className="warn">The barrier beeps at you. “SEEK ASSISTANCE.” Top up at {city.id === 'peckwell' ? 'Kwik Mart' : 'the corner shop'}.</p> : null}
       <div className="section-label">🚆 Further afield</div>
       {onOpenWorldMap ? (
-        <button className="btn btn-ghost wide" onClick={onOpenWorldMap}>🗺️ See the UK map, districts & who’s where</button>
+        <button className="btn btn-ghost wide" onClick={onOpenWorldMap}>🗺️ See the map, districts & who’s where</button>
       ) : null}
       <ul className="item-list">
         {elsewhere.map((c) => (
@@ -190,13 +190,13 @@ export function TravelList({
               <div className="item-name">{c.name}</div>
               <div className="item-note">{c.available ? `${c.tagline} ${journeyLabel(city.id, c.id)} · ${snap.worldCounts[c.id] ?? 0} online there now. One character, free travel — your home and job here will be waiting when you get back.` : `${c.tagline} Trains aren't running yet (engineering works, obviously).`}</div>
             </div>
-            <button className="btn btn-primary" disabled={!c.available || snap.money < INTERCITY_FARE} onClick={() => onTravelCity?.(c.id)}>
-              {c.available ? `Train · ${money(INTERCITY_FARE)}` : 'Coming soon'}
+            <button className="btn btn-primary" disabled={!c.available || snap.money < intercityFare(city.id, c.id)} onClick={() => onTravelCity?.(c.id)}>
+              {c.available ? `${isFlight(city.id, c.id) ? '✈️ Flight' : 'Train'} · ${money(intercityFare(city.id, c.id))}` : 'Coming soon'}
             </button>
           </li>
         ))}
       </ul>
-      {elsewhere.some((c) => c.available) && snap.money < INTERCITY_FARE ? <p className="warn">Advance single is {money(INTERCITY_FARE)}. The ticket machine is judging your balance.</p> : null}
+      {elsewhere.some((c) => c.available && snap.money < intercityFare(city.id, c.id)) ? <p className="warn">Some fares are out of reach right now. The ticket machine is judging your balance.</p> : null}
     </>
   );
 }

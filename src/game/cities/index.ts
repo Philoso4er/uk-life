@@ -9,6 +9,7 @@ import { MANCHESTER as MANCHESTER_RAW } from './manchester';
 import { HARTLEPOOL as HARTLEPOOL_RAW } from './hartlepool';
 import { SUNDERLAND as SUNDERLAND_RAW } from './sunderland';
 import { LONDON as LONDON_RAW } from './london';
+import { LAGOS as LAGOS_RAW } from './lagos';
 import { withCareers } from '../careers';
 
 // Tier 3: each def hand-writes four jobs; template careers (nurse, teacher,
@@ -19,7 +20,8 @@ export const MANCHESTER = withCareers(MANCHESTER_RAW);
 export const HARTLEPOOL = withCareers(HARTLEPOOL_RAW);
 export const SUNDERLAND = withCareers(SUNDERLAND_RAW);
 export const LONDON = withCareers(LONDON_RAW);
-export const CITIES: CityDef[] = [PECKWELL, MIDDLESBROUGH, MANCHESTER, HARTLEPOOL, SUNDERLAND, LONDON];
+export const LAGOS = withCareers(LAGOS_RAW);
+export const CITIES: CityDef[] = [PECKWELL, MIDDLESBROUGH, MANCHESTER, HARTLEPOOL, SUNDERLAND, LONDON, LAGOS];
 /** Default/fallback city (title screen, legacy saves, unknown ids). */
 export const ACTIVE_CITY: CityDef = PECKWELL;
 export const isKnownCity = (id: unknown): id is string => typeof id === 'string' && CITIES.some((c) => c.id === id);

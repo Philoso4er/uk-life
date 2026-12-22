@@ -30,6 +30,10 @@ export const MAX_SHIFTS_PER_DAY = 4;
 export const jobTitle = (s: SaveState, city: CityDef = cityById(s.city)) => (s.job ? city.jobs[s.job].titles[Math.max(0, Math.min(4, s.jobLevel - 1))] : 'Unemployed');
 /** Flat intercity train fare (paid from money, not the travel card). */
 export const INTERCITY_FARE = 24.5;
+/** Global expansion: flights to/from Lagos cost more than the advance single. */
+export const FLIGHT_FARE = 149;
+export const isFlight = (fromId: string, toId: string) => (fromId === 'lagos') !== (toId === 'lagos');
+export const intercityFare = (fromId: string, toId: string) => (isFlight(fromId, toId) ? FLIGHT_FARE : INTERCITY_FARE);
 export const levelPay = (s: SaveState) => LEVEL_PAY[Math.max(0, Math.min(4, s.jobLevel - 1))];
 export const nextLevelXp = (s: SaveState) => (s.jobLevel >= 5 ? null : LEVEL_XP[s.jobLevel]);
 

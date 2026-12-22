@@ -525,18 +525,18 @@ export const INTERIOR_TEMPLATES: Partial<Record<VenueKind, (b: Building) => Inte
   }),  market: (b) => shopShell(b.id, b.name, 14, 10, 7, {
     floor: 'concrete', floorC: ['#d8d2c4', '#c9c2b2'], wallC: '#33506a', trimC: '#e05fa8', mood: 'bright',
     furn: [
-      F('sign', 4, 0, 6, 1, { label: 'SOCKS · STOTTIES · BARGAINS', c: '#ffd23f' }),
+      F('sign', 4, 0, 6, 1, { label: 'SOCKS · SNACKS · BARGAINS', c: '#ffd23f' }),
       F('counter', 1, 3, 4, 1, { c: '#33506a', use: 'stall' }),
       F('rack', 1, 5, 4, 1, { use: 'stall' }),
       F('counter', 9, 3, 4, 1, { c: '#7b1730', use: 'food' }),
       F('till', 11, 3, 1, 1),
-      F('board', 9, 0, 3, 1, { label: 'STOTTIES', c: '#ffd23f', use: 'food' }),
+      F('board', 9, 0, 3, 1, { label: 'SNACKS', c: '#ffd23f', use: 'food' }),
       F('table', 5, 7, 2, 1), F('stool', 4, 7), F('stool', 7, 7),
       F('plant', 12, 8),
     ],
     uses: [
-      { id: 'stall', label: 'Mo’s stall', emoji: '🧦', at: [3, 4.6], face: 'up', rest: true, actions: ['market-bargain', 'market-help', 'market-chat'] },
-      { id: 'food', label: 'Stottie counter', emoji: '🥪', at: [11, 4.6], face: 'up', actions: ['market-stottie'] },
+      { id: 'stall', label: 'Market stall', emoji: '🧦', at: [3, 4.6], face: 'up', rest: true, actions: ['market-bargain', 'market-help', 'market-chat'] },
+      { id: 'food', label: 'Food counter', emoji: '🥪', at: [11, 4.6], face: 'up', actions: ['market-stottie'] },
     ],
     staff: [{ name: 'Mo', role: 'Market trader', gender: 'male', at: [3, 2.45], face: 'down', look: { outfit: 'hoodie', outfitColor: '#33506a', hair: 'short', beard: 'beard', accessory: 'cap' }, bio: 'Socks three for a fiver, stotties warm, gossip free.' }],
     hang: [[3, 5.7], [6, 6.7], [11, 5.7], [8, 7.7], [5, 8.2], [12, 6.7]],

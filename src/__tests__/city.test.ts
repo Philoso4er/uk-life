@@ -10,7 +10,7 @@ import { W, H, buildings, places, spots, tiles, buildingById, doorFront, inPark,
 // (kind templates, save v3, city select) can't silently drift Peckwell.
 describe('CityDef extraction (Peckwell)', () => {
   it('registers Peckwell as the active city', () => {
-    expect(CITIES.map((c) => c.id)).toEqual(['peckwell', 'middlesbrough', 'manchester', 'hartlepool', 'sunderland', 'london']);
+    expect(CITIES.map((c) => c.id)).toEqual(['peckwell', 'middlesbrough', 'manchester', 'hartlepool', 'sunderland', 'london', 'lagos']);
     expect(ACTIVE_CITY).toBe(PECKWELL);
     expect(cityById('peckwell')).toBe(PECKWELL);
     expect(cityById('nowhere-yet')).toBe(PECKWELL); // fallback until city select exists
