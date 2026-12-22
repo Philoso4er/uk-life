@@ -5,7 +5,28 @@
 // Settings. Point it at anything that accepts a JSON POST (Plausible-style
 // proxy, PostHog capture endpoint, your own tiny collector…).
 
-const URL_ = (import.meta.env.VITE_ANALYTICS_URL as string | undefined) || '';
+/** Only same-origin paths (our /api/analytics collector) or https URLs.
+ *  A bad env var must never beacon events to a random/plain-http host. */
+export function validAnalyticsUrl(raw: string | undefined | null): string {
+  const v = (raw || '').trim();
+  if (!v) return '';
+  if (/^\/[A-Za-z0-9/_-]*$/.test(v)) return v;
+  try { const u = new URL(v); return u.protocol === 'https:' ? u.toString() : ''; } catch { return ''; }
+}
+const URL_ = validAnalyticsUrl(import.meta.env.VITE_ANALYTICS_URL as string | undefined);
+
+const PII_KEYS = new Set(['email', 'name', 'username', 'phone', 'address', 'password', 'save_id', 'character_id', 'user_id', 'token']);
+/** Defence in depth with the collector validator: drop PII-shaped props
+ *  client-side too, cap count/length. */
+export function sanitizeProps(props: Record<string, string | number | boolean>): Record<string, string | number | boolean> {
+  const out: Record<string, string | number | boolean> = {};
+  for (const [k, v] of Object.entries(props).slice(0, 10)) {
+    if (!/^[a-z][a-z0-9_]{0,31}$/.test(k) || PII_KEYS.has(k)) continue;
+    if (typeof v === 'string') { if (v.length <= 64 && !v.includes('@')) out[k] = v; }
+    else if (typeof v === 'number' ? Number.isFinite(v) : typeof v === 'boolean') out[k] = v;
+  }
+  return out;
+}
 const OPT_OUT_KEY = 'uklife.analyticsOptOut';
 const ANON_KEY = 'uklife.anonId';
 
@@ -35,7 +56,7 @@ function anonId(): string {
     }
     return id;
   } catch {
-    return 'anon';
+    return Math.random().toString(36).slice(2, 18);
   }
 }
 
@@ -43,7 +64,7 @@ function anonId(): string {
 export function track(event: string, props: Record<string, string | number | boolean> = {}) {
   if (!analyticsEnabled()) return;
   try {
-    const body = JSON.stringify({ event, ts: Date.now(), anon: anonId(), props });
+    const body = JSON.stringify({ event, ts: Date.now(), anon: anonId(), props: sanitizeProps(props) });
     if (navigator.sendBeacon?.(URL_, new Blob([body], { type: 'application/json' }))) return;
     void fetch(URL_, { method: 'POST', body, headers: { 'content-type': 'application/json' }, keepalive: true }).catch(() => {});
   } catch {

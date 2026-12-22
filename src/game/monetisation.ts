@@ -71,11 +71,15 @@ export const topupLive = (cfg: MonetisationConfig, packId: string) => !!cfg.topu
 
 /** Append our reservation reference so a payment can be reconciled in the
  *  Stripe dashboard / webhook. Payment Links support client_reference_id. */
-export function checkoutUrl(link: string, reference: string): string {
+export function checkoutUrl(link: string, reference: string, item = ''): string {
   const valid = validStripeLink(link);
   if (!valid) return '';
   const u = new URL(valid);
-  u.searchParams.set('client_reference_id', reference.slice(0, 200));
+  // Encode the item (top-up pack id / billboard slot) so the webhook can
+  // validate amount against pack without trusting the browser later.
+  // client_reference_id allows alphanumerics, dashes, underscores only.
+  const slug = item.replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 80);
+  u.searchParams.set('client_reference_id', (slug ? `${reference}__${slug}` : reference).slice(0, 200));
   return u.toString();
 }
 

@@ -1,0 +1,168 @@
+// Stripe webhook fulfilment — server-only logic, shared by api/stripe-webhook.js
+// and unit tests. No Stripe SDK, no secret key: signature verification is
+// HMAC-SHA256 exactly as Stripe documents it, and the only credential used
+// is the Supabase service-role key from a server env var (never VITE_*).
+//
+// Fail-closed rules:
+// - No STRIPE_WEBHOOK_SECRET configured  -> 503, nothing acknowledged.
+// - Bad/stale signature                  -> 400, nothing written.
+// - Grant event but no Supabase server env -> 503 so Stripe retries later
+//   instead of us acknowledging a payment we did not record.
+// - Duplicate event/session              -> idempotent (unique constraints +
+//   ignore-duplicates), still 200 so Stripe stops retrying.
+// - Amount/currency/reference mismatch   -> recorded as pending_review,
+//   never active. A human reconciles; the browser is never trusted.
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+export const TOPUP_PRICE_PENCE = { small: 99, medium: 299, large: 499 };
+export const SIGNATURE_TOLERANCE_SEC = 300;
+
+export function verifyStripeSignature(rawBody, header, secret, nowSec = Math.floor(Date.now() / 1000), toleranceSec = SIGNATURE_TOLERANCE_SEC) {
+  if (!secret || !header || typeof rawBody !== 'string') return false;
+  let t = '';
+  const v1 = [];
+  for (const part of String(header).split(',')) {
+    const [k, v] = part.split('=', 2);
+    if (k?.trim() === 't') t = (v || '').trim();
+    if (k?.trim() === 'v1' && v) v1.push(v.trim());
+  }
+  const ts = Number(t);
+  if (!Number.isFinite(ts) || !v1.length) return false;
+  if (Math.abs(nowSec - ts) > toleranceSec) return false; // replay window
+  const expected = createHmac('sha256', secret).update(`${t}.${rawBody}`).digest('hex');
+  const expBuf = Buffer.from(expected);
+  return v1.some((sig) => {
+    const buf = Buffer.from(sig);
+    return buf.length === expBuf.length && timingSafeEqual(buf, expBuf);
+  });
+}
+
+/** client_reference_id we mint in checkoutUrl(): "UKL-BB-…__item-slug".
+ *  Older links carry the bare reference; those parse with item ''. */
+export function parseClientReference(ref) {
+  if (typeof ref !== 'string') return null;
+  const m = ref.trim().match(/^(UKL-(BB|TU)-[A-Z0-9-]+?)(?:__([A-Za-z0-9_-]{1,80}))?$/);
+  if (!m) return null;
+  return { reference: m[1], kind: m[2] === 'BB' ? 'billboard' : 'topup', item: m[3] || '' };
+}
+
+/** Decide what an event means. Pure — no I/O — so it is fully unit-tested. */
+export function entitlementFromEvent(event) {
+  const type = event?.type;
+  const obj = event?.data?.object || {};
+  if (type === 'checkout.session.completed' || type === 'checkout.session.async_payment_succeeded') {
+    const parsed = parseClientReference(obj.client_reference_id);
+    const amount = Number(obj.amount_total);
+    const currency = String(obj.currency || '').toLowerCase();
+    const reasons = [];
+    if (!parsed) reasons.push('unrecognised client_reference_id');
+    if (obj.payment_status !== 'paid') reasons.push(`payment_status=${obj.payment_status || 'unknown'}`);
+    if (currency !== 'gbp') reasons.push(`currency=${currency || 'unknown'}`);
+    if (!Number.isInteger(amount) || amount <= 0) reasons.push('bad amount_total');
+    if (parsed?.kind === 'topup') {
+      const expected = TOPUP_PRICE_PENCE[parsed.item];
+      if (!expected) reasons.push('topup pack not in reference');
+      else if (amount !== expected) reasons.push(`topup amount ${amount} != ${expected}`);
+    }
+    return {
+      action: 'grant',
+      row: {
+        stripe_event_id: String(event.id || ''),
+        checkout_session_id: String(obj.id || ''),
+        payment_intent_id: typeof obj.payment_intent === 'string' ? obj.payment_intent : null,
+        reference: parsed?.reference || String(obj.client_reference_id || '').slice(0, 200) || null,
+        kind: parsed?.kind || 'unknown',
+        item: parsed?.item || '',
+        amount_pence: Number.isInteger(amount) ? amount : null,
+        currency: currency || null,
+        customer_email: obj.customer_details?.email || obj.customer_email || null,
+        status: reasons.length ? 'pending_review' : 'active',
+        review_reason: reasons.join('; ') || null,
+      },
+    };
+  }
+  if (type === 'charge.refunded' || type === 'charge.dispute.created') {
+    const pi = typeof obj.payment_intent === 'string' ? obj.payment_intent : null;
+    // A dispute object carries the charge id, not always the payment intent;
+    // without a PI we cannot match safely, so ask for manual review instead
+    // of guessing (and never ack-and-forget a chargeback).
+    if (!pi) return { action: 'review', reason: `${type} without payment_intent`, eventId: String(event.id || '') };
+    return { action: 'revoke', paymentIntentId: pi, eventId: String(event.id || ''), reason: type };
+  }
+  return { action: 'ignore', reason: `unhandled type ${type || 'unknown'}` };
+}
+
+function supabaseEnv(env) {
+  const url = (env.SUPABASE_URL || '').replace(/\/$/, '');
+  const key = env.SUPABASE_SERVICE_ROLE_KEY || '';
+  return url && key ? { url, key } : null;
+}
+
+async function supabase(fetchFn, env, path, init) {
+  const sb = supabaseEnv(env);
+  if (!sb) return null;
+  const res = await fetchFn(`${sb.url}/rest/v1/${path}`, {
+    ...init,
+    headers: {
+      apikey: sb.key,
+      authorization: `Bearer ${sb.key}`,
+      'content-type': 'application/json',
+      ...(init.headers || {}),
+    },
+  });
+  return res;
+}
+
+/** Full webhook handling with injected fetch/env for tests.
+ *  Returns { status, body } — the route wrapper just sends it. */
+export async function handleStripeWebhook({ rawBody, signature, env = process.env, fetchFn = fetch, nowSec } = {}) {
+  const secret = env.STRIPE_WEBHOOK_SECRET || '';
+  if (!secret) return { status: 503, body: { error: 'webhook not configured' } };
+  if (!verifyStripeSignature(rawBody, signature, secret, nowSec))
+    return { status: 400, body: { error: 'invalid signature' } };
+
+  let event;
+  try { event = JSON.parse(rawBody); } catch { return { status: 400, body: { error: 'invalid json' } }; }
+  if (!event?.id || !event?.type) return { status: 400, body: { error: 'invalid event' } };
+
+  const decision = entitlementFromEvent(event);
+  if (decision.action === 'ignore') return { status: 200, body: { received: true, ignored: decision.reason } };
+  if (!supabaseEnv(env)) return { status: 503, body: { error: 'fulfilment store not configured' } };
+
+  try {
+    if (decision.action === 'grant') {
+      const res = await supabase(fetchFn, env, 'entitlements?on_conflict=stripe_event_id', {
+        method: 'POST',
+        headers: { prefer: 'resolution=ignore-duplicates,return=representation' },
+        body: JSON.stringify(decision.row),
+      });
+      if (!res.ok) return { status: 502, body: { error: 'entitlement write failed' } };
+      const rows = await res.json().catch(() => []);
+      return { status: 200, body: { received: true, granted: decision.row.status, duplicate: Array.isArray(rows) && rows.length === 0 } };
+    }
+    if (decision.action === 'revoke') {
+      const res = await supabase(fetchFn, env, `entitlements?payment_intent_id=eq.${encodeURIComponent(decision.paymentIntentId)}&status=neq.revoked`, {
+        method: 'PATCH',
+        headers: { prefer: 'return=representation' },
+        body: JSON.stringify({ status: 'revoked', review_reason: decision.reason, revoked_at: new Date().toISOString() }),
+      });
+      if (!res.ok) return { status: 502, body: { error: 'revoke failed' } };
+      const rows = await res.json().catch(() => []);
+      return { status: 200, body: { received: true, revoked: Array.isArray(rows) ? rows.length : 0 } };
+    }
+    // review: record it so a chargeback is never silently dropped
+    const res = await supabase(fetchFn, env, 'entitlements?on_conflict=stripe_event_id', {
+      method: 'POST',
+      headers: { prefer: 'resolution=ignore-duplicates,return=representation' },
+      body: JSON.stringify({
+        stripe_event_id: decision.eventId, checkout_session_id: null, payment_intent_id: null,
+        reference: null, kind: 'unknown', item: '', amount_pence: null, currency: null,
+        customer_email: null, status: 'pending_review', review_reason: decision.reason,
+      }),
+    });
+    if (!res.ok) return { status: 502, body: { error: 'review write failed' } };
+    return { status: 200, body: { received: true, review: decision.reason } };
+  } catch {
+    return { status: 502, body: { error: 'fulfilment store unreachable' } };
+  }
+}

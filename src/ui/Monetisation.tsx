@@ -11,7 +11,7 @@ import { track } from '../game/analytics';
 // "not live yet — nothing charged" state. No card fields ever render here.
 export function CheckoutTail({ reservation, link, liveLabel }: { reservation: Reservation; link: string; liveLabel: string }) {
   const [opened, setOpened] = useState(false);
-  const url = checkoutUrl(link, reservation.reference);
+  const url = checkoutUrl(link, reservation.reference, reservation.item);
   return (
     <div className="checkout-tail">
       <div className="stats">

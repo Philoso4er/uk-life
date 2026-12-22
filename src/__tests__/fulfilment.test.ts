@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest';
+import { createHmac } from 'node:crypto';
+import fs from 'node:fs';
+// @ts-ignore -- plain-JS serverless lib, exercised directly
+import { entitlementFromEvent, handleStripeWebhook, parseClientReference, verifyStripeSignature } from '../../api/_lib/fulfilment.js';
+// @ts-ignore -- plain-JS serverless lib, exercised directly
+import { handleAnalytics, validateAnalyticsEvent } from '../../api/_lib/analyticsCollector.js';
+import { checkoutUrl } from '../game/monetisation';
+import { sanitizeProps, validAnalyticsUrl } from '../game/analytics';
+
+const SECRET = 'test-webhook-secret';
+const NOW = 1_800_000_000;
+const sign = (body: string, ts = NOW, secret = SECRET) =>
+  `t=${ts},v1=${createHmac('sha256', secret).update(`${ts}.${body}`).digest('hex')}`;
+
+const sessionEvent = (over: Record<string, unknown> = {}) => ({
+  id: 'evt_1', type: 'checkout.session.completed',
+  data: { object: {
+    id: 'cs_1', payment_intent: 'pi_1', payment_status: 'paid', currency: 'gbp',
+    amount_total: 299, client_reference_id: 'UKL-TU-ABC123-XYZ789__medium',
+    customer_details: { email: 'buyer@example.co.uk' }, ...over,
+  } },
+});
+
+describe('stripe signature verification', () => {
+  it('accepts a genuine fresh signature, rejects tampered/stale/wrong-secret', () => {
+    const body = JSON.stringify(sessionEvent());
+    expect(verifyStripeSignature(body, sign(body), SECRET, NOW)).toBe(true);
+    expect(verifyStripeSignature(body + ' ', sign(body), SECRET, NOW)).toBe(false);
+    expect(verifyStripeSignature(body, sign(body, NOW - 301), SECRET, NOW)).toBe(false);
+    expect(verifyStripeSignature(body, sign(body, NOW, 'other-secret'), SECRET, NOW)).toBe(false);
+    expect(verifyStripeSignature(body, '', SECRET, NOW)).toBe(false);
+    expect(verifyStripeSignature(body, sign(body), '', NOW)).toBe(false);
+  });
+});
+
+describe('entitlement decisions', () => {
+  it('parses references with and without item slug', () => {
+    expect(parseClientReference('UKL-TU-ABC__medium')).toEqual({ reference: 'UKL-TU-ABC', kind: 'topup', item: 'medium' });
+    expect(parseClientReference('UKL-BB-ABC')).toEqual({ reference: 'UKL-BB-ABC', kind: 'billboard', item: '' });
+    expect(parseClientReference('nope')).toBeNull();
+    const u = checkoutUrl('https://buy.stripe.com/test_123', 'UKL-BB-ABC', 'London:bb-3');
+    expect(new URL(u).searchParams.get('client_reference_id')).toBe('UKL-BB-ABC__London_bb-3');
+  });
+  it('paid top-up at pack price -> active; wrong amount/currency/unpaid -> pending_review', () => {
+    expect(entitlementFromEvent(sessionEvent()).row.status).toBe('active');
+    expect(entitlementFromEvent(sessionEvent({ amount_total: 99 })).row.status).toBe('pending_review');
+    expect(entitlementFromEvent(sessionEvent({ currency: 'usd' })).row.status).toBe('pending_review');
+    expect(entitlementFromEvent(sessionEvent({ payment_status: 'unpaid' })).row.status).toBe('pending_review');
+    expect(entitlementFromEvent(sessionEvent({ client_reference_id: 'forged' })).row.status).toBe('pending_review');
+  });
+  it('refund revokes by payment intent; dispute without PI goes to review; others ignored', () => {
+    expect(entitlementFromEvent({ id: 'e', type: 'charge.refunded', data: { object: { payment_intent: 'pi_1' } } }))
+      .toMatchObject({ action: 'revoke', paymentIntentId: 'pi_1' });
+    expect(entitlementFromEvent({ id: 'e', type: 'charge.dispute.created', data: { object: {} } }).action).toBe('review');
+    expect(entitlementFromEvent({ id: 'e', type: 'invoice.paid', data: { object: {} } }).action).toBe('ignore');
+  });
+});
+
+describe('webhook handler (env-gated, fail-closed, idempotent)', () => {
+  const env = { STRIPE_WEBHOOK_SECRET: SECRET, SUPABASE_URL: 'https://proj.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'service-key' };
+  it('no secret configured -> 503, nothing acknowledged', async () => {
+    const body = JSON.stringify(sessionEvent());
+    expect((await handleStripeWebhook({ rawBody: body, signature: sign(body), env: {}, nowSec: NOW })).status).toBe(503);
+  });
+  it('bad signature -> 400 and no store write', async () => {
+    let called = false;
+    const body = JSON.stringify(sessionEvent());
+    const r = await handleStripeWebhook({ rawBody: body, signature: 't=1,v1=deadbeef', env, nowSec: NOW, fetchFn: async () => { called = true; } });
+    expect(r.status).toBe(400); expect(called).toBe(false);
+  });
+  it('grant writes once; replay is a duplicate 200', async () => {
+    const seen = new Set<string>(); const writes: string[] = [];
+    const fetchFn = async (_url: string, init: { body: string }) => {
+      const row = JSON.parse(init.body); writes.push(row.stripe_event_id);
+      const dup = seen.has(row.stripe_event_id); seen.add(row.stripe_event_id);
+      return { ok: true, json: async () => (dup ? [] : [row]) };
+    };
+    const body = JSON.stringify(sessionEvent());
+    const a = await handleStripeWebhook({ rawBody: body, signature: sign(body), env, nowSec: NOW, fetchFn });
+    const b = await handleStripeWebhook({ rawBody: body, signature: sign(body), env, nowSec: NOW, fetchFn });
+    expect(a).toMatchObject({ status: 200, body: { granted: 'active', duplicate: false } });
+    expect(b).toMatchObject({ status: 200, body: { duplicate: true } });
+    expect(writes).toEqual(['evt_1', 'evt_1']); // second insert ignored by unique constraint
+  });
+  it('grant without store env -> 503 so Stripe retries; ignored type -> 200', async () => {
+    const body = JSON.stringify(sessionEvent());
+    expect((await handleStripeWebhook({ rawBody: body, signature: sign(body), env: { STRIPE_WEBHOOK_SECRET: SECRET }, nowSec: NOW })).status).toBe(503);
+    const ping = JSON.stringify({ id: 'evt_2', type: 'ping', data: { object: {} } });
+    expect((await handleStripeWebhook({ rawBody: ping, signature: sign(ping), env: { STRIPE_WEBHOOK_SECRET: SECRET }, nowSec: NOW })).status).toBe(200);
+  });
+});
+
+describe('analytics collector', () => {
+  it('off by default: drops with 204, writes nothing', async () => {
+    let called = false;
+    const r = await handleAnalytics({ bodyText: JSON.stringify({ event: 'app_open', anon: 'abcdefgh1234', props: {} }), env: {}, fetchFn: async () => { called = true; } });
+    expect(r.status).toBe(204); expect(called).toBe(false);
+  });
+  it('validator strips PII props and rejects bad events', () => {
+    const clean = validateAnalyticsEvent({ event: 'app_open', anon: 'abcdefgh1234', ts: 1_700_000_000_000, props: { city: 'lagos', email: 'a@b.co', returning: true, note: 'x@y.z' } });
+    expect(clean.props).toEqual({ city: 'lagos', returning: true });
+    expect(validateAnalyticsEvent({ event: 'Bad Event!', anon: 'abcdefgh1234' })).toBeNull();
+    expect(validateAnalyticsEvent({ event: 'app_open', anon: 'x' })).toBeNull();
+  });
+  it('client URL validation + prop sanitising match the collector', () => {
+    expect(validAnalyticsUrl('/api/analytics')).toBe('/api/analytics');
+    expect(validAnalyticsUrl('https://example.com/collect')).toContain('https://');
+    expect(validAnalyticsUrl('http://example.com/collect')).toBe('');
+    expect(validAnalyticsUrl('//evil.example/collect')).toBe('');
+    expect(sanitizeProps({ city: 'london', email: 'a@b.co', n: 3 })).toEqual({ city: 'london', n: 3 });
+  });
+  it('enabled collector stores hashed anon id only', async () => {
+    let stored: Record<string, unknown> = {};
+    const env = { ANALYTICS_COLLECTOR_ENABLED: '1', SUPABASE_URL: 'https://proj.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'k', ANALYTICS_HASH_SALT: 'salt' };
+    const r = await handleAnalytics({
+      bodyText: JSON.stringify({ event: 'app_open', anon: 'abcdefgh1234', props: { returning: false } }),
+      env, fetchFn: async (_u: string, init: { body: string }) => { stored = JSON.parse(init.body); return { ok: true }; },
+    });
+    expect(r.status).toBe(204);
+    expect(stored.event).toBe('app_open');
+    expect(String(stored.anon_hash)).toMatch(/^[a-f0-9]{32}$/);
+    expect(JSON.stringify(stored)).not.toContain('abcdefgh1234');
+  });
+});
+
+describe('server surface hygiene', () => {
+  it('migration is server-only and docs/env carry no real secrets', () => {
+    const read = (f: string) => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
+    const sql = read('supabase/migrations/20261222_entitlements_analytics.sql');
+    expect(sql).toContain('enable row level security');
+    expect(sql).toContain('revoke all on public.entitlements from anon, authenticated');
+    for (const f of ['api/stripe-webhook.js', 'api/analytics.js', 'api/_lib/fulfilment.js', 'api/_lib/analyticsCollector.js', '.env.example']) {
+      const s = read(f);
+      expect(s).not.toMatch(/sk_(live|test)_[A-Za-z0-9]{8,}/);
+      expect(s).not.toMatch(/whsec_[A-Za-z0-9]{16,}/);
+      expect(s).not.toMatch(/VITE_[A-Z_]*(SECRET|SERVICE_ROLE)/);
+    }
+  });
+});

@@ -28,13 +28,23 @@ isn't live yet / nothing charged / nothing credited.
        one billboard link (consider per-week pricing via quantity/tiers) and
        one per top-up pack. Success URL `https://uklife.vercel.app/?checkout=success`,
        cancel URL `https://uklife.vercel.app/?checkout=cancelled`.
-4. [ ] **Build fulfilment before taking money:** a server/edge function
-       (e.g. Supabase Edge Function) receiving Stripe webhooks, verifying the
-       signature with the webhook secret (server-only env, never `VITE_`),
-       handling `checkout.session.completed`, matching `client_reference_id`
-       to the reservation/order, then writing the entitlement (billboard
-       schedule row / top-up credit) idempotently. Handle refunds/chargebacks
-       by revoking unused entitlement.
+4. [x] **Fulfilment built (code):** `api/stripe-webhook.js` (Vercel function)
+       verifies the Stripe signature (HMAC, 5-min replay window), handles
+       `checkout.session.completed` / async success, validates reference +
+       GBP amount (top-up amount must match the pack encoded in
+       `client_reference_id`), writes `public.entitlements` idempotently
+       (unique event/session), revokes on `charge.refunded`, and records
+       mismatches/chargebacks as `pending_review` instead of guessing.
+       Fail-closed: no `STRIPE_WEBHOOK_SECRET` or no Supabase server env =
+       503, so Stripe retries rather than us acking an unrecorded payment.
+       Still to do at go-live: run
+       `supabase/migrations/20261222_entitlements_analytics.sql`, create the
+       Stripe webhook endpoint -> `https://uklife.vercel.app/api/stripe-webhook`
+       (events above), set server env in Vercel (`STRIPE_WEBHOOK_SECRET`,
+       `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` — never `VITE_`), and
+       decide how an `active` entitlement becomes in-game credit / a live
+       billboard (today: manual fulfilment from the entitlements table;
+       automatic crediting needs the account-linked claim flow).
 5. [ ] Billboard creative pipeline: upload/approve creative, schedule by
        city+slot+week, label "Ad" in-world, impression counting, reject/refund
        path. Until this exists, fulfil manually from the Stripe dashboard.
@@ -79,7 +89,7 @@ fine for testing, not for a public push.
 
 ## Landing / SEO (done in this change)
 
-- Title/description for all six cities, canonical, robots, Open Graph +
+- Title/description for all seven cities, canonical, robots, Open Graph +
   Twitter card with `public/og.png` (1200×630), VideoGame JSON-LD,
   `<noscript>` landing copy, `robots.txt`, `sitemap.xml`, manifest updated.
 - Static `/privacy.html` + `/terms.html` (linkable for Stripe/review);
@@ -90,8 +100,13 @@ fine for testing, not for a public push.
 
 ## Still open before a big push
 
-- [ ] Analytics collector choice + `VITE_ANALYTICS_URL` (hooks already inert
-      by default; opt-out in Settings).
-- [ ] Webhook fulfilment + creative moderation (above) before real payments.
+- [ ] Analytics: first-party collector built (`api/analytics.js`, off by
+      default, hashed anon id, PII props rejected, opt-out in Settings).
+      To enable: run the 20261222 migration, set
+      `ANALYTICS_COLLECTOR_ENABLED=1` + `ANALYTICS_HASH_SALT` + Supabase
+      server env in Vercel, rebuild client with
+      `VITE_ANALYTICS_URL=/api/analytics`. Decide retention/pruning first.
+- [ ] Creative moderation + entitlement->credit claim flow (above) before
+      real payments; webhook code itself is done and tested.
 - [ ] Legal review of privacy/terms, parody names, and paid-item wording.
 - [ ] Support contact published in-game and on Stripe receipts.
