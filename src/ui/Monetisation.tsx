@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
-  BILLBOARD_PRICE_PER_WEEK_GBP, BILLBOARD_WEEKS, TOPUP_GAME_MONEY_PER_GBP, TOPUP_PACKS, billboardTotal, checkoutLive, checkoutUrl, gbp,
+  BILLBOARD_PRICE_PER_WEEK_GBP, BILLBOARD_WEEKS, CUSTOM_TOPUP_MAX_GBP, CUSTOM_TOPUP_MIN_GBP, TOPUP_GAME_MONEY_PER_GBP, TOPUP_PACKS,
+  billboardTotal, checkoutLive, checkoutUrl, customTopupQuote, gbp,
   loadReservations, makeReservation, monetisationConfig, saveReservation,
   topupLive, validateEnquiry, type Reservation,
 } from '../game/monetisation';
@@ -119,15 +120,32 @@ export function BillboardBooking({ cityName, slotId, slotName }: { cityName: str
 export function Topups() {
   const cfg = useMemo(() => monetisationConfig(), []);
   const [packId, setPackId] = useState(TOPUP_PACKS[1].id);
+  const [customAmount, setCustomAmount] = useState('');
+  const [customError, setCustomError] = useState('');
   const [reservation, setReservation] = useState<Reservation | null>(null);
+  const isCustom = packId === 'custom';
   const pack = TOPUP_PACKS.find((p) => p.id === packId) ?? TOPUP_PACKS[0];
+  const quote = customTopupQuote(customAmount);
+  const priceGbp = isCustom ? (quote?.priceGbp ?? 0) : pack.priceGbp;
+  const link = cfg.topupLinks[isCustom ? 'custom' : pack.id] || '';
+  const live = topupLive(cfg, isCustom ? 'custom' : pack.id);
   const held = loadReservations().filter((r) => r.kind === 'topup');
 
+  const choose = (id: string) => { setPackId(id); setReservation(null); setCustomError(''); };
+
   const reserve = () => {
-    const r = makeReservation('topup', pack.id, `${pack.label} · £${pack.gameMoney.toLocaleString('en-GB')} game money`, pack.priceGbp);
+    if (isCustom && !quote) {
+      setCustomError(`Enter an amount from ${gbp(CUSTOM_TOPUP_MIN_GBP)} to £${CUSTOM_TOPUP_MAX_GBP.toLocaleString('en-GB')}.`);
+      return;
+    }
+    const item = isCustom ? quote!.item : pack.id;
+    const label = isCustom
+      ? `Custom ${gbp(quote!.priceGbp)} top-up · £${quote!.gameMoney.toLocaleString('en-GB')} game money`
+      : `${pack.label} · £${pack.gameMoney.toLocaleString('en-GB')} game money`;
+    const r = makeReservation('topup', item, label, priceGbp);
     saveReservation(r);
     setReservation(r);
-    track('topup_reserved', { pack: pack.id, live: topupLive(cfg, pack.id) });
+    track('topup_reserved', { pack: isCustom ? 'custom' : pack.id, amount_gbp: priceGbp, live });
   };
 
   return (
@@ -141,20 +159,52 @@ export function Topups() {
               <div className="item-name">{p.label} <span className="muted">· £{p.gameMoney.toLocaleString('en-GB')} in-game</span></div>
               <div className="item-note">{p.blurb}</div>
             </div>
-            <button className={'btn ' + (packId === p.id ? 'btn-primary' : 'btn-ghost')} aria-pressed={packId === p.id} onClick={() => { setPackId(p.id); setReservation(null); }}>
+            <button className={'btn ' + (packId === p.id ? 'btn-primary' : 'btn-ghost')} aria-pressed={packId === p.id} onClick={() => choose(p.id)}>
               {gbp(p.priceGbp)}
             </button>
           </li>
         ))}
+        <li className={'item' + (isCustom ? ' item-selected' : '')}>
+          <div className="item-main">
+            <div className="item-name">Custom amount <span className="muted">· {quote ? `£${quote.gameMoney.toLocaleString('en-GB')} in-game` : '10× in-game'}</span></div>
+            <div className="item-note">Any amount from {gbp(CUSTOM_TOPUP_MIN_GBP)} to £{CUSTOM_TOPUP_MAX_GBP.toLocaleString('en-GB')} — £1,000 becomes £10,000 in-game.</div>
+            <label className="field custom-topup-field">
+              <span>Real amount (£)</span>
+              <input
+                value={customAmount}
+                onChange={(e) => { setCustomAmount(e.target.value); setCustomError(''); setReservation(null); }}
+                onFocus={() => choose('custom')}
+                type="number"
+                inputMode="decimal"
+                min={CUSTOM_TOPUP_MIN_GBP}
+                max={CUSTOM_TOPUP_MAX_GBP}
+                step="0.01"
+                placeholder="e.g. 1000"
+                aria-label="Custom top-up amount in pounds"
+                aria-invalid={!!customError}
+              />
+            </label>
+            {quote ? <div className="item-note">You pay {gbp(quote.priceGbp)} real → £{quote.gameMoney.toLocaleString('en-GB')} in-game.</div> : null}
+            {customError ? <div className="notice notice-bad" role="alert">{customError}</div> : null}
+          </div>
+          <button className={'btn ' + (isCustom ? 'btn-primary' : 'btn-ghost')} aria-pressed={isCustom} onClick={() => choose('custom')}>
+            Custom
+          </button>
+        </li>
       </ul>
       {reservation ? (
-        <CheckoutTail reservation={reservation} link={cfg.topupLinks[pack.id] || ''} liveLabel="Pay with Stripe" />
+        <>
+          <CheckoutTail reservation={reservation} link={link} liveLabel="Pay with Stripe" />
+          {isCustom && link ? <p className="muted small">On Stripe’s page, enter the same amount: <b>{gbp(reservation.totalGbp)}</b>. A different amount won’t auto-credit — it goes to manual review.</p> : null}
+        </>
       ) : (
-        <button className="btn btn-primary" onClick={reserve}>
-          {topupLive(cfg, pack.id) ? `Continue to checkout · ${gbp(pack.priceGbp)}` : `Reserve ${pack.label} · ${gbp(pack.priceGbp)}`}
+        <button className="btn btn-primary" onClick={reserve} disabled={isCustom && customAmount.trim() !== '' && !quote}>
+          {live
+            ? `Continue to checkout${priceGbp ? ` · ${gbp(priceGbp)}` : ''}`
+            : `Reserve ${isCustom ? 'custom top-up' : pack.label}${priceGbp ? ` · ${gbp(priceGbp)}` : ''}`}
         </button>
       )}
-      {!topupLive(cfg, pack.id) ? <p className="muted small">Top-ups aren’t live yet — reserving charges nothing and credits nothing.</p> : null}
+      {!live ? <p className="muted small">Top-ups aren’t live yet — reserving charges nothing and credits nothing.</p> : null}
       {held.length && !reservation ? <p className="muted small">Held on this device: {held.map((r) => r.reference).join(', ')}</p> : null}
     </div>
   );

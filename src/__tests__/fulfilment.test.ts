@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { createHmac } from 'node:crypto';
 import fs from 'node:fs';
 // @ts-ignore -- plain-JS serverless lib, exercised directly
-import { BILLBOARD_PRICE_PER_WEEK_PENCE, TOPUP_GAME_MONEY, TOPUP_PRICE_PENCE, entitlementFromEvent, handleStripeWebhook, parseClientReference, verifyStripeSignature } from '../../api/_lib/fulfilment.js';
+import { BILLBOARD_PRICE_PER_WEEK_PENCE, CUSTOM_TOPUP_MAX_PENCE, CUSTOM_TOPUP_MIN_PENCE, TOPUP_GAME_MONEY, TOPUP_PRICE_PENCE, entitlementFromEvent, handleStripeWebhook, parseClientReference, verifyStripeSignature } from '../../api/_lib/fulfilment.js';
 // @ts-ignore -- plain-JS serverless lib, exercised directly
 import { handleAnalytics, validateAnalyticsEvent } from '../../api/_lib/analyticsCollector.js';
-import { BILLBOARD_PRICE_PER_WEEK_GBP, TOPUP_PACKS, checkoutUrl } from '../game/monetisation';
+import { BILLBOARD_PRICE_PER_WEEK_GBP, CUSTOM_TOPUP_MAX_PENCE as CLIENT_CUSTOM_MAX_PENCE, CUSTOM_TOPUP_MIN_PENCE as CLIENT_CUSTOM_MIN_PENCE, TOPUP_PACKS, checkoutUrl } from '../game/monetisation';
 import { sanitizeProps, validAnalyticsUrl } from '../game/analytics';
 
 const SECRET = 'test-webhook-secret';
@@ -63,6 +63,20 @@ describe('entitlement decisions', () => {
     expect(bb(2500, 'UKL-BB-ABC123-XYZ789__London_bb-3_2w')).toBe('pending_review'); // underpaid weeks
     expect(bb(7500, 'UKL-BB-ABC123-XYZ789__London_bb-3_3w')).toBe('pending_review'); // 3w not sold
     expect(bb(5000, 'UKL-BB-ABC123-XYZ789__London_bb-3')).toBe('pending_review'); // weeks missing
+  });
+  it('custom top-up: exact pence within £1–£1,000 cap -> active at 10x; mismatch/over-cap -> review, no game money', () => {
+    expect(CUSTOM_TOPUP_MIN_PENCE).toBe(CLIENT_CUSTOM_MIN_PENCE);
+    expect(CUSTOM_TOPUP_MAX_PENCE).toBe(CLIENT_CUSTOM_MAX_PENCE);
+    const custom = (amount: number, item: string) =>
+      entitlementFromEvent(sessionEvent({ amount_total: amount, client_reference_id: `UKL-TU-ABC123-XYZ789__${item}` })).row;
+    expect(custom(100000, 'custom_100000p')).toMatchObject({ status: 'active', game_money: 10000 }); // £1,000 -> £10,000
+    expect(custom(100, 'custom_100p')).toMatchObject({ status: 'active', game_money: 10 });
+    expect(custom(2550, 'custom_2550p')).toMatchObject({ status: 'active', game_money: 255 });
+    expect(custom(99900, 'custom_100000p')).toMatchObject({ status: 'pending_review', game_money: null }); // paid less than reserved
+    expect(custom(100100, 'custom_100100p')).toMatchObject({ status: 'pending_review', game_money: null }); // over £1,000 cap
+    expect(custom(99, 'custom_99p')).toMatchObject({ status: 'pending_review', game_money: null }); // under £1 floor
+    expect(custom(500, 'custom_abc')).toMatchObject({ status: 'pending_review', game_money: null });
+    expect(entitlementFromEvent(sessionEvent()).row.game_money).toBe(50); // fixed £5 pack also records 10x
   });
   it('refund revokes by payment intent; dispute without PI goes to review; others ignored', () => {
     expect(entitlementFromEvent({ id: 'e', type: 'charge.refunded', data: { object: { payment_intent: 'pi_1' } } }))
@@ -145,6 +159,7 @@ describe('server surface hygiene', () => {
     const sql = read('supabase/migrations/20261222_entitlements_analytics.sql');
     expect(sql).toContain('enable row level security');
     expect(sql).toContain('revoke all on public.entitlements from anon, authenticated');
+    expect(sql).toContain('game_money');
     for (const f of ['api/stripe-webhook.js', 'api/analytics.js', 'api/_lib/fulfilment.js', 'api/_lib/analyticsCollector.js', '.env.example']) {
       const s = read(f);
       expect(s).not.toMatch(/sk_(live|test)_[A-Za-z0-9]{8,}/);

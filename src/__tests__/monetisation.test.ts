@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import {
-  BILLBOARD_PRICE_PER_WEEK_GBP, TOPUP_GAME_MONEY_PER_GBP, TOPUP_PACKS, billboardTotal,
-  checkoutReturnState, checkoutUrl, makeReservation,
+  BILLBOARD_PRICE_PER_WEEK_GBP, CUSTOM_TOPUP_MAX_GBP, CUSTOM_TOPUP_MIN_GBP, TOPUP_GAME_MONEY_PER_GBP, TOPUP_PACKS, billboardTotal,
+  checkoutReturnState, checkoutUrl, customTopupQuote, makeReservation,
   monetisationConfig, reservationLive, validStripeLink, validateEnquiry,
 } from '../game/monetisation';
 import { CITIES } from '../game/cities';
@@ -17,7 +17,7 @@ describe('stripe link safety', () => {
   it('no env = graceful no-key config; bad env is ignored, not opened', () => {
     const none = monetisationConfig({});
     expect(none.billboardLink).toBe('');
-    expect(Object.values(none.topupLinks)).toEqual(['', '', '', '']);
+    expect(Object.values(none.topupLinks)).toEqual(['', '', '', '', '']);
     const bad = monetisationConfig({ VITE_STRIPE_BILLBOARD_LINK: 'https://example.com/pay', VITE_ADS_CONTACT_EMAIL: 'nope' });
     expect(bad.billboardLink).toBe('');
     expect(bad.adsEmail).toBe('');
@@ -59,6 +59,20 @@ describe('billboard enquiry + reservations', () => {
       ['gbp1', 1, 10], ['gbp5', 5, 50], ['gbp10', 10, 100], ['gbp20', 20, 200],
     ]);
     for (const p of TOPUP_PACKS) expect(p.gameMoney).toBe(p.priceGbp * TOPUP_GAME_MONEY_PER_GBP);
+  });
+  it('custom top-up: £1–£1,000 at 10x, exact pence encoded for checkout', () => {
+    expect(CUSTOM_TOPUP_MIN_GBP).toBe(1);
+    expect(CUSTOM_TOPUP_MAX_GBP).toBe(1000);
+    expect(customTopupQuote('1')).toEqual({ item: 'custom_100p', pricePence: 100, priceGbp: 1, gameMoney: 10 });
+    expect(customTopupQuote('1000')).toEqual({ item: 'custom_100000p', pricePence: 100000, priceGbp: 1000, gameMoney: 10000 });
+    expect(customTopupQuote('£1,000.00')?.gameMoney).toBe(10000);
+    expect(customTopupQuote('25.50')).toMatchObject({ item: 'custom_2550p', priceGbp: 25.5, gameMoney: 255 });
+    for (const bad of ['', '0', '0.99', '1000.01', '1001', '-5', '1.234', 'abc', '1e3']) expect(customTopupQuote(bad)).toBeNull();
+    const q = customTopupQuote(1000)!;
+    const u = checkoutUrl('https://buy.stripe.com/test_custom', 'UKL-TU-ABC123-XYZ789', q.item);
+    expect(new URL(u).searchParams.get('client_reference_id')).toBe('UKL-TU-ABC123-XYZ789__custom_100000p');
+    const cfg = monetisationConfig({ VITE_STRIPE_TOPUP_LINK_CUSTOM: 'https://buy.stripe.com/test_custom' });
+    expect(cfg.topupLinks.custom).toContain('buy.stripe.com');
   });
 });
 

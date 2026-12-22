@@ -54,6 +54,7 @@ export function monetisationConfig(from: Record<string, string | undefined> = {
   VITE_STRIPE_TOPUP_LINK_5: env('VITE_STRIPE_TOPUP_LINK_5'),
   VITE_STRIPE_TOPUP_LINK_10: env('VITE_STRIPE_TOPUP_LINK_10'),
   VITE_STRIPE_TOPUP_LINK_20: env('VITE_STRIPE_TOPUP_LINK_20'),
+  VITE_STRIPE_TOPUP_LINK_CUSTOM: env('VITE_STRIPE_TOPUP_LINK_CUSTOM'),
   VITE_ADS_CONTACT_EMAIL: env('VITE_ADS_CONTACT_EMAIL'),
 }): MonetisationConfig {
   return {
@@ -63,6 +64,7 @@ export function monetisationConfig(from: Record<string, string | undefined> = {
       gbp5: validStripeLink(from.VITE_STRIPE_TOPUP_LINK_5),
       gbp10: validStripeLink(from.VITE_STRIPE_TOPUP_LINK_10),
       gbp20: validStripeLink(from.VITE_STRIPE_TOPUP_LINK_20),
+      custom: validStripeLink(from.VITE_STRIPE_TOPUP_LINK_CUSTOM),
     },
     adsEmail: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((from.VITE_ADS_CONTACT_EMAIL || '').trim()) ? (from.VITE_ADS_CONTACT_EMAIL || '').trim() : '',
   };
@@ -103,8 +105,40 @@ export const TOPUP_PACKS: TopupPack[] = [
   { id: 'gbp1', label: '£1 top-up', priceGbp: 1, gameMoney: 10, blurb: 'Bus fares, wings, breathing room.' },
   { id: 'gbp5', label: '£5 top-up', priceGbp: 5, gameMoney: 50, blurb: 'A proper little cushion. Still not real.' },
   { id: 'gbp10', label: '£10 top-up', priceGbp: 10, gameMoney: 100, blurb: 'Rent-week energy, landlord permitting.' },
-  { id: 'gbp20', label: '£20 top-up', priceGbp: 20, gameMoney: 200, blurb: 'Biggest pack. Sofa-escape fund, topped.' },
+  { id: 'gbp20', label: '£20 top-up', priceGbp: 20, gameMoney: 200, blurb: 'Sofa-escape fund, topped.' },
 ];
+
+/** Custom top-ups use the same 10x rate, capped to limit fat-finger / abuse risk. */
+export const CUSTOM_TOPUP_MIN_GBP = 1;
+export const CUSTOM_TOPUP_MAX_GBP = 1000;
+export const CUSTOM_TOPUP_MIN_PENCE = CUSTOM_TOPUP_MIN_GBP * 100;
+export const CUSTOM_TOPUP_MAX_PENCE = CUSTOM_TOPUP_MAX_GBP * 100;
+
+export interface CustomTopupQuote {
+  /** Reservation/checkout item slug, e.g. custom_100000p for £1,000. */
+  item: string;
+  pricePence: number;
+  priceGbp: number;
+  gameMoney: number;
+}
+
+/** Parse a player-entered real-money amount. Accepts pounds and pence
+ *  ("25", "25.50", optionally with £/commas); rejects anything outside
+ *  £1–£1,000 or with more than 2 decimal places. */
+export function customTopupQuote(raw: string | number): CustomTopupQuote | null {
+  const text = String(raw).trim().replace(/^£/, '').replace(/[\s,]/g, '');
+  if (!/^\d+(?:\.\d{1,2})?$/.test(text)) return null;
+  const [pounds, pence = ''] = text.split('.');
+  const pricePence = Number(pounds) * 100 + Number(pence.padEnd(2, '0'));
+  if (!Number.isSafeInteger(pricePence) || pricePence < CUSTOM_TOPUP_MIN_PENCE || pricePence > CUSTOM_TOPUP_MAX_PENCE) return null;
+  return {
+    item: `custom_${pricePence}p`,
+    pricePence,
+    priceGbp: pricePence / 100,
+    // £1 real = £10 in-game, so pence / 10 (e.g. 100000p -> £10,000).
+    gameMoney: pricePence / 10,
+  };
+}
 
 export const gbp = (n: number) => `£${n.toFixed(2)}`;
 
@@ -137,7 +171,7 @@ export const billboardTotal = (weeks: number, pricePerWeek: number = BILLBOARD_P
 export interface Reservation {
   reference: string;
   kind: 'billboard' | 'topup';
-  /** city:slot for billboards, pack id for top-ups */
+  /** city:slot for billboards; pack id or custom_<pence>p for top-ups */
   item: string;
   label: string;
   totalGbp: number;

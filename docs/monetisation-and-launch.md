@@ -14,8 +14,13 @@ isn't live yet / nothing charged / nothing credited.
   configured, else graceful no-key notice (+ optional `VITE_ADS_CONTACT_EMAIL`
   mailto with the reference).
 - **Top-ups:** Phone → Bank → packs at the owner-set **10× rate**
-  (£1 real = £10 in-game): £1→£10, £5→£50, £10→£100, £20→£200 in-game
-  → reserve (`UKL-TU-…`) → per-pack Payment Link if configured.
+  (£1 real = £10 in-game): £1→£10, £5→£50, £10→£100, £20→£200 in-game,
+  plus a **custom amount from £1 to £1,000** (£1,000→£10,000 in-game)
+  → reserve (`UKL-TU-…`) → per-pack Payment Link if configured. Custom
+  reservations encode the exact pence in the checkout reference item
+  (`custom_<pence>p`, e.g. `custom_100000p`); the webhook only activates
+  when Stripe's paid `amount_total` matches that pence exactly and is
+  inside the £1–£1,000 cap, and records entitlement `game_money` at 10×.
 - **Return URLs:** `?checkout=success` only ever shows "pending
   verification". The browser never credits game money or activates an ad —
   a success URL is forgeable by typing it.
@@ -28,14 +33,25 @@ isn't live yet / nothing charged / nothing credited.
        descriptor, support email, refund policy URL (`/terms.html` section).
 3. [ ] Create **Payment Links** (not secret-key Checkout from the browser):
        one billboard link priced £25 with quantity adjustable 1/2/4
-       (weeks; totals £25/£50/£100) and one per top-up pack
-       (£1/£5/£10/£20). Success URL `https://uklife.vercel.app/?checkout=success`,
+       (weeks; totals £25/£50/£100), one per top-up pack
+       (£1/£5/£10/£20), and **one custom-amount top-up link**: create the
+       product (e.g. "UK Life custom top-up"), choose **"Customer sets
+       price"** (customer-set / pay-what-you-want pricing), set
+       **minimum £1, maximum £1,000** and a preset such as £5 if Stripe
+       asks for one. A Payment Link cannot be prefilled with the amount
+       chosen in-game, so the Bank UI tells the buyer to enter the same
+       amount on Stripe; a different amount lands `pending_review` and
+       does not auto-credit. (A server-created dynamic Checkout Session
+       could prefill the amount later, but needs a secret-key backend and
+       is deliberately not used.) Success URL `https://uklife.vercel.app/?checkout=success`,
        cancel URL `https://uklife.vercel.app/?checkout=cancelled`.
 4. [x] **Fulfilment built (code):** `api/stripe-webhook.js` (Vercel function)
        verifies the Stripe signature (HMAC, 5-min replay window), handles
        `checkout.session.completed` / async success, validates reference +
-       GBP amount (top-up amount must match the pack encoded in
-       `client_reference_id`; billboard amount must equal £25 × the weeks
+       GBP amount (top-up amount must match the pack — or, for custom
+       top-ups, the exact pence and £1–£1,000 cap — encoded in
+       `client_reference_id`, with entitlement `game_money` recorded at
+       10×; billboard amount must equal £25 × the weeks
        encoded as `…_<weeks>w` in the reference item), writes `public.entitlements` idempotently
        (unique event/session), revokes on `charge.refunded`, and records
        mismatches/chargebacks as `pending_review` instead of guessing.
@@ -53,12 +69,14 @@ isn't live yet / nothing charged / nothing credited.
        city+slot+week, label "Ad" in-world, impression counting, reject/refund
        path. Until this exists, fulfil manually from the Stripe dashboard.
 6. [ ] Set env vars in Vercel (Production): `VITE_STRIPE_BILLBOARD_LINK`,
-       `VITE_STRIPE_TOPUP_LINK_1|5|10|20`, `VITE_ADS_CONTACT_EMAIL`.
+       `VITE_STRIPE_TOPUP_LINK_1|5|10|20`, `VITE_STRIPE_TOPUP_LINK_CUSTOM`
+       (the customer-sets-price link above), `VITE_ADS_CONTACT_EMAIL`.
        Only `https://buy.stripe.com/…` / `checkout.stripe.com` URLs are
        honoured; anything else is ignored as unconfigured. Redeploy (VITE_
        vars bake in at build).
-7. [ ] Test end-to-end in Stripe test mode first: pay, webhook fires,
-       entitlement lands once (replay the webhook — still once), refund path,
+7. [ ] Test end-to-end in Stripe test mode first: pay (including a custom amount at the £1 and £1,000 bounds and one
+       deliberately mismatched custom amount -> `pending_review`, no credit),
+       webhook fires, entitlement lands once (replay the webhook — still once), refund path,
        cancelled checkout charges nothing.
 8. [ ] Consumer-law pass: prices incl. VAT where applicable, clear
        "game money has no cash value", digital-content cancellation wording,

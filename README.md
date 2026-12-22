@@ -115,7 +115,7 @@ The anon key is public by design, so it's fine to ship in a static bundle. Becau
 
 ### Monetisation + launch prep
 
-Billboard booking (£25/week fixed launch rate; enquire → 48h reserve → Stripe Payment Link) and game-money top-ups (Phone → Bank; 10× rate, £1 = £10 in-game, packs £1/£5/£10/£20) are built but **payments are not live**: with no `VITE_STRIPE_*` links set, the UI reserves locally and charges/credits nothing. A checkout success URL never credits anything — fulfilment is a signature-verified Stripe webhook (`api/stripe-webhook.js`, env-gated off until a Stripe account exists; entitlements land in Supabase for manual fulfilment). Analytics collector (`api/analytics.js`) is likewise built and off by default. Full checklist (Stripe, webhook, creative moderation, custom SMTP, SEO): `docs/monetisation-and-launch.md`. Privacy/terms live at `/privacy.html` + `/terms.html` and in-game (title + Settings).
+Billboard booking (£25/week fixed launch rate; enquire → 48h reserve → Stripe Payment Link) and game-money top-ups (Phone → Bank; 10× rate, £1 = £10 in-game, packs £1/£5/£10/£20 plus custom £1–£1,000) are built but **payments are not live**: with no `VITE_STRIPE_*` links set, the UI reserves locally and charges/credits nothing. A checkout success URL never credits anything — fulfilment is a signature-verified Stripe webhook (`api/stripe-webhook.js`, env-gated off until a Stripe account exists; entitlements land in Supabase for manual fulfilment). Analytics collector (`api/analytics.js`) is likewise built and off by default. Full checklist (Stripe, webhook, creative moderation, custom SMTP, SEO): `docs/monetisation-and-launch.md`. Privacy/terms live at `/privacy.html` + `/terms.html` and in-game (title + Settings).
 
 ---
 

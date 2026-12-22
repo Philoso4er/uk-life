@@ -14,6 +14,7 @@ create table if not exists public.entitlements (
                       check (kind in ('billboard', 'topup', 'unknown')),
   item                text not null default '',      -- pack id / billboard slot slug
   amount_pence        int,
+  game_money          numeric(12,2),                 -- top-ups only: 10x real GBP, set only when valid
   currency            text,
   customer_email      text,                          -- for fulfilment/refund contact only
   status              text not null default 'pending_review'
@@ -23,6 +24,8 @@ create table if not exists public.entitlements (
   created_at          timestamptz not null default now(),
   updated_at          timestamptz not null default now()
 );
+-- If an earlier version of this migration already ran:
+alter table public.entitlements add column if not exists game_money numeric(12,2);
 create index if not exists entitlements_pi_idx on public.entitlements (payment_intent_id);
 create index if not exists entitlements_status_idx on public.entitlements (status, created_at desc);
 

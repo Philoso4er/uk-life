@@ -19,6 +19,9 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 // billboard is a fixed £25/week launch rate.
 export const TOPUP_PRICE_PENCE = { gbp1: 100, gbp5: 500, gbp10: 1000, gbp20: 2000 };
 export const TOPUP_GAME_MONEY = { gbp1: 10, gbp5: 50, gbp10: 100, gbp20: 200 };
+export const TOPUP_GAME_MONEY_PER_GBP = 10;
+export const CUSTOM_TOPUP_MIN_PENCE = 100; // £1
+export const CUSTOM_TOPUP_MAX_PENCE = 100000; // £1,000 cap
 export const BILLBOARD_PRICE_PER_WEEK_PENCE = 2500;
 export const BILLBOARD_WEEKS = [1, 2, 4];
 export const SIGNATURE_TOLERANCE_SEC = 300;
@@ -65,10 +68,22 @@ export function entitlementFromEvent(event) {
     if (obj.payment_status !== 'paid') reasons.push(`payment_status=${obj.payment_status || 'unknown'}`);
     if (currency !== 'gbp') reasons.push(`currency=${currency || 'unknown'}`);
     if (!Number.isInteger(amount) || amount <= 0) reasons.push('bad amount_total');
+    let gameMoney = null;
     if (parsed?.kind === 'topup') {
-      const expected = TOPUP_PRICE_PENCE[parsed.item];
-      if (!expected) reasons.push('topup pack not in reference');
-      else if (amount !== expected) reasons.push(`topup amount ${amount} != ${expected}`);
+      const custom = /^custom_(\d+)p$/.exec(parsed.item);
+      if (custom) {
+        const expected = Number(custom[1]);
+        if (!Number.isSafeInteger(expected) || expected < CUSTOM_TOPUP_MIN_PENCE || expected > CUSTOM_TOPUP_MAX_PENCE)
+          reasons.push('custom topup amount outside £1-£1000 cap');
+        else if (amount !== expected)
+          reasons.push(`custom topup amount ${amount} != ${expected}`);
+        else gameMoney = amount / 10; // 10x: 100000p (£1,000) -> £10,000 in-game
+      } else {
+        const expected = TOPUP_PRICE_PENCE[parsed.item];
+        if (!expected) reasons.push('topup pack not in reference');
+        else if (amount !== expected) reasons.push(`topup amount ${amount} != ${expected}`);
+        else gameMoney = TOPUP_GAME_MONEY[parsed.item];
+      }
     }
     if (parsed?.kind === 'billboard') {
       // Item slug ends "_<weeks>w" (e.g. London_bb-3_2w) so the fixed
@@ -88,6 +103,9 @@ export function entitlementFromEvent(event) {
         kind: parsed?.kind || 'unknown',
         item: parsed?.item || '',
         amount_pence: Number.isInteger(amount) ? amount : null,
+        // Only an otherwise-valid top-up carries creditable game money;
+        // mismatches stay pending_review with nothing to claim.
+        game_money: reasons.length ? null : gameMoney,
         currency: currency || null,
         customer_email: obj.customer_details?.email || obj.customer_email || null,
         status: reasons.length ? 'pending_review' : 'active',
@@ -170,7 +188,7 @@ export async function handleStripeWebhook({ rawBody, signature, env = process.en
       headers: { prefer: 'resolution=ignore-duplicates,return=representation' },
       body: JSON.stringify({
         stripe_event_id: decision.eventId, checkout_session_id: null, payment_intent_id: null,
-        reference: null, kind: 'unknown', item: '', amount_pence: null, currency: null,
+        reference: null, kind: 'unknown', item: '', amount_pence: null, game_money: null, currency: null,
         customer_email: null, status: 'pending_review', review_reason: decision.reason,
       }),
     });
