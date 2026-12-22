@@ -82,7 +82,9 @@ export function checkoutUrl(link: string, reference: string, item = ''): string 
   // Encode the item (top-up pack id / billboard slot) so the webhook can
   // validate amount against pack without trusting the browser later.
   // client_reference_id allows alphanumerics, dashes, underscores only.
-  const slug = item.replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 80);
+  // 160 leaves room for a multi-billboard slot list (7 slots in a city)
+  // while reference + slug stays inside Stripe's 200-char limit.
+  const slug = item.replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 160);
   u.searchParams.set('client_reference_id', (slug ? `${reference}__${slug}` : reference).slice(0, 200));
   return u.toString();
 }
@@ -113,6 +115,12 @@ export const CUSTOM_TOPUP_MIN_GBP = 1;
 export const CUSTOM_TOPUP_MAX_GBP = 1000;
 export const CUSTOM_TOPUP_MIN_PENCE = CUSTOM_TOPUP_MIN_GBP * 100;
 export const CUSTOM_TOPUP_MAX_PENCE = CUSTOM_TOPUP_MAX_GBP * 100;
+/** Any top-up — custom amount or a quick pack bought in quantity — is
+ *  £1 minimum, £1,000 maximum per checkout, credited at 10x total paid. */
+export const TOPUP_MIN_GBP = CUSTOM_TOPUP_MIN_GBP;
+export const TOPUP_MAX_GBP = CUSTOM_TOPUP_MAX_GBP;
+export const TOPUP_MIN_PENCE = CUSTOM_TOPUP_MIN_PENCE;
+export const TOPUP_MAX_PENCE = CUSTOM_TOPUP_MAX_PENCE;
 
 export interface CustomTopupQuote {
   /** Reservation/checkout item slug, e.g. custom_100000p for £1,000. */
@@ -146,12 +154,17 @@ export const gbp = (n: number) => `£${n.toFixed(2)}`;
 /** Fixed launch rate for every billboard slot, every city. */
 export const BILLBOARD_PRICE_PER_WEEK_GBP = 25;
 export const BILLBOARD_WEEKS = [1, 2, 4] as const;
+/** Sanity cap for one booking (7 slots x 7 cities today). Stripe quantity
+ *  on the £25 link = billboards x weeks, so max quantity is 49 x 4 = 196. */
+export const BILLBOARD_MAX_BILLBOARDS = 49;
 
 export interface BillboardEnquiry {
   business: string;
   email: string;
   headline: string;
   weeks: number;
+  /** How many billboards (slots) in this booking; defaults to 1. */
+  billboardCount?: number;
 }
 
 export function validateEnquiry(e: BillboardEnquiry): string[] {
@@ -162,16 +175,46 @@ export function validateEnquiry(e: BillboardEnquiry): string[] {
   if (e.headline.trim().length < 3) errs.push('Give the ad a headline (3+ characters).');
   if (e.headline.trim().length > 42) errs.push('Headline must fit the board (42 characters max).');
   if (!(BILLBOARD_WEEKS as readonly number[]).includes(e.weeks)) errs.push('Pick 1, 2 or 4 weeks.');
+  const count = e.billboardCount ?? 1;
+  if (!Number.isInteger(count) || count < 1 || count > BILLBOARD_MAX_BILLBOARDS)
+    errs.push(`Pick between 1 and ${BILLBOARD_MAX_BILLBOARDS} billboards.`);
   return errs;
 }
 
-export const billboardTotal = (weeks: number, pricePerWeek: number = BILLBOARD_PRICE_PER_WEEK_GBP) => Math.round(pricePerWeek * weeks * 100) / 100;
+export const billboardTotal = (weeks: number, billboardCount = 1, pricePerWeek: number = BILLBOARD_PRICE_PER_WEEK_GBP) =>
+  Math.round(pricePerWeek * weeks * billboardCount * 100) / 100;
+
+export interface BillboardQuote {
+  weeks: number;
+  billboardCount: number;
+  /** Stripe Payment Link quantity: one £25 unit per billboard-week. */
+  quantity: number;
+  totalGbp: number;
+  totalPence: number;
+}
+
+export function billboardQuote(weeks: number, billboardCount: number): BillboardQuote | null {
+  if (!(BILLBOARD_WEEKS as readonly number[]).includes(weeks)) return null;
+  if (!Number.isInteger(billboardCount) || billboardCount < 1 || billboardCount > BILLBOARD_MAX_BILLBOARDS) return null;
+  const quantity = billboardCount * weeks;
+  return { weeks, billboardCount, quantity, totalGbp: billboardTotal(weeks, billboardCount), totalPence: quantity * BILLBOARD_PRICE_PER_WEEK_GBP * 100 };
+}
+
+/** Reservation/checkout item for a (possibly multi-slot) billboard booking,
+ *  e.g. "multi:London:bb-rye-lane+bb-thames:2b:2w". checkoutUrl() slugifies
+ *  it to "multi_London_bb-rye-lane_bb-thames_2b_2w"; the webhook reads the
+ *  trailing "<count>b_<weeks>w" and validates amount = £25 x count x weeks
+ *  plus that the encoded slot list really has <count> slots. */
+export function billboardReservationItem(cityName: string, slotIds: string[], weeks: number): string {
+  const slots = [...new Set(slotIds.map((x) => x.trim()).filter(Boolean))];
+  return `multi:${cityName}:${slots.join('+')}:${slots.length}b:${weeks}w`;
+}
 
 // -------------------------------------------------------------- reservations
 export interface Reservation {
   reference: string;
   kind: 'billboard' | 'topup';
-  /** city:slot for billboards; pack id or custom_<pence>p for top-ups */
+  /** multi:city:slot+slot:<count>b:<weeks>w for billboards; pack id or custom_<pence>p for top-ups */
   item: string;
   label: string;
   totalGbp: number;

@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { createHmac } from 'node:crypto';
 import fs from 'node:fs';
 // @ts-ignore -- plain-JS serverless lib, exercised directly
-import { BILLBOARD_PRICE_PER_WEEK_PENCE, CUSTOM_TOPUP_MAX_PENCE, CUSTOM_TOPUP_MIN_PENCE, TOPUP_GAME_MONEY, TOPUP_PRICE_PENCE, entitlementFromEvent, handleStripeWebhook, parseClientReference, verifyStripeSignature } from '../../api/_lib/fulfilment.js';
+import { BILLBOARD_MAX_BILLBOARDS, BILLBOARD_PRICE_PER_WEEK_PENCE, CUSTOM_TOPUP_MAX_PENCE, CUSTOM_TOPUP_MIN_PENCE, TOPUP_GAME_MONEY, TOPUP_PRICE_PENCE, entitlementFromEvent, handleStripeWebhook, parseClientReference, verifyStripeSignature } from '../../api/_lib/fulfilment.js';
 // @ts-ignore -- plain-JS serverless lib, exercised directly
 import { handleAnalytics, validateAnalyticsEvent } from '../../api/_lib/analyticsCollector.js';
-import { BILLBOARD_PRICE_PER_WEEK_GBP, CUSTOM_TOPUP_MAX_PENCE as CLIENT_CUSTOM_MAX_PENCE, CUSTOM_TOPUP_MIN_PENCE as CLIENT_CUSTOM_MIN_PENCE, TOPUP_PACKS, checkoutUrl } from '../game/monetisation';
+import { BILLBOARD_MAX_BILLBOARDS as CLIENT_BB_MAX, BILLBOARD_PRICE_PER_WEEK_GBP, CUSTOM_TOPUP_MAX_PENCE as CLIENT_CUSTOM_MAX_PENCE, CUSTOM_TOPUP_MIN_PENCE as CLIENT_CUSTOM_MIN_PENCE, TOPUP_PACKS, billboardReservationItem, checkoutUrl } from '../game/monetisation';
 import { sanitizeProps, validAnalyticsUrl } from '../game/analytics';
 
 const SECRET = 'test-webhook-secret';
@@ -44,7 +44,7 @@ describe('entitlement decisions', () => {
   });
   it('paid top-up at pack price -> active; wrong amount/currency/unpaid -> pending_review', () => {
     expect(entitlementFromEvent(sessionEvent()).row.status).toBe('active');
-    expect(entitlementFromEvent(sessionEvent({ amount_total: 100 })).row.status).toBe('pending_review'); // £1 pack price on a £5 pack
+    expect(entitlementFromEvent(sessionEvent({ amount_total: 100 })).row.status).toBe('pending_review'); // £1 is not a multiple of the £5 pack
     expect(entitlementFromEvent(sessionEvent({ currency: 'usd' })).row.status).toBe('pending_review');
     expect(entitlementFromEvent(sessionEvent({ payment_status: 'unpaid' })).row.status).toBe('pending_review');
     expect(entitlementFromEvent(sessionEvent({ client_reference_id: 'forged' })).row.status).toBe('pending_review');
@@ -63,6 +63,31 @@ describe('entitlement decisions', () => {
     expect(bb(2500, 'UKL-BB-ABC123-XYZ789__London_bb-3_2w')).toBe('pending_review'); // underpaid weeks
     expect(bb(7500, 'UKL-BB-ABC123-XYZ789__London_bb-3_3w')).toBe('pending_review'); // 3w not sold
     expect(bb(5000, 'UKL-BB-ABC123-XYZ789__London_bb-3')).toBe('pending_review'); // weeks missing
+  });
+  it('multiple billboards: amount must equal £25 x billboards x weeks (Stripe quantity)', () => {
+    expect(BILLBOARD_MAX_BILLBOARDS).toBe(CLIENT_BB_MAX);
+    const bb = (amount: number, ref: string) => entitlementFromEvent(sessionEvent({ amount_total: amount, client_reference_id: ref })).row.status;
+    const item = billboardReservationItem('London', ['bb-rye-lane', 'bb-thames', 'bb-market-ldn'], 2);
+    const slug = new URL(checkoutUrl('https://buy.stripe.com/test_123', 'UKL-BB-ABC123-XYZ789', item)).searchParams.get('client_reference_id')!;
+    expect(bb(15000, slug)).toBe('active'); // 3 boards x 2 weeks x £25 = £150, quantity 6
+    expect(bb(10000, slug)).toBe('pending_review'); // quantity 4 paid, 6 reserved
+    expect(bb(20000, slug)).toBe('pending_review'); // overpaid quantity
+    expect(bb(15000, 'UKL-BB-ABC123-XYZ789__multi_London_bb-rye-lane_bb-thames_3b_2w')).toBe('pending_review'); // count says 3, only 2 slots encoded
+    expect(bb(2500 * 50, 'UKL-BB-ABC123-XYZ789__multi_London_bb-a_50b_1w')).toBe('pending_review'); // over count cap
+    expect(bb(2500 * 7 * 4, 'UKL-BB-ABC123-XYZ789__multi_London_bb-a_bb-b_bb-c_bb-d_bb-e_bb-f_bb-g_7b_4w')).toBe('active'); // whole city, 4 weeks
+  });
+  it('quick packs in quantity: exact multiples up to £1,000 credit 10x total paid', () => {
+    const pack = (amount: number, item: string) =>
+      entitlementFromEvent(sessionEvent({ amount_total: amount, client_reference_id: `UKL-TU-ABC123-XYZ789__${item}` })).row;
+    expect(pack(500, 'gbp5')).toMatchObject({ status: 'active', game_money: 50 }); // quantity 1
+    expect(pack(1000, 'gbp5')).toMatchObject({ status: 'active', game_money: 100 }); // £5 x2
+    expect(pack(1500, 'gbp5')).toMatchObject({ status: 'active', game_money: 150 }); // £5 x3
+    expect(pack(100000, 'gbp1')).toMatchObject({ status: 'active', game_money: 10000 }); // £1 x1000 = £1,000 cap
+    expect(pack(100000, 'gbp20')).toMatchObject({ status: 'active', game_money: 10000 }); // £20 x50
+    expect(pack(750, 'gbp5')).toMatchObject({ status: 'pending_review', game_money: null }); // not a multiple
+    expect(pack(100100, 'gbp1')).toMatchObject({ status: 'pending_review', game_money: null }); // over £1,000 cap
+    expect(pack(102000, 'gbp20')).toMatchObject({ status: 'pending_review', game_money: null }); // multiple but over cap
+    expect(pack(1000, 'gbp20')).toMatchObject({ status: 'pending_review', game_money: null }); // under one pack
   });
   it('custom top-up: exact pence within £1–£1,000 cap -> active at 10x; mismatch/over-cap -> review, no game money', () => {
     expect(CUSTOM_TOPUP_MIN_PENCE).toBe(CLIENT_CUSTOM_MIN_PENCE);

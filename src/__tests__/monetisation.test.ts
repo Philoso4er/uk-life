@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import {
-  BILLBOARD_PRICE_PER_WEEK_GBP, CUSTOM_TOPUP_MAX_GBP, CUSTOM_TOPUP_MIN_GBP, TOPUP_GAME_MONEY_PER_GBP, TOPUP_PACKS, billboardTotal,
+  BILLBOARD_MAX_BILLBOARDS, BILLBOARD_PRICE_PER_WEEK_GBP, CUSTOM_TOPUP_MAX_GBP, CUSTOM_TOPUP_MIN_GBP,
+  TOPUP_GAME_MONEY_PER_GBP, TOPUP_MAX_GBP, TOPUP_MIN_GBP, TOPUP_PACKS,
+  billboardQuote, billboardReservationItem, billboardTotal,
   checkoutReturnState, checkoutUrl, customTopupQuote, makeReservation,
   monetisationConfig, reservationLive, validStripeLink, validateEnquiry,
 } from '../game/monetisation';
@@ -47,6 +49,31 @@ describe('billboard enquiry + reservations', () => {
     expect(billboardTotal(4)).toBe(100);
     for (const city of CITIES) for (const bb of city.billboards) expect(bb.price).toBe(25);
   });
+  it('multiple billboards: total and Stripe quantity are billboards x weeks', () => {
+    expect(billboardTotal(2, 3)).toBe(150); // 3 boards x 2 weeks x £25
+    expect(billboardTotal(4, 7)).toBe(700);
+    expect(billboardQuote(2, 3)).toEqual({ weeks: 2, billboardCount: 3, quantity: 6, totalGbp: 150, totalPence: 15000 });
+    expect(billboardQuote(1, 1)).toMatchObject({ quantity: 1, totalGbp: 25 });
+    for (const bad of [[3, 1], [2, 0], [2, -1], [2, 1.5], [2, BILLBOARD_MAX_BILLBOARDS + 1]] as const)
+      expect(billboardQuote(bad[0], bad[1])).toBeNull();
+    expect(validateEnquiry({ business: 'Crumbs', email: 'a@b.co', headline: 'HOT ROLLS', weeks: 2, billboardCount: 3 })).toEqual([]);
+    expect(validateEnquiry({ business: 'Crumbs', email: 'a@b.co', headline: 'HOT ROLLS', weeks: 2, billboardCount: 0 }).length).toBe(1);
+    // Slot ids are unique per city, so a multi-slot booking is unambiguous.
+    for (const city of CITIES) expect(new Set(city.billboards.map((b) => b.id)).size).toBe(city.billboards.length);
+  });
+  it('multi-billboard reservation item encodes slots, count and weeks for checkout', () => {
+    const item = billboardReservationItem('London', ['bb-rye-lane', 'bb-thames', 'bb-rye-lane'], 2);
+    expect(item).toBe('multi:London:bb-rye-lane+bb-thames:2b:2w'); // deduped
+    const u = checkoutUrl('https://buy.stripe.com/test_123', 'UKL-BB-ABC123-XYZ789', item);
+    expect(new URL(u).searchParams.get('client_reference_id')).toBe('UKL-BB-ABC123-XYZ789__multi_London_bb-rye-lane_bb-thames_2b_2w');
+    // A whole city's 7 slots survive slug truncation with the suffix intact.
+    const city = CITIES.find((c) => c.id === 'middlesbrough')!;
+    const all = billboardReservationItem(city.shortName, city.billboards.map((b) => b.id), 4);
+    const slug = new URL(checkoutUrl('https://buy.stripe.com/test_123', 'UKL-BB-ABC123-XYZ789', all)).searchParams.get('client_reference_id')!;
+    expect(slug.endsWith('_7b_4w')).toBe(true);
+    expect((slug.match(/bb-/g) || []).length).toBe(7);
+    expect(slug.length).toBeLessThanOrEqual(200);
+  });
   it('reservations expire after 48h and carry a reference', () => {
     const r = makeReservation('billboard', 'Peckwell:bb-1:2w', 'Slot', 50, 1_000_000);
     expect(r.reference).toMatch(/^UKL-BB-/);
@@ -63,6 +90,8 @@ describe('billboard enquiry + reservations', () => {
   it('custom top-up: £1–£1,000 at 10x, exact pence encoded for checkout', () => {
     expect(CUSTOM_TOPUP_MIN_GBP).toBe(1);
     expect(CUSTOM_TOPUP_MAX_GBP).toBe(1000);
+    expect(TOPUP_MIN_GBP).toBe(1); // any top-up: £1 min, £1,000 max per checkout
+    expect(TOPUP_MAX_GBP).toBe(1000);
     expect(customTopupQuote('1')).toEqual({ item: 'custom_100p', pricePence: 100, priceGbp: 1, gameMoney: 10 });
     expect(customTopupQuote('1000')).toEqual({ item: 'custom_100000p', pricePence: 100000, priceGbp: 1000, gameMoney: 10000 });
     expect(customTopupQuote('£1,000.00')?.gameMoney).toBe(10000);

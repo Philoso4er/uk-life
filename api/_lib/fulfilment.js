@@ -15,8 +15,10 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 // Owner-set pricing, mirrored from src/game/monetisation.ts (keep in sync;
-// tests cross-check): top-ups are 10x (£1 real = £10 in-game) and every
-// billboard is a fixed £25/week launch rate.
+// tests cross-check): top-ups are any amount at 10x (£1 real = £10 in-game,
+// £1 min / £1,000 max per checkout — custom amount, or a quick pack bought
+// in quantity) and every billboard is a fixed £25/week launch rate, with
+// multiple billboards per booking (Stripe quantity = billboards x weeks).
 export const TOPUP_PRICE_PENCE = { gbp1: 100, gbp5: 500, gbp10: 1000, gbp20: 2000 };
 export const TOPUP_GAME_MONEY = { gbp1: 10, gbp5: 50, gbp10: 100, gbp20: 200 };
 export const TOPUP_GAME_MONEY_PER_GBP = 10;
@@ -24,6 +26,7 @@ export const CUSTOM_TOPUP_MIN_PENCE = 100; // £1
 export const CUSTOM_TOPUP_MAX_PENCE = 100000; // £1,000 cap
 export const BILLBOARD_PRICE_PER_WEEK_PENCE = 2500;
 export const BILLBOARD_WEEKS = [1, 2, 4];
+export const BILLBOARD_MAX_BILLBOARDS = 49;
 export const SIGNATURE_TOLERANCE_SEC = 300;
 
 export function verifyStripeSignature(rawBody, header, secret, nowSec = Math.floor(Date.now() / 1000), toleranceSec = SIGNATURE_TOLERANCE_SEC) {
@@ -50,7 +53,7 @@ export function verifyStripeSignature(rawBody, header, secret, nowSec = Math.flo
  *  Older links carry the bare reference; those parse with item ''. */
 export function parseClientReference(ref) {
   if (typeof ref !== 'string') return null;
-  const m = ref.trim().match(/^(UKL-(BB|TU)-[A-Z0-9-]+?)(?:__([A-Za-z0-9_-]{1,80}))?$/);
+  const m = ref.trim().match(/^(UKL-(BB|TU)-[A-Z0-9-]+?)(?:__([A-Za-z0-9_-]{1,160}))?$/);
   if (!m) return null;
   return { reference: m[1], kind: m[2] === 'BB' ? 'billboard' : 'topup', item: m[3] || '' };
 }
@@ -79,19 +82,36 @@ export function entitlementFromEvent(event) {
           reasons.push(`custom topup amount ${amount} != ${expected}`);
         else gameMoney = amount / 10; // 10x: 100000p (£1,000) -> £10,000 in-game
       } else {
-        const expected = TOPUP_PRICE_PENCE[parsed.item];
-        if (!expected) reasons.push('topup pack not in reference');
-        else if (amount !== expected) reasons.push(`topup amount ${amount} != ${expected}`);
-        else gameMoney = TOPUP_GAME_MONEY[parsed.item];
+        // Quick packs may be bought in quantity on Stripe (adjustable
+        // quantity): any exact multiple of the pack price is a valid
+        // top-up, credited at 10x the total paid, still capped at
+        // £1,000 per checkout like a custom amount.
+        const packPrice = TOPUP_PRICE_PENCE[parsed.item];
+        if (!packPrice) reasons.push('topup pack not in reference');
+        else if (!Number.isInteger(amount) || amount < packPrice || amount % packPrice !== 0)
+          reasons.push(`topup amount ${amount} is not a multiple of pack ${packPrice}`);
+        else if (amount > CUSTOM_TOPUP_MAX_PENCE)
+          reasons.push('topup amount over £1000 cap');
+        else gameMoney = amount / 10; // 10x total paid, quantity included
       }
     }
     if (parsed?.kind === 'billboard') {
-      // Item slug ends "_<weeks>w" (e.g. London_bb-3_2w) so the fixed
-      // £25/week rate can be validated without trusting the browser.
-      const weeks = Number(/_(\d+)w$/.exec(parsed.item)?.[1]);
+      // Multi-billboard item slug ends "_<count>b_<weeks>w" (e.g.
+      // multi_London_bb-rye-lane_bb-thames_2b_2w); legacy single-slot
+      // slugs end "_<weeks>w" and count as 1 billboard. Either way the
+      // fixed £25/week rate is validated without trusting the browser:
+      // amount must equal £25 x billboards x weeks (the Stripe quantity).
+      const multi = /_(\d+)b_(\d+)w$/.exec(parsed.item);
+      const legacyWeeks = Number(/_(\d+)w$/.exec(parsed.item)?.[1]);
+      const billboards = multi ? Number(multi[1]) : 1;
+      const weeks = multi ? Number(multi[2]) : legacyWeeks;
       if (!BILLBOARD_WEEKS.includes(weeks)) reasons.push('billboard weeks not in reference');
-      else if (amount !== BILLBOARD_PRICE_PER_WEEK_PENCE * weeks)
-        reasons.push(`billboard amount ${amount} != ${BILLBOARD_PRICE_PER_WEEK_PENCE * weeks}`);
+      else if (!Number.isInteger(billboards) || billboards < 1 || billboards > BILLBOARD_MAX_BILLBOARDS)
+        reasons.push('billboard count outside 1-49');
+      else if (multi && (parsed.item.match(/bb-/g) || []).length !== billboards)
+        reasons.push('billboard slot list does not match count in reference');
+      else if (amount !== BILLBOARD_PRICE_PER_WEEK_PENCE * billboards * weeks)
+        reasons.push(`billboard amount ${amount} != ${BILLBOARD_PRICE_PER_WEEK_PENCE * billboards * weeks} (${billboards} billboards x ${weeks} weeks)`);
     }
     return {
       action: 'grant',

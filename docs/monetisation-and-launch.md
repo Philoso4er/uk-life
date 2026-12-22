@@ -7,20 +7,29 @@ isn't live yet / nothing charged / nothing credited.
 
 ## How the flows work today
 
-- **Billboards:** fixed launch rate **£25/week** for every slot in every
-  city (1/2/4 weeks = £25/£50/£100). Tap any billboard → footfall → enquiry form
-  (business, contact email, headline ≤42 chars, 1/2/4 weeks) → reserve
-  (reference `UKL-BB-…`, held 48h in localStorage) → Stripe Payment Link if
-  configured, else graceful no-key notice (+ optional `VITE_ADS_CONTACT_EMAIL`
-  mailto with the reference).
-- **Top-ups:** Phone → Bank → packs at the owner-set **10× rate**
-  (£1 real = £10 in-game): £1→£10, £5→£50, £10→£100, £20→£200 in-game,
-  plus a **custom amount from £1 to £1,000** (£1,000→£10,000 in-game)
-  → reserve (`UKL-TU-…`) → per-pack Payment Link if configured. Custom
-  reservations encode the exact pence in the checkout reference item
-  (`custom_<pence>p`, e.g. `custom_100000p`); the webhook only activates
-  when Stripe's paid `amount_total` matches that pence exactly and is
-  inside the £1–£1,000 cap, and records entitlement `game_money` at 10×.
+- **Billboards:** fixed launch rate **£25/week per billboard** for every
+  slot in every city. One booking can rent **multiple billboards** (tick
+  slots in the tapped billboard's city) for 1/2/4 weeks; total =
+  billboards × weeks × £25 (e.g. 3 boards × 2 weeks = £150). Tap any
+  billboard → footfall → enquiry form (business, contact email, headline
+  ≤42 chars, slot checkboxes, 1/2/4 weeks) → reserve (reference `UKL-BB-…`,
+  held 48h in localStorage; item encodes the slot list plus
+  `<count>b:<weeks>w`) → Stripe Payment Link if configured, else graceful
+  no-key notice (+ optional `VITE_ADS_CONTACT_EMAIL` mailto with the
+  reference). On Stripe the buyer sets **quantity = billboards × weeks**
+  on the single £25 link; the UI spells that quantity out.
+- **Top-ups:** Phone → Bank → **any amount from £1 to £1,000** at the
+  owner-set **10× rate** (£1 real = £10 in-game, so £1,000→£10,000
+  in-game) is the primary flow; the £1/£5/£10/£20 packs are optional
+  quick amounts and can also be bought **in quantity** (total still capped
+  at £1,000 per checkout). → reserve (`UKL-TU-…`) → Payment Link if
+  configured. Custom reservations encode the exact pence in the checkout
+  reference item (`custom_<pence>p`, e.g. `custom_100000p`) and the
+  webhook only activates when Stripe's paid `amount_total` matches that
+  pence exactly inside the £1–£1,000 cap. Pack reservations encode the
+  pack id; the webhook accepts any exact multiple of the pack price
+  (adjustable quantity on Stripe) up to £1,000. Either way entitlement
+  `game_money` is recorded at 10× the total paid.
 - **Return URLs:** `?checkout=success` only ever shows "pending
   verification". The browser never credits game money or activates an ad —
   a success URL is forgeable by typing it.
@@ -48,11 +57,13 @@ isn't live yet / nothing charged / nothing credited.
 4. [x] **Fulfilment built (code):** `api/stripe-webhook.js` (Vercel function)
        verifies the Stripe signature (HMAC, 5-min replay window), handles
        `checkout.session.completed` / async success, validates reference +
-       GBP amount (top-up amount must match the pack — or, for custom
-       top-ups, the exact pence and £1–£1,000 cap — encoded in
-       `client_reference_id`, with entitlement `game_money` recorded at
-       10×; billboard amount must equal £25 × the weeks
-       encoded as `…_<weeks>w` in the reference item), writes `public.entitlements` idempotently
+       GBP amount (custom top-up amount must match the exact pence and
+       £1–£1,000 cap encoded in `client_reference_id`; a quick pack must
+       be an exact multiple of its price, total ≤ £1,000, quantity
+       included; entitlement `game_money` recorded at 10× total paid;
+       billboard amount must equal £25 × billboards × weeks encoded as
+       `…_<count>b_<weeks>w` in the reference item, slot list included),
+       writes `public.entitlements` idempotently
        (unique event/session), revokes on `charge.refunded`, and records
        mismatches/chargebacks as `pending_review` instead of guessing.
        Fail-closed: no `STRIPE_WEBHOOK_SECRET` or no Supabase server env =
@@ -74,8 +85,10 @@ isn't live yet / nothing charged / nothing credited.
        Only `https://buy.stripe.com/…` / `checkout.stripe.com` URLs are
        honoured; anything else is ignored as unconfigured. Redeploy (VITE_
        vars bake in at build).
-7. [ ] Test end-to-end in Stripe test mode first: pay (including a custom amount at the £1 and £1,000 bounds and one
-       deliberately mismatched custom amount -> `pending_review`, no credit),
+7. [ ] Test end-to-end in Stripe test mode first: pay (including a custom amount at the £1 and £1,000 bounds, a
+       quick pack in quantity e.g. £5 ×3, a multi-billboard booking with
+       quantity = boards × weeks, and deliberately mismatched amounts /
+       quantities -> `pending_review`, no credit),
        webhook fires, entitlement lands once (replay the webhook — still once), refund path,
        cancelled checkout charges nothing.
 8. [ ] Consumer-law pass: prices incl. VAT where applicable, clear

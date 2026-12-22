@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import {
-  BILLBOARD_PRICE_PER_WEEK_GBP, BILLBOARD_WEEKS, CUSTOM_TOPUP_MAX_GBP, CUSTOM_TOPUP_MIN_GBP, TOPUP_GAME_MONEY_PER_GBP, TOPUP_PACKS,
-  billboardTotal, checkoutLive, checkoutUrl, customTopupQuote, gbp,
+  BILLBOARD_PRICE_PER_WEEK_GBP, BILLBOARD_WEEKS, CUSTOM_TOPUP_MAX_GBP, CUSTOM_TOPUP_MIN_GBP,
+  TOPUP_GAME_MONEY_PER_GBP, TOPUP_MAX_GBP, TOPUP_PACKS,
+  billboardQuote, billboardReservationItem, billboardTotal, checkoutLive, checkoutUrl, customTopupQuote, gbp,
   loadReservations, makeReservation, monetisationConfig, saveReservation,
   topupLive, validateEnquiry, type Reservation,
 } from '../game/monetisation';
@@ -10,7 +11,9 @@ import { track } from '../game/analytics';
 // Shared checkout tail for both flows: reserve first (reference + 48h hold,
 // stored locally), then either a real Stripe Payment Link or an honest
 // "not live yet — nothing charged" state. No card fields ever render here.
-export function CheckoutTail({ reservation, link, liveLabel }: { reservation: Reservation; link: string; liveLabel: string }) {
+// `note` carries the one thing Payment Links can't prefill (quantity /
+// customer-set amount) so the buyer sets it on Stripe's page.
+export function CheckoutTail({ reservation, link, liveLabel, note }: { reservation: Reservation; link: string; liveLabel: string; note?: string }) {
   const [opened, setOpened] = useState(false);
   const url = checkoutUrl(link, reservation.reference, reservation.item);
   return (
@@ -31,6 +34,7 @@ export function CheckoutTail({ reservation, link, liveLabel }: { reservation: Re
           >
             {liveLabel} · {gbp(reservation.totalGbp)}
           </a>
+          {note ? <p className="muted small">{note}</p> : null}
           <p className="muted small">Payment happens on Stripe’s secure page — card details never touch UK Life. Keep your reference; fulfilment is confirmed after verified payment, not from this tab.</p>
           {opened ? <div className="notice">Checkout opened in a new tab. This reservation stays “pending verification” until payment is confirmed server-side.</div> : null}
         </>
@@ -44,33 +48,60 @@ export function CheckoutTail({ reservation, link, liveLabel }: { reservation: Re
 }
 
 // ---------------------------------------------------------- billboard flow
-export function BillboardBooking({ cityName, slotId, slotName }: { cityName: string; slotId: string; slotName: string }) {
+export interface BillboardSlotOption { id: string; name: string }
+
+export function BillboardBooking({ cityName, slotId, slotName, slots }: {
+  cityName: string; slotId: string; slotName: string;
+  /** Every slot in this city, so one booking can rent several billboards. */
+  slots?: BillboardSlotOption[];
+}) {
   const cfg = useMemo(() => monetisationConfig(), []);
+  const allSlots = useMemo<BillboardSlotOption[]>(() => {
+    const list = slots?.length ? slots : [{ id: slotId, name: slotName }];
+    return list.some((s) => s.id === slotId) ? list : [{ id: slotId, name: slotName }, ...list];
+  }, [slots, slotId, slotName]);
   const [step, setStep] = useState<'enquire' | 'reserve'>('enquire');
   const [business, setBusiness] = useState('');
   const [email, setEmail] = useState('');
   const [headline, setHeadline] = useState('');
   const [weeks, setWeeks] = useState<number>(2);
+  const [selected, setSelected] = useState<string[]>([slotId]);
   const [errors, setErrors] = useState<string[]>([]);
   const [reservation, setReservation] = useState<Reservation | null>(null);
-  const total = billboardTotal(weeks);
+  const quote = billboardQuote(weeks, selected.length);
+  const total = quote?.totalGbp ?? billboardTotal(weeks, selected.length);
+
+  const toggleSlot = (id: string) =>
+    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
   const reserve = () => {
-    const errs = validateEnquiry({ business, email, headline, weeks });
+    const errs = validateEnquiry({ business, email, headline, weeks, billboardCount: selected.length });
+    if (!selected.length) errs.push('Pick at least one billboard.');
     setErrors(errs);
-    if (errs.length) return;
-    const r = makeReservation('billboard', `${cityName}:${slotId}:${weeks}w`, `${slotName} (${cityName}) · ${weeks} week${weeks > 1 ? 's' : ''} · “${headline.trim()}”`, total);
+    if (errs.length || !quote) return;
+    const names = allSlots.filter((s) => selected.includes(s.id)).map((s) => s.name);
+    const r = makeReservation(
+      'billboard',
+      billboardReservationItem(cityName, selected, weeks),
+      `${selected.length} billboard${selected.length > 1 ? 's' : ''} (${cityName}: ${names.join(', ')}) · ${weeks} week${weeks > 1 ? 's' : ''} · “${headline.trim()}”`,
+      total,
+    );
     saveReservation(r);
     setReservation(r);
     setStep('reserve');
-    track('billboard_reserved', { weeks, live: checkoutLive(cfg) });
+    track('billboard_reserved', { weeks, billboards: selected.length, quantity: quote.quantity, live: checkoutLive(cfg) });
   };
 
   if (step === 'reserve' && reservation)
     return (
       <div>
         <p>Reserved for <b>{business.trim()}</b>: {reservation.label}. Creative is checked before it goes live and labelled as advertising in-world.</p>
-        <CheckoutTail reservation={reservation} link={cfg.billboardLink} liveLabel="Pay with Stripe" />
+        <CheckoutTail
+          reservation={reservation}
+          link={cfg.billboardLink}
+          liveLabel="Pay with Stripe"
+          note={quote ? `On Stripe’s page, set quantity to ${quote.quantity} (${quote.billboardCount} billboard${quote.billboardCount > 1 ? 's' : ''} × ${quote.weeks} week${quote.weeks > 1 ? 's' : ''} at ${gbp(BILLBOARD_PRICE_PER_WEEK_GBP)} each) so the total is ${gbp(total)}. A different quantity won’t auto-activate — it goes to manual review.` : undefined}
+        />
         {!cfg.billboardLink && cfg.adsEmail ? (
           <p className="muted small">Want it sooner? Email <a href={`mailto:${cfg.adsEmail}?subject=${encodeURIComponent('UK Life billboard ' + reservation.reference)}`}>{cfg.adsEmail}</a> with your reference.</p>
         ) : null}
@@ -92,21 +123,45 @@ export function BillboardBooking({ cityName, slotId, slotName }: { cityName: str
         <span>Headline on the board (42 characters)</span>
         <input value={headline} onChange={(e) => setHeadline(e.target.value)} maxLength={42} placeholder="e.g. HOT SAUSAGE ROLLS THIS WAY" />
       </label>
-      <p className="muted small">Fixed launch rate: <b>{gbp(BILLBOARD_PRICE_PER_WEEK_GBP)}/week</b> for every billboard, every city.</p>
+      <p className="muted small">Fixed launch rate: <b>{gbp(BILLBOARD_PRICE_PER_WEEK_GBP)}/week per billboard</b>, every slot, every city. Rent as many as you like — total is billboards × weeks × {gbp(BILLBOARD_PRICE_PER_WEEK_GBP)}.</p>
+      <div className="field">
+        <span>Which billboards in {cityName}? ({selected.length} selected)</span>
+        <ul className="item-list bb-slot-list">
+          {allSlots.map((s) => (
+            <li key={s.id} className={'item' + (selected.includes(s.id) ? ' item-selected' : '')}>
+              <label className="bb-slot-check">
+                <input type="checkbox" checked={selected.includes(s.id)} onChange={() => toggleSlot(s.id)} />
+                <span className="item-main">
+                  <span className="item-name">{s.name}</span>
+                  <span className="item-note">{gbp(BILLBOARD_PRICE_PER_WEEK_GBP)}/week</span>
+                </span>
+              </label>
+            </li>
+          ))}
+        </ul>
+      </div>
       <div className="field">
         <span>How long?</span>
         <div className="btn-row" role="radiogroup" aria-label="Booking length">
           {BILLBOARD_WEEKS.map((w) => (
             <button key={w} type="button" role="radio" aria-checked={weeks === w} className={'btn ' + (weeks === w ? 'btn-primary' : 'btn-ghost')} onClick={() => setWeeks(w)}>
-              {w} week{w > 1 ? 's' : ''} · {gbp(billboardTotal(w))}
+              {w} week{w > 1 ? 's' : ''} · {gbp(billboardTotal(w, Math.max(selected.length, 1)))}
             </button>
           ))}
         </div>
       </div>
+      {quote ? (
+        <p className="muted small">
+          {quote.billboardCount} billboard{quote.billboardCount > 1 ? 's' : ''} × {quote.weeks} week{quote.weeks > 1 ? 's' : ''} × {gbp(BILLBOARD_PRICE_PER_WEEK_GBP)} = <b>{gbp(total)}</b>
+          {' '}(Stripe quantity {quote.quantity}).
+        </p>
+      ) : null}
       {errors.length ? (
         <div className="notice notice-bad" role="alert">{errors.map((e) => <div key={e}>{e}</div>)}</div>
       ) : null}
-      <button className="btn btn-primary btn-big" type="submit">Reserve this slot · {gbp(total)}</button>
+      <button className="btn btn-primary btn-big" type="submit" disabled={!selected.length}>
+        Reserve {selected.length} billboard{selected.length === 1 ? '' : 's'} · {gbp(total)}
+      </button>
       <p className="muted small">
         {checkoutLive(cfg)
           ? 'Next step is Stripe checkout. The ad goes live after verified payment + a quick creative check.'
@@ -117,41 +172,81 @@ export function BillboardBooking({ cityName, slotId, slotName }: { cityName: str
 }
 
 // ------------------------------------------------------------- top-up flow
+// Custom amount is the primary way to top up: any amount £1–£1,000 at 10x.
+// The fixed packs below are just optional quick amounts, and they can also
+// be bought in quantity (webhook credits 10x the total paid, £1,000 cap).
 export function Topups() {
   const cfg = useMemo(() => monetisationConfig(), []);
-  const [packId, setPackId] = useState(TOPUP_PACKS[1].id);
+  const [packId, setPackId] = useState('custom');
   const [customAmount, setCustomAmount] = useState('');
   const [customError, setCustomError] = useState('');
+  const [packQuantity, setPackQuantity] = useState('1');
   const [reservation, setReservation] = useState<Reservation | null>(null);
   const isCustom = packId === 'custom';
   const pack = TOPUP_PACKS.find((p) => p.id === packId) ?? TOPUP_PACKS[0];
   const quote = customTopupQuote(customAmount);
-  const priceGbp = isCustom ? (quote?.priceGbp ?? 0) : pack.priceGbp;
+  const maxQuantity = Math.floor(TOPUP_MAX_GBP / pack.priceGbp);
+  const quantity = Number(packQuantity);
+  const quantityValid = Number.isInteger(quantity) && quantity >= 1 && quantity <= maxQuantity;
+  const packTotalGbp = quantityValid ? pack.priceGbp * quantity : 0;
+  const packGameMoney = quantityValid ? pack.gameMoney * quantity : 0;
+  const priceGbp = isCustom ? (quote?.priceGbp ?? 0) : packTotalGbp;
   const link = cfg.topupLinks[isCustom ? 'custom' : pack.id] || '';
   const live = topupLive(cfg, isCustom ? 'custom' : pack.id);
   const held = loadReservations().filter((r) => r.kind === 'topup');
 
-  const choose = (id: string) => { setPackId(id); setReservation(null); setCustomError(''); };
+  const choose = (id: string) => { setPackId(id); setReservation(null); setCustomError(''); if (id !== 'custom') setPackQuantity('1'); };
 
   const reserve = () => {
     if (isCustom && !quote) {
       setCustomError(`Enter an amount from ${gbp(CUSTOM_TOPUP_MIN_GBP)} to £${CUSTOM_TOPUP_MAX_GBP.toLocaleString('en-GB')}.`);
       return;
     }
+    if (!isCustom && !quantityValid) return;
     const item = isCustom ? quote!.item : pack.id;
     const label = isCustom
       ? `Custom ${gbp(quote!.priceGbp)} top-up · £${quote!.gameMoney.toLocaleString('en-GB')} game money`
-      : `${pack.label} · £${pack.gameMoney.toLocaleString('en-GB')} game money`;
+      : `${pack.label}${quantity > 1 ? ` × ${quantity}` : ''} · £${packGameMoney.toLocaleString('en-GB')} game money`;
     const r = makeReservation('topup', item, label, priceGbp);
     saveReservation(r);
     setReservation(r);
-    track('topup_reserved', { pack: isCustom ? 'custom' : pack.id, amount_gbp: priceGbp, live });
+    track('topup_reserved', { pack: isCustom ? 'custom' : pack.id, quantity: isCustom ? 1 : quantity, amount_gbp: priceGbp, live });
   };
 
   return (
     <div className="topups">
       <div className="section-label">💷 Top up game money</div>
-      <p className="muted small">£1 real = £{TOPUP_GAME_MONEY_PER_GBP} in-game (10×). Optional, and purely in-game: top-up pounds can’t be withdrawn or turned back into real money. Credited only after verified payment — never from a “success” page alone.</p>
+      <p className="muted small">Top up <b>any amount from {gbp(CUSTOM_TOPUP_MIN_GBP)} to £{TOPUP_MAX_GBP.toLocaleString('en-GB')}</b> — £1 real = £{TOPUP_GAME_MONEY_PER_GBP} in-game (10×), so £1,000 becomes £10,000 in-game. Optional, and purely in-game: top-up pounds can’t be withdrawn or turned back into real money. Credited only after verified payment — never from a “success” page alone.</p>
+      <ul className="item-list">
+        <li className={'item' + (isCustom ? ' item-selected' : '')}>
+          <div className="item-main">
+            <div className="item-name">Your amount <span className="muted">· {quote ? `£${quote.gameMoney.toLocaleString('en-GB')} in-game` : '10× in-game'}</span></div>
+            <div className="item-note">Pay what you like, {gbp(CUSTOM_TOPUP_MIN_GBP)}–£{CUSTOM_TOPUP_MAX_GBP.toLocaleString('en-GB')} at a time. You get 10× in-game.</div>
+            <label className="field custom-topup-field">
+              <span>Real amount (£)</span>
+              <input
+                value={customAmount}
+                onChange={(e) => { setCustomAmount(e.target.value); setCustomError(''); setReservation(null); }}
+                onFocus={() => { if (!isCustom) choose('custom'); }}
+                type="number"
+                inputMode="decimal"
+                min={CUSTOM_TOPUP_MIN_GBP}
+                max={CUSTOM_TOPUP_MAX_GBP}
+                step="0.01"
+                placeholder="e.g. 37 or 1000"
+                aria-label="Top-up amount in pounds"
+                aria-invalid={!!customError}
+              />
+            </label>
+            {quote ? <div className="item-note">You pay {gbp(quote.priceGbp)} real → £{quote.gameMoney.toLocaleString('en-GB')} in-game.</div> : null}
+            {customError ? <div className="notice notice-bad" role="alert">{customError}</div> : null}
+          </div>
+          <button className={'btn ' + (isCustom ? 'btn-primary' : 'btn-ghost')} aria-pressed={isCustom} onClick={() => choose('custom')}>
+            Custom
+          </button>
+        </li>
+      </ul>
+      <div className="section-label">Quick amounts (optional)</div>
       <ul className="item-list">
         {TOPUP_PACKS.map((p) => (
           <li key={p.id} className={'item' + (packId === p.id ? ' item-selected' : '')}>
@@ -164,44 +259,46 @@ export function Topups() {
             </button>
           </li>
         ))}
-        <li className={'item' + (isCustom ? ' item-selected' : '')}>
-          <div className="item-main">
-            <div className="item-name">Custom amount <span className="muted">· {quote ? `£${quote.gameMoney.toLocaleString('en-GB')} in-game` : '10× in-game'}</span></div>
-            <div className="item-note">Any amount from {gbp(CUSTOM_TOPUP_MIN_GBP)} to £{CUSTOM_TOPUP_MAX_GBP.toLocaleString('en-GB')} — £1,000 becomes £10,000 in-game.</div>
-            <label className="field custom-topup-field">
-              <span>Real amount (£)</span>
-              <input
-                value={customAmount}
-                onChange={(e) => { setCustomAmount(e.target.value); setCustomError(''); setReservation(null); }}
-                onFocus={() => choose('custom')}
-                type="number"
-                inputMode="decimal"
-                min={CUSTOM_TOPUP_MIN_GBP}
-                max={CUSTOM_TOPUP_MAX_GBP}
-                step="0.01"
-                placeholder="e.g. 1000"
-                aria-label="Custom top-up amount in pounds"
-                aria-invalid={!!customError}
-              />
-            </label>
-            {quote ? <div className="item-note">You pay {gbp(quote.priceGbp)} real → £{quote.gameMoney.toLocaleString('en-GB')} in-game.</div> : null}
-            {customError ? <div className="notice notice-bad" role="alert">{customError}</div> : null}
-          </div>
-          <button className={'btn ' + (isCustom ? 'btn-primary' : 'btn-ghost')} aria-pressed={isCustom} onClick={() => choose('custom')}>
-            Custom
-          </button>
-        </li>
       </ul>
+      {!isCustom ? (
+        <label className="field custom-topup-field">
+          <span>Quantity (max {maxQuantity.toLocaleString('en-GB')} = £{TOPUP_MAX_GBP.toLocaleString('en-GB')})</span>
+          <input
+            value={packQuantity}
+            onChange={(e) => { setPackQuantity(e.target.value); setReservation(null); }}
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={maxQuantity}
+            step="1"
+            aria-label="Quick-amount quantity"
+            aria-invalid={!quantityValid}
+          />
+          {quantityValid
+            ? <span className="item-note">You pay {gbp(packTotalGbp)} real → £{packGameMoney.toLocaleString('en-GB')} in-game.</span>
+            : <span className="item-note">Quantity must be 1–{maxQuantity.toLocaleString('en-GB')} (total max £{TOPUP_MAX_GBP.toLocaleString('en-GB')}).</span>}
+        </label>
+      ) : null}
       {reservation ? (
-        <>
-          <CheckoutTail reservation={reservation} link={link} liveLabel="Pay with Stripe" />
-          {isCustom && link ? <p className="muted small">On Stripe’s page, enter the same amount: <b>{gbp(reservation.totalGbp)}</b>. A different amount won’t auto-credit — it goes to manual review.</p> : null}
-        </>
+        <CheckoutTail
+          reservation={reservation}
+          link={link}
+          liveLabel="Pay with Stripe"
+          note={link
+            ? isCustom
+              ? `On Stripe’s page, enter the same amount: ${gbp(reservation.totalGbp)}. A different amount won’t auto-credit — it goes to manual review.`
+              : `On Stripe’s page, set quantity to ${quantity} so the total is ${gbp(reservation.totalGbp)}. You’re credited 10× whatever total you pay (max £${TOPUP_MAX_GBP.toLocaleString('en-GB')}).`
+            : undefined}
+        />
       ) : (
-        <button className="btn btn-primary" onClick={reserve} disabled={isCustom && customAmount.trim() !== '' && !quote}>
+        <button
+          className="btn btn-primary"
+          onClick={reserve}
+          disabled={(isCustom && customAmount.trim() !== '' && !quote) || (!isCustom && !quantityValid)}
+        >
           {live
             ? `Continue to checkout${priceGbp ? ` · ${gbp(priceGbp)}` : ''}`
-            : `Reserve ${isCustom ? 'custom top-up' : pack.label}${priceGbp ? ` · ${gbp(priceGbp)}` : ''}`}
+            : `Reserve ${isCustom ? 'top-up' : pack.label}${priceGbp ? ` · ${gbp(priceGbp)}` : ''}`}
         </button>
       )}
       {!live ? <p className="muted small">Top-ups aren’t live yet — reserving charges nothing and credits nothing.</p> : null}

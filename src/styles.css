@@ -3100,6 +3100,11 @@ kbd {
 .topups { margin-top: 18px; display: flex; flex-direction: column; gap: 10px; }
 .topups .item-selected { outline: 2px solid var(--accent); }
 .custom-topup-field { margin-top: 8px; max-width: 220px; }
+.bb-slot-list { max-height: 240px; overflow: auto; }
+.bb-slot-list .item-selected { outline: 2px solid var(--accent); }
+.bb-slot-check { display: flex; align-items: center; gap: 10px; width: 100%; cursor: pointer; }
+.bb-slot-check input { width: 20px; height: 20px; flex: none; }
+.bb-slot-check .item-main { display: flex; flex-direction: column; }
 .legal-links { margin: 10px 0; }
 .legal-row { align-items: center; flex-wrap: wrap; }
 .legal-panel { margin-top: 10px; background: rgba(255,255,255,0.04); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; max-height: 46vh; overflow: auto; text-align: left; }
