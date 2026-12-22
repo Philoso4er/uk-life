@@ -38,10 +38,23 @@ export function rateLimited(store, key, limit, now) {
   return hits.length > limit;
 }
 
-function supabaseEnv(env) {
-  const url = (env.SUPABASE_URL || '').replace(/\/$/, '');
-  const key = env.SUPABASE_SERVICE_ROLE_KEY || '';
+/** Server Supabase env, tolerant of the names people actually set:
+ *  VITE_SUPABASE_URL is already in Vercel for the browser build and is
+ *  equally visible to functions; Supabase renamed service-role to
+ *  "secret key", so accept that spelling too. Names only in diagnostics,
+ *  never values. */
+export function supabaseEnv(env) {
+  const url = (env.SUPABASE_URL || env.VITE_SUPABASE_URL || '').replace(/\/$/, '');
+  const key = env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_KEY || '';
   return url && key ? { url, key } : null;
+}
+
+export function missingSupabaseEnv(env) {
+  const missing = [];
+  if (!(env.SUPABASE_URL || env.VITE_SUPABASE_URL)) missing.push('SUPABASE_URL');
+  if (!(env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_KEY))
+    missing.push('SUPABASE_SERVICE_ROLE_KEY');
+  return missing;
 }
 
 async function supabase(fetchFn, env, path, init = {}) {
@@ -101,7 +114,8 @@ export async function handleEntitlements({
   if (rateLimited(rateStore, `ip:${ip}`, LIMITS.ip, now) ||
       rateLimited(rateStore, `ref:${ip}:${reference}`, LIMITS.refIp, now))
     return { status: 429, body: { error: 'too many requests' } };
-  if (!supabaseEnv(env)) return { status: 503, body: { error: 'claim store not configured' } };
+  if (!supabaseEnv(env))
+    return { status: 503, body: { error: 'claim store not configured', missing: missingSupabaseEnv(env) } };
 
   try {
     if (method === 'GET') {

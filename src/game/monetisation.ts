@@ -291,10 +291,15 @@ export function makeReservation(kind: Reservation['kind'], item: string, label: 
 
 export const reservationLive = (r: Reservation, now = Date.now()) => r.expiresAt > now;
 
-/** Checkout was opened (so payment may exist) and not yet claimed/closed.
- *  Deliberately ignores the 48h hold expiry: money paid is money owed. */
+/** Payment may exist and not yet claimed/closed. Includes plain 'reserved':
+ *  reservations minted before the claim flow shipped (or by a service-worker
+ *  cached older bundle) never got marked checkout-opened, yet the buyer may
+ *  well have paid — asking the server is harmless, unpaid just reads
+ *  'pending' and credits nothing. Deliberately ignores the 48h hold
+ *  expiry: money paid is money owed. */
 export const reservationClaimable = (r: Reservation, now = Date.now()) =>
-  (r.status === 'checkout-opened' || r.status === 'pending-verification') &&
+  (r.status === 'reserved' || r.status === 'checkout-opened' ||
+    r.status === 'pending-verification' || r.status === 'pending-review') &&
   now - r.createdAt < CLAIM_WINDOW_MS;
 
 function readStore(): Reservation[] {

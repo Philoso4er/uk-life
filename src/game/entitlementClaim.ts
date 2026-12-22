@@ -25,7 +25,8 @@ export type ClaimOutcome =
   | { state: 'credited'; reservation: Reservation; receipt: ClaimReceipt; gameMoney: number }
   | { state: 'billboard-activated'; reservation: Reservation; receipt: ClaimReceipt }
   | { state: 'already-applied'; reservation: Reservation; receipt: ClaimReceipt }
-  | { state: 'pending' | 'pending_review' | 'revoked' | 'already_claimed' | 'error'; reservation: Reservation };
+  | { state: 'pending' | 'pending_review' | 'revoked' | 'already_claimed'; reservation: Reservation }
+  | { state: 'error'; reservation: Reservation; detail?: string };
 
 type FetchFn = typeof fetch;
 
@@ -90,7 +91,7 @@ async function claimOne(r0: Reservation, save: SaveState, fetchFn: FetchFn): Pro
   } catch {
     return { state: 'error', reservation: r };
   }
-  const body = (await res.json().catch(() => null)) as { state?: string; receipt?: unknown } | null;
+  const body = (await res.json().catch(() => null)) as { state?: string; receipt?: unknown; error?: string } | null;
   if (res.status === 200 && body?.state === 'claimed') {
     const receipt = validReceipt(r, body.receipt);
     if (!receipt) return { state: 'error', reservation: r };
@@ -124,7 +125,10 @@ async function claimOne(r0: Reservation, save: SaveState, fetchFn: FetchFn): Pro
     return { state: 'already_claimed', reservation: closed };
   }
   if (body?.state === 'pending') return { state: 'pending', reservation: r };
-  return { state: 'error', reservation: r };
+  // 503 'claim store not configured / not migrated' etc.: surface the
+  // server's reason so the UI can tell "server not switched on yet"
+  // apart from "waiting for Stripe's webhook".
+  return { state: 'error', reservation: r, detail: body?.error };
 }
 
 /** One poll across every claimable reservation on this device. Caller

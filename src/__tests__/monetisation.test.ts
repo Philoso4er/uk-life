@@ -103,7 +103,10 @@ describe('billboard enquiry + reservations', () => {
     const opened = { ...r, status: 'checkout-opened' as const };
     expect(reservationClaimable(opened, 1_000_000 + 49 * 3600_000)).toBe(true);
     expect(reservationClaimable(opened, 1_000_000 + 31 * 24 * 3600_000)).toBe(false);
-    expect(reservationClaimable(r, 1_000_000)).toBe(false); // never opened checkout
+    // Legacy reservations never got marked checkout-opened (pre-claim-flow
+    // bundle / SW cache) yet may have been paid: still claim-polled.
+    expect(reservationClaimable(r, 1_000_000)).toBe(true);
+    expect(reservationClaimable(r, 1_000_000 + 31 * 24 * 3600_000)).toBe(false);
     expect(reservationClaimable({ ...opened, status: 'claimed' as const }, 1_000_000)).toBe(false);
   });
   it('top-up packs are clean 10x: £1 = £10 in-game', () => {

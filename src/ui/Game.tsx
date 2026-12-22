@@ -363,6 +363,13 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
           announce(`review:${o.reservation.reference}`, 'Payment received but the amount didn’t match the reservation, so it’s in manual review — nothing credited yet. Keep your reference: ' + o.reservation.reference, 'bad');
         } else if (o.state === 'revoked' && checkoutReturn === 'pending-verification') {
           announce(`revoked:${o.reservation.reference}`, 'That payment was refunded/disputed, so the entitlement was revoked.', 'bad');
+        } else if (o.state === 'error' && /not configured|not migrated/.test(o.detail || '')) {
+          // Server-side fulfilment isn't switched on yet: Stripe has the
+          // payment and retries the webhook, so this credits once the
+          // server env is fixed — say so plainly instead of "pending".
+          stillPending = true;
+          if (checkoutReturn === 'pending-verification')
+            announce('not-configured', 'Stripe took the payment, but server confirmation isn’t switched on yet, so nothing has credited. It will land automatically once that’s fixed — keep your reference: ' + o.reservation.reference, 'bad');
         } else if (o.state === 'pending' || o.state === 'error') {
           stillPending = true;
         }
@@ -371,7 +378,10 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
         writeSave(engine.save);
         engine.touch();
       }
-      if (stillPending && attempt + 1 < CLAIM_RETRY_DELAYS_MS.length) {
+      // Retry loop only on an actual checkout return; on ordinary loads
+      // (incl. legacy 'reserved' reservations) one quiet poll is enough —
+      // the next load polls again.
+      if (stillPending && checkoutReturn === 'pending-verification' && attempt + 1 < CLAIM_RETRY_DELAYS_MS.length) {
         if (checkoutReturn === 'pending-verification' && attempt === 0)
           announce('pending', 'Payment received by Stripe — confirming it server-side, your top-up lands here in a moment…', 'info');
         timers.push(setTimeout(() => void poll(attempt + 1), CLAIM_RETRY_DELAYS_MS[attempt + 1]));

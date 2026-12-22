@@ -94,6 +94,18 @@ describe('entitlement claim endpoint', () => {
     expect(last).toBe(429);
   });
 
+  it('env fallbacks: VITE_SUPABASE_URL + SUPABASE_SECRET_KEY count as configured; 503 names what is missing', async () => {
+    const rows = [activeRow()];
+    const { fetchFn } = fakeDb(rows);
+    const altEnv = { VITE_SUPABASE_URL: 'https://proj.supabase.co', SUPABASE_SECRET_KEY: 'sb_secret_x' };
+    const ok = await handleEntitlements({ method: 'GET', reference: REF, env: altEnv, fetchFn, rateStore: new Map() });
+    expect(ok.body.state).toBe('ready');
+    const none = await handleEntitlements({ method: 'GET', reference: REF, env: {}, fetchFn, rateStore: new Map() });
+    expect(none).toMatchObject({ status: 503, body: { error: 'claim store not configured', missing: ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY'] } });
+    const urlOnly = await handleEntitlements({ method: 'GET', reference: REF, env: { VITE_SUPABASE_URL: 'https://proj.supabase.co' }, fetchFn, rateStore: new Map() });
+    expect(urlOnly.body.missing).toEqual(['SUPABASE_SERVICE_ROLE_KEY']);
+  });
+
   it('unmigrated claim columns -> 503 with a clear error', async () => {
     const fetchFn = async () => ({ ok: false, status: 400, json: async () => ({}), text: async () => 'column entitlements.claim_id does not exist' });
     const r = await handleEntitlements({ method: 'GET', reference: REF, env, fetchFn, rateStore: new Map() });
@@ -143,6 +155,30 @@ describe('client claim + credit', () => {
     const recovered = await pollEntitlementClaims(replaced, clientFetch as typeof fetch);
     expect(recovered[0]).toMatchObject({ state: 'credited', gameMoney: 370 });
     expect(replaced.money).toBe(489.81);
+  });
+
+  it('legacy reserved reservation (never marked checkout-opened, no claim token) still claims on load', async () => {
+    const rows = [activeRow()];
+    const { fetchFn: dbFetch } = fakeDb(rows);
+    const clientFetch = async (_url: string, init: { body: string }) => {
+      const { reference, claimId } = JSON.parse(init.body);
+      const r = await handleEntitlements({ method: 'POST', reference, claimId, env, fetchFn: dbFetch, rateStore: new Map() });
+      return { status: r.status, json: async () => r.body };
+    };
+    const legacy = { ...makeReservation('topup', 'custom_3700p', 'Custom £37 top-up', 37), reference: REF, status: 'reserved' as const };
+    delete legacy.claimToken;
+    saveReservation(legacy);
+    const s = save();
+    const outcomes = await pollEntitlementClaims(s, clientFetch as typeof fetch);
+    expect(outcomes[0]).toMatchObject({ state: 'credited', gameMoney: 370 });
+    expect(s.money).toBe(489.81);
+  });
+
+  it('server not configured surfaces as error detail, distinct from pending', async () => {
+    reservation();
+    const clientFetch = async () => ({ status: 503, json: async () => ({ error: 'claim store not configured', missing: ['SUPABASE_SERVICE_ROLE_KEY'] }) });
+    const outcomes = await pollEntitlementClaims(save(), clientFetch as unknown as typeof fetch);
+    expect(outcomes[0]).toMatchObject({ state: 'error', detail: 'claim store not configured' });
   });
 
   it('receipt validation + applyReceipt are idempotent and amount-checked', () => {

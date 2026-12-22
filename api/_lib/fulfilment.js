@@ -13,6 +13,7 @@
 // - Amount/currency/reference mismatch   -> recorded as pending_review,
 //   never active. A human reconciles; the browser is never trusted.
 import { createHmac, timingSafeEqual } from 'node:crypto';
+import { supabaseEnv } from './entitlements.js';
 
 // Owner-set pricing, mirrored from src/game/monetisation.ts (keep in sync;
 // tests cross-check): top-ups are any amount at 10x (£1 real = £10 in-game,
@@ -142,12 +143,6 @@ export function entitlementFromEvent(event) {
     return { action: 'revoke', paymentIntentId: pi, eventId: String(event.id || ''), reason: type };
   }
   return { action: 'ignore', reason: `unhandled type ${type || 'unknown'}` };
-}
-
-function supabaseEnv(env) {
-  const url = (env.SUPABASE_URL || '').replace(/\/$/, '');
-  const key = env.SUPABASE_SERVICE_ROLE_KEY || '';
-  return url && key ? { url, key } : null;
 }
 
 async function supabase(fetchFn, env, path, init) {
