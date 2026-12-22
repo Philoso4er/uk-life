@@ -17,6 +17,8 @@ import { avatarUrl } from './avatarUrl';
 import { IdentityEditor } from './Identity';
 import { AccountPanel } from './Account';
 import { levelOf, wishesFor } from '../game/people';
+import { Topups } from './Monetisation';
+import { LegalLinks } from './Legal';
 import { cityById } from '../game/cities';
 import { BUSINESSES, BUSINESS_BY_TYPE, FURNITURE, MAX_BUSINESSES, PRICE_TIERS, STAFF_WAGE, businessBuyPrice, businessForecast, businessRent, businessValue, buyBusiness, buyFurniture, fireStaff, hireStaff, sellBusiness, setPriceTier, showcaseScore, showcaseTitle, staffNames, tier3Of } from '../game/tier3';
 
@@ -814,6 +816,7 @@ function Bank({ save, snap }: { save: SaveState; snap: Snapshot }) {
         <Row k="Rent paid (lifetime)" v={money(save.stats.rentPaid)} />
       </div>
       <p className="muted small">Statements from your bank and landlord land in Messages.</p>
+      <Topups />
     </div>
   );
 }
@@ -1051,6 +1054,8 @@ function Settings({ engine, social, onQuit, onReset }: { engine: Engine; social:
           );
         })}
       </ul>
+      <div className="section-label">Privacy & terms</div>
+      <LegalLinks />
       <div className="section-label">How to play</div>
       <div className="help">
         <p>

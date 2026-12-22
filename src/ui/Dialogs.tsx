@@ -1,4 +1,4 @@
-import { useState } from 'react';
+
 import { INTERCITY_FARE, jobTitle, levelPay, money, shiftAvailability } from '../game/economy';
 import { ACTIVE_CITY, CITY_OPTIONS } from '../game/cities';
 import { journeyLabel } from '../game/worldmap';
@@ -8,6 +8,7 @@ import type { Billboard } from '../game/world';
 import type { Snapshot } from '../game/engine';
 import { fakeAdFor } from '../game/render';
 import { homePrice, mortgageQuote } from '../game/tier3';
+import { BillboardBooking } from './Monetisation';
 
 export function Modal({ title, sub, onClose, children, className = '' }: { title: React.ReactNode; sub?: React.ReactNode; onClose: () => void; children: React.ReactNode; className?: string }) {
   return (
@@ -266,13 +267,13 @@ export function EventCard({ emoji, kicker, title, children, choices }: { emoji: 
 }
 
 export function BillboardDialog({ bb, onClose, city = ACTIVE_CITY }: { bb: Billboard; onClose: () => void; city?: CityDef }) {
-  const [asked, setAsked] = useState(false);
+  const ad = fakeAdFor(bb, city);
   return (
     <Modal title={bb.name} sub={`Advertising slot · ${city.shortName}`} onClose={onClose} className="billboard-modal">
       <div className="bb-preview">
-        <div className="bb-board" style={{ background: `linear-gradient(135deg, ${fakeAdFor(bb, city).bg[0]}, ${fakeAdFor(bb, city).bg[1]})`, color: fakeAdFor(bb, city).fg }}>
-          <b>{fakeAdFor(bb, city).head}</b>
-          <span>{fakeAdFor(bb, city).sub}</span>
+        <div className="bb-board" style={{ background: `linear-gradient(135deg, ${ad.bg[0]}, ${ad.bg[1]})`, color: ad.fg }}>
+          <b>{ad.head}</b>
+          <span>{ad.sub}</span>
           <span className="small">This slot could be yours · £{bb.price}/week</span>
         </div>
       </div>
@@ -287,15 +288,8 @@ export function BillboardDialog({ bb, onClose, city = ACTIVE_CITY }: { bb: Billb
         </div>
       </div>
       <p>{bb.blurb}</p>
-      <p className="muted small">Real businesses will be able to rent these in-game billboards: every player walking past sees your brand. Self-serve booking (Stripe) is on the roadmap.</p>
-      {asked ? (
-        <div className="notice">Booking isn’t live yet: this is a prototype, so no payment or enquiry was sent. Watch this space!</div>
-      ) : (
-        <button className="btn btn-primary" onClick={() => setAsked(true)}>
-          Enquire about this slot
-        </button>
-      )}
+      <p className="muted small">Real businesses can book this in-game billboard: every player walking past sees your brand, labelled as advertising. Enquire, reserve for 48 hours, then check out securely with Stripe when payments are live.</p>
+      <BillboardBooking cityName={city.shortName} slotId={bb.id} slotName={bb.name} pricePerWeek={bb.price} />
     </Modal>
   );
 }
-

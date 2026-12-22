@@ -1,0 +1,184 @@
+// Monetisation prep — billboard booking + game-money top-ups.
+//
+// SAFETY MODEL (read before wiring real money):
+// - The browser only ever sees Stripe *Payment Links* (buy.stripe.com) from
+//   VITE_STRIPE_* env vars. No secret key, ever: anything VITE_ is public.
+//   A publishable key alone cannot create a Checkout Session, so it is
+//   deliberately NOT used here — Payment Links need no backend to *take*
+//   payment, but see below for fulfilment.
+// - With no links configured the UI is fully graceful: enquiry/reserve works
+//   locally, checkout is shown as "not live yet", nothing is charged.
+// - Fulfilment must NEVER trust the browser. A ?checkout=success return is
+//   forgeable, so this module never credits game money or activates a
+//   billboard. Real fulfilment = Stripe webhook (checkout.session.completed)
+//   on a server/edge function verifying the signature, then writing the
+//   entitlement. Until that exists, payments (if links are ever set) land in
+//   "pending verification" and a human reconciles them. See
+//   docs/monetisation-and-launch.md.
+
+export interface MonetisationConfig {
+  /** Stripe Payment Link for billboard weeks (buy.stripe.com/…). */
+  billboardLink: string;
+  /** Stripe Payment Link per top-up pack id; missing pack = not live. */
+  topupLinks: Record<string, string>;
+  /** Optional public contact for ad enquiries when checkout is not live. */
+  adsEmail: string;
+}
+
+const env = (k: string): string => {
+  try {
+    return ((import.meta.env as Record<string, string | undefined>)[k] || '').trim();
+  } catch {
+    return '';
+  }
+};
+
+/** Only genuine Stripe-hosted checkout URLs are ever opened. Anything else
+ *  in env (typo, http, lookalike domain) is treated as "not configured" so a
+ *  bad env var can never send players to a random payment page. */
+export function validStripeLink(raw: string | undefined | null): string {
+  if (!raw) return '';
+  try {
+    const u = new URL(raw.trim());
+    if (u.protocol !== 'https:') return '';
+    if (u.hostname !== 'buy.stripe.com' && u.hostname !== 'checkout.stripe.com') return '';
+    return u.toString();
+  } catch {
+    return '';
+  }
+}
+
+export function monetisationConfig(from: Record<string, string | undefined> = {
+  VITE_STRIPE_BILLBOARD_LINK: env('VITE_STRIPE_BILLBOARD_LINK'),
+  VITE_STRIPE_TOPUP_LINK_SMALL: env('VITE_STRIPE_TOPUP_LINK_SMALL'),
+  VITE_STRIPE_TOPUP_LINK_MEDIUM: env('VITE_STRIPE_TOPUP_LINK_MEDIUM'),
+  VITE_STRIPE_TOPUP_LINK_LARGE: env('VITE_STRIPE_TOPUP_LINK_LARGE'),
+  VITE_ADS_CONTACT_EMAIL: env('VITE_ADS_CONTACT_EMAIL'),
+}): MonetisationConfig {
+  return {
+    billboardLink: validStripeLink(from.VITE_STRIPE_BILLBOARD_LINK),
+    topupLinks: {
+      small: validStripeLink(from.VITE_STRIPE_TOPUP_LINK_SMALL),
+      medium: validStripeLink(from.VITE_STRIPE_TOPUP_LINK_MEDIUM),
+      large: validStripeLink(from.VITE_STRIPE_TOPUP_LINK_LARGE),
+    },
+    adsEmail: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((from.VITE_ADS_CONTACT_EMAIL || '').trim()) ? (from.VITE_ADS_CONTACT_EMAIL || '').trim() : '',
+  };
+}
+
+export const checkoutLive = (cfg: MonetisationConfig) => !!cfg.billboardLink;
+export const topupLive = (cfg: MonetisationConfig, packId: string) => !!cfg.topupLinks[packId];
+
+/** Append our reservation reference so a payment can be reconciled in the
+ *  Stripe dashboard / webhook. Payment Links support client_reference_id. */
+export function checkoutUrl(link: string, reference: string): string {
+  const valid = validStripeLink(link);
+  if (!valid) return '';
+  const u = new URL(valid);
+  u.searchParams.set('client_reference_id', reference.slice(0, 200));
+  return u.toString();
+}
+
+// ------------------------------------------------------------- top-up packs
+export interface TopupPack {
+  id: string;
+  label: string;
+  /** real price in GBP */
+  priceGbp: number;
+  /** in-game pounds credited AFTER verified payment (webhook), never before */
+  gameMoney: number;
+  blurb: string;
+}
+
+export const TOPUP_PACKS: TopupPack[] = [
+  { id: 'small', label: 'Bus fare & a bit', priceGbp: 0.99, gameMoney: 250, blurb: 'A week of not panicking about rent.' },
+  { id: 'medium', label: 'Payday energy', priceGbp: 2.99, gameMoney: 900, blurb: 'Deposit-adjacent. The landlord notices nothing.' },
+  { id: 'large', label: 'Landlord who?', priceGbp: 4.99, gameMoney: 1750, blurb: 'Serious sofa-escape money. Still not real.' },
+];
+
+export const gbp = (n: number) => `£${n.toFixed(2)}`;
+
+// -------------------------------------------------------- billboard enquiry
+export const BILLBOARD_WEEKS = [1, 2, 4] as const;
+
+export interface BillboardEnquiry {
+  business: string;
+  email: string;
+  headline: string;
+  weeks: number;
+}
+
+export function validateEnquiry(e: BillboardEnquiry): string[] {
+  const errs: string[] = [];
+  if (e.business.trim().length < 2) errs.push('Tell us the business name (2+ characters).');
+  if (e.business.trim().length > 60) errs.push('Business name is too long (60 max).');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e.email.trim())) errs.push('That contact email doesn’t look right.');
+  if (e.headline.trim().length < 3) errs.push('Give the ad a headline (3+ characters).');
+  if (e.headline.trim().length > 42) errs.push('Headline must fit the board (42 characters max).');
+  if (!(BILLBOARD_WEEKS as readonly number[]).includes(e.weeks)) errs.push('Pick 1, 2 or 4 weeks.');
+  return errs;
+}
+
+export const billboardTotal = (pricePerWeek: number, weeks: number) => Math.round(pricePerWeek * weeks * 100) / 100;
+
+// -------------------------------------------------------------- reservations
+export interface Reservation {
+  reference: string;
+  kind: 'billboard' | 'topup';
+  /** city:slot for billboards, pack id for top-ups */
+  item: string;
+  label: string;
+  totalGbp: number;
+  createdAt: number;
+  expiresAt: number;
+  status: 'reserved' | 'checkout-opened' | 'pending-verification';
+}
+
+export const RESERVATION_MS = 48 * 60 * 60 * 1000;
+const STORE_KEY = 'uklife.reservations.v1';
+
+export function makeReference(kind: Reservation['kind'], now = Date.now(), rand = Math.random): string {
+  const tag = kind === 'billboard' ? 'BB' : 'TU';
+  const body = Math.floor(rand() * 36 ** 6).toString(36).toUpperCase().padStart(6, '0');
+  return `UKL-${tag}-${now.toString(36).toUpperCase()}-${body}`;
+}
+
+export function makeReservation(kind: Reservation['kind'], item: string, label: string, totalGbp: number, now = Date.now()): Reservation {
+  return { reference: makeReference(kind, now), kind, item, label, totalGbp, createdAt: now, expiresAt: now + RESERVATION_MS, status: 'reserved' };
+}
+
+export const reservationLive = (r: Reservation, now = Date.now()) => r.expiresAt > now;
+
+function readStore(): Reservation[] {
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    const arr = raw ? (JSON.parse(raw) as Reservation[]) : [];
+    return Array.isArray(arr) ? arr.filter((r) => r && typeof r.reference === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveReservation(r: Reservation): Reservation[] {
+  const all = [...readStore().filter((x) => x.reference !== r.reference && reservationLive(x)), r].slice(-10);
+  try {
+    localStorage.setItem(STORE_KEY, JSON.stringify(all));
+  } catch {
+    /* private mode: reservation still shows for this session */
+  }
+  return all;
+}
+
+export function loadReservations(now = Date.now()): Reservation[] {
+  return readStore().filter((r) => reservationLive(r, now));
+}
+
+/** A checkout return URL proves nothing (anyone can type it), so it only
+ *  ever yields "pending verification" — never credit, never activation. */
+export function checkoutReturnState(search: string): 'none' | 'pending-verification' | 'cancelled' {
+  const p = new URLSearchParams(search);
+  const v = p.get('checkout');
+  if (v === 'success') return 'pending-verification';
+  if (v === 'cancelled' || v === 'cancel') return 'cancelled';
+  return 'none';
+}

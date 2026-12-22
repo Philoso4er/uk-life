@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import {
+  TOPUP_PACKS, billboardTotal, checkoutReturnState, checkoutUrl, makeReservation,
+  monetisationConfig, reservationLive, validStripeLink, validateEnquiry,
+} from '../game/monetisation';
+
+describe('stripe link safety', () => {
+  it('accepts only https Stripe-hosted checkout links', () => {
+    expect(validStripeLink('https://buy.stripe.com/test_123')).toContain('buy.stripe.com');
+    expect(validStripeLink('https://checkout.stripe.com/c/pay/cs_123')).toContain('checkout.stripe.com');
+    for (const bad of ['', undefined, null, 'http://buy.stripe.com/x', 'https://buy.stripe.com.evil.example/x', 'https://evil.example/?buy.stripe.com', 'not a url', 'javascript:alert(1)'])
+      expect(validStripeLink(bad as string)).toBe('');
+  });
+  it('no env = graceful no-key config; bad env is ignored, not opened', () => {
+    const none = monetisationConfig({});
+    expect(none.billboardLink).toBe('');
+    expect(Object.values(none.topupLinks)).toEqual(['', '', '']);
+    const bad = monetisationConfig({ VITE_STRIPE_BILLBOARD_LINK: 'https://example.com/pay', VITE_ADS_CONTACT_EMAIL: 'nope' });
+    expect(bad.billboardLink).toBe('');
+    expect(bad.adsEmail).toBe('');
+  });
+  it('checkout URL carries the reservation reference', () => {
+    const u = checkoutUrl('https://buy.stripe.com/test_123', 'UKL-BB-ABC');
+    expect(new URL(u).searchParams.get('client_reference_id')).toBe('UKL-BB-ABC');
+    expect(checkoutUrl('https://example.com/pay', 'UKL-BB-ABC')).toBe('');
+  });
+  it('a success return is only ever pending verification, never credit', () => {
+    expect(checkoutReturnState('?checkout=success')).toBe('pending-verification');
+    expect(checkoutReturnState('?checkout=cancelled')).toBe('cancelled');
+    expect(checkoutReturnState('')).toBe('none');
+    expect(checkoutReturnState('?checkout=success&credited=9999')).toBe('pending-verification');
+  });
+});
+
+describe('billboard enquiry + reservations', () => {
+  it('validates enquiry fields and week options', () => {
+    expect(validateEnquiry({ business: 'Crumbs', email: 'a@b.co', headline: 'HOT ROLLS', weeks: 2 })).toEqual([]);
+    expect(validateEnquiry({ business: '', email: 'nope', headline: 'x'.repeat(43), weeks: 3 }).length).toBe(4);
+  });
+  it('totals scale by weeks', () => {
+    expect(billboardTotal(49, 1)).toBe(49);
+    expect(billboardTotal(49, 4)).toBe(196);
+  });
+  it('reservations expire after 48h and carry a reference', () => {
+    const r = makeReservation('billboard', 'Peckwell:bb-1', 'Slot', 98, 1_000_000);
+    expect(r.reference).toMatch(/^UKL-BB-/);
+    expect(reservationLive(r, 1_000_000 + 47 * 3600_000)).toBe(true);
+    expect(reservationLive(r, 1_000_000 + 49 * 3600_000)).toBe(false);
+  });
+  it('top-up packs are sane and ordered', () => {
+    expect(TOPUP_PACKS.map((p) => p.id)).toEqual(['small', 'medium', 'large']);
+    for (const p of TOPUP_PACKS) { expect(p.priceGbp).toBeGreaterThan(0); expect(p.gameMoney).toBeGreaterThan(0); }
+  });
+});
+
+describe('landing/SEO + legal pages', () => {
+  const read = (f: string) => fs.readFileSync(new URL('../../' + f, import.meta.url), 'utf8');
+  it('index has six-city title, OG/Twitter, canonical, JSON-LD, noscript', () => {
+    const html = read('index.html');
+    for (const city of ['Peckwell', 'Middlesbrough', 'Manchester', 'Hartlepool', 'Sunderland', 'London']) expect(html).toContain(city);
+    for (const needle of ['og:image', 'twitter:card', 'rel="canonical"', 'application/ld+json', '<noscript>', '/privacy.html', '/terms.html']) expect(html).toContain(needle);
+    expect(fs.existsSync(new URL('../../public/og.png', import.meta.url))).toBe(true);
+    expect(read('public/robots.txt')).toContain('sitemap.xml');
+    expect(read('public/sitemap.xml')).toContain('privacy.html');
+  });
+  it('static legal pages match the in-game promises', () => {
+    const privacy = read('public/privacy.html');
+    const terms = read('public/terms.html');
+    const legal = read('src/ui/Legal.tsx');
+    for (const needle of ['never sell', 'game money is not real money', 'Stripe']) { expect(privacy).toContain(needle); expect(legal).toContain(needle); }
+    for (const needle of ['no cash value', 'labelled as advertising', 'fictional']) { expect(terms).toContain(needle); expect(legal).toContain(needle); }
+  });
+  it('no secret keys anywhere in the new monetisation surface', () => {
+    for (const f of ['src/game/monetisation.ts', 'src/ui/Monetisation.tsx', '.env.example', 'docs/monetisation-and-launch.md']) {
+      const s = read(f);
+      expect(s).not.toMatch(/sk_(live|test)_[A-Za-z0-9]{8,}/);
+      expect(s).not.toMatch(/whsec_[A-Za-z0-9]{8,}/);
+    }
+  });
+});

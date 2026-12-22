@@ -113,6 +113,10 @@ The anon key is public by design, so it's fine to ship in a static bundle. Becau
 2. Supabase **Authentication → URL Configuration**: set Site URL to `https://uklife.vercel.app` and add redirect URLs `https://uklife.vercel.app/**` and `http://localhost:5173/**`.
 3. Same env vars as multiplayer; redeploy. Before promoting accounts publicly, set up custom SMTP (Authentication → Emails) — the built-in mailer is rate-limited.
 
+### Monetisation + launch prep
+
+Billboard booking (enquire → 48h reserve → Stripe Payment Link) and game-money top-ups (Phone → Bank) are built but **payments are not live**: with no `VITE_STRIPE_*` links set, the UI reserves locally and charges/credits nothing. A checkout success URL never credits anything — fulfilment requires a signature-verified Stripe webhook. Full checklist (Stripe, webhook, creative moderation, custom SMTP, SEO): `docs/monetisation-and-launch.md`. Privacy/terms live at `/privacy.html` + `/terms.html` and in-game (title + Settings).
+
 ---
 
 ## Project layout

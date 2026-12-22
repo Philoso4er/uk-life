@@ -6,6 +6,8 @@ import { CITY_OPTIONS, cityById } from '../game/cities';
 import { titlePicker } from './titlePicker';
 import { AvatarCanvas } from './AvatarCanvas';
 import { AccountPanel } from './Account';
+import { LegalLinks } from './Legal';
+import { checkoutReturnState } from '../game/monetisation';
 
 export function Title({ save, cityId, onSelectCity, onContinue, onNew }: { save: SaveState | null; cityId: string; onSelectCity: (id: string) => void; onContinue: () => void; onNew: () => void }) {
   const picker = titlePicker(save, cityId);
@@ -91,6 +93,12 @@ export function Title({ save, cityId, onSelectCity, onContinue, onNew }: { save:
           </button>
         </div>
         <AccountPanel compact />
+        {checkoutReturnState(window.location.search) === 'pending-verification' ? (
+          <div className="notice" role="status">Thanks — payment is <b>pending verification</b>. Nothing is credited from this page alone; fulfilment follows verified payment confirmation.</div>
+        ) : checkoutReturnState(window.location.search) === 'cancelled' ? (
+          <div className="notice" role="status">Checkout cancelled — nothing was charged by UK Life.</div>
+        ) : null}
+        <LegalLinks compact />
         <div className="title-foot">
           <span className={hasRealtime() ? 'pill pill-on' : 'pill'}>{hasRealtime() ? 'Multiplayer on' : 'Offline mode · NPC locals'}</span>
           <span className="muted">Free · sign-in optional · progress saved on this device</span>
