@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
-  BILLBOARD_WEEKS, TOPUP_PACKS, billboardTotal, checkoutLive, checkoutUrl, gbp,
+  BILLBOARD_PRICE_PER_WEEK_GBP, BILLBOARD_WEEKS, TOPUP_GAME_MONEY_PER_GBP, TOPUP_PACKS, billboardTotal, checkoutLive, checkoutUrl, gbp,
   loadReservations, makeReservation, monetisationConfig, saveReservation,
   topupLive, validateEnquiry, type Reservation,
 } from '../game/monetisation';
@@ -43,7 +43,7 @@ export function CheckoutTail({ reservation, link, liveLabel }: { reservation: Re
 }
 
 // ---------------------------------------------------------- billboard flow
-export function BillboardBooking({ cityName, slotId, slotName, pricePerWeek }: { cityName: string; slotId: string; slotName: string; pricePerWeek: number }) {
+export function BillboardBooking({ cityName, slotId, slotName }: { cityName: string; slotId: string; slotName: string }) {
   const cfg = useMemo(() => monetisationConfig(), []);
   const [step, setStep] = useState<'enquire' | 'reserve'>('enquire');
   const [business, setBusiness] = useState('');
@@ -52,13 +52,13 @@ export function BillboardBooking({ cityName, slotId, slotName, pricePerWeek }: {
   const [weeks, setWeeks] = useState<number>(2);
   const [errors, setErrors] = useState<string[]>([]);
   const [reservation, setReservation] = useState<Reservation | null>(null);
-  const total = billboardTotal(pricePerWeek, weeks);
+  const total = billboardTotal(weeks);
 
   const reserve = () => {
     const errs = validateEnquiry({ business, email, headline, weeks });
     setErrors(errs);
     if (errs.length) return;
-    const r = makeReservation('billboard', `${cityName}:${slotId}`, `${slotName} (${cityName}) · ${weeks} week${weeks > 1 ? 's' : ''} · “${headline.trim()}”`, total);
+    const r = makeReservation('billboard', `${cityName}:${slotId}:${weeks}w`, `${slotName} (${cityName}) · ${weeks} week${weeks > 1 ? 's' : ''} · “${headline.trim()}”`, total);
     saveReservation(r);
     setReservation(r);
     setStep('reserve');
@@ -91,12 +91,13 @@ export function BillboardBooking({ cityName, slotId, slotName, pricePerWeek }: {
         <span>Headline on the board (42 characters)</span>
         <input value={headline} onChange={(e) => setHeadline(e.target.value)} maxLength={42} placeholder="e.g. HOT SAUSAGE ROLLS THIS WAY" />
       </label>
+      <p className="muted small">Fixed launch rate: <b>{gbp(BILLBOARD_PRICE_PER_WEEK_GBP)}/week</b> for every billboard, every city.</p>
       <div className="field">
         <span>How long?</span>
         <div className="btn-row" role="radiogroup" aria-label="Booking length">
           {BILLBOARD_WEEKS.map((w) => (
             <button key={w} type="button" role="radio" aria-checked={weeks === w} className={'btn ' + (weeks === w ? 'btn-primary' : 'btn-ghost')} onClick={() => setWeeks(w)}>
-              {w} week{w > 1 ? 's' : ''} · {gbp(billboardTotal(pricePerWeek, w))}
+              {w} week{w > 1 ? 's' : ''} · {gbp(billboardTotal(w))}
             </button>
           ))}
         </div>
@@ -132,7 +133,7 @@ export function Topups() {
   return (
     <div className="topups">
       <div className="section-label">💷 Top up game money</div>
-      <p className="muted small">Optional, and purely in-game: top-up pounds can’t be withdrawn or turned back into real money. Credited only after verified payment — never from a “success” page alone.</p>
+      <p className="muted small">£1 real = £{TOPUP_GAME_MONEY_PER_GBP} in-game (10×). Optional, and purely in-game: top-up pounds can’t be withdrawn or turned back into real money. Credited only after verified payment — never from a “success” page alone.</p>
       <ul className="item-list">
         {TOPUP_PACKS.map((p) => (
           <li key={p.id} className={'item' + (packId === p.id ? ' item-selected' : '')}>

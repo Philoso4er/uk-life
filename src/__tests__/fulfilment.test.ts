@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { createHmac } from 'node:crypto';
 import fs from 'node:fs';
 // @ts-ignore -- plain-JS serverless lib, exercised directly
-import { entitlementFromEvent, handleStripeWebhook, parseClientReference, verifyStripeSignature } from '../../api/_lib/fulfilment.js';
+import { BILLBOARD_PRICE_PER_WEEK_PENCE, TOPUP_GAME_MONEY, TOPUP_PRICE_PENCE, entitlementFromEvent, handleStripeWebhook, parseClientReference, verifyStripeSignature } from '../../api/_lib/fulfilment.js';
 // @ts-ignore -- plain-JS serverless lib, exercised directly
 import { handleAnalytics, validateAnalyticsEvent } from '../../api/_lib/analyticsCollector.js';
-import { checkoutUrl } from '../game/monetisation';
+import { BILLBOARD_PRICE_PER_WEEK_GBP, TOPUP_PACKS, checkoutUrl } from '../game/monetisation';
 import { sanitizeProps, validAnalyticsUrl } from '../game/analytics';
 
 const SECRET = 'test-webhook-secret';
@@ -17,7 +17,7 @@ const sessionEvent = (over: Record<string, unknown> = {}) => ({
   id: 'evt_1', type: 'checkout.session.completed',
   data: { object: {
     id: 'cs_1', payment_intent: 'pi_1', payment_status: 'paid', currency: 'gbp',
-    amount_total: 299, client_reference_id: 'UKL-TU-ABC123-XYZ789__medium',
+    amount_total: 500, client_reference_id: 'UKL-TU-ABC123-XYZ789__gbp5',
     customer_details: { email: 'buyer@example.co.uk' }, ...over,
   } },
 });
@@ -36,18 +36,33 @@ describe('stripe signature verification', () => {
 
 describe('entitlement decisions', () => {
   it('parses references with and without item slug', () => {
-    expect(parseClientReference('UKL-TU-ABC__medium')).toEqual({ reference: 'UKL-TU-ABC', kind: 'topup', item: 'medium' });
+    expect(parseClientReference('UKL-TU-ABC__gbp5')).toEqual({ reference: 'UKL-TU-ABC', kind: 'topup', item: 'gbp5' });
     expect(parseClientReference('UKL-BB-ABC')).toEqual({ reference: 'UKL-BB-ABC', kind: 'billboard', item: '' });
     expect(parseClientReference('nope')).toBeNull();
-    const u = checkoutUrl('https://buy.stripe.com/test_123', 'UKL-BB-ABC', 'London:bb-3');
-    expect(new URL(u).searchParams.get('client_reference_id')).toBe('UKL-BB-ABC__London_bb-3');
+    const u = checkoutUrl('https://buy.stripe.com/test_123', 'UKL-BB-ABC', 'London:bb-3:2w');
+    expect(new URL(u).searchParams.get('client_reference_id')).toBe('UKL-BB-ABC__London_bb-3_2w');
   });
   it('paid top-up at pack price -> active; wrong amount/currency/unpaid -> pending_review', () => {
     expect(entitlementFromEvent(sessionEvent()).row.status).toBe('active');
-    expect(entitlementFromEvent(sessionEvent({ amount_total: 99 })).row.status).toBe('pending_review');
+    expect(entitlementFromEvent(sessionEvent({ amount_total: 100 })).row.status).toBe('pending_review'); // £1 pack price on a £5 pack
     expect(entitlementFromEvent(sessionEvent({ currency: 'usd' })).row.status).toBe('pending_review');
     expect(entitlementFromEvent(sessionEvent({ payment_status: 'unpaid' })).row.status).toBe('pending_review');
     expect(entitlementFromEvent(sessionEvent({ client_reference_id: 'forged' })).row.status).toBe('pending_review');
+  });
+  it('webhook pricing mirrors the client packs and £25/week billboards', () => {
+    for (const p of TOPUP_PACKS) {
+      expect(TOPUP_PRICE_PENCE[p.id]).toBe(p.priceGbp * 100);
+      expect(TOPUP_GAME_MONEY[p.id]).toBe(p.gameMoney);
+      expect(p.gameMoney).toBe(p.priceGbp * 10);
+    }
+    expect(BILLBOARD_PRICE_PER_WEEK_PENCE).toBe(BILLBOARD_PRICE_PER_WEEK_GBP * 100);
+    const bb = (amount: number, ref: string) => entitlementFromEvent(sessionEvent({ amount_total: amount, client_reference_id: ref })).row.status;
+    expect(bb(2500, 'UKL-BB-ABC123-XYZ789__London_bb-3_1w')).toBe('active');
+    expect(bb(5000, 'UKL-BB-ABC123-XYZ789__London_bb-3_2w')).toBe('active');
+    expect(bb(10000, 'UKL-BB-ABC123-XYZ789__London_bb-3_4w')).toBe('active');
+    expect(bb(2500, 'UKL-BB-ABC123-XYZ789__London_bb-3_2w')).toBe('pending_review'); // underpaid weeks
+    expect(bb(7500, 'UKL-BB-ABC123-XYZ789__London_bb-3_3w')).toBe('pending_review'); // 3w not sold
+    expect(bb(5000, 'UKL-BB-ABC123-XYZ789__London_bb-3')).toBe('pending_review'); // weeks missing
   });
   it('refund revokes by payment intent; dispute without PI goes to review; others ignored', () => {
     expect(entitlementFromEvent({ id: 'e', type: 'charge.refunded', data: { object: { payment_intent: 'pi_1' } } }))

@@ -93,13 +93,13 @@ export const spots: Building[] = [
 export const places: Building[] = [...buildings, ...spots];
 
 export const billboards: Billboard[] = [
-  { id: 'bb-piccadilly', name: 'Piccadilly Forecourt Panel', x: 35, y: 4.1, w: 5, h: 1.8, price: 79, footfall: '~16,000 commuters & students / week', blurb: 'Everyone arriving in Manchester stares at it while the train doors think about opening.' },
-  { id: 'bb-gardens', name: 'Piccadilly Gardens 48-Sheet', x: 19.5, y: 18.9, w: 5, h: 1.9, price: 89, footfall: '~18,000 shoppers & tram-watchers / week', blurb: 'Freestanding by the fountains. Pigeon-proof, unlike your chips.' },
-  { id: 'bb-nq', name: 'Stevenson Square Gable', x: 44, y: 4.1, w: 5, h: 1.9, price: 59, footfall: '~11,000 gig-goers & crate-diggers / week', blurb: 'Above the square. Peak dwell time: Friday, 9pm–2am.' },
-  { id: 'bb-market', name: 'Market Street Panel', x: 34.5, y: 20.1, w: 5, h: 1.9, price: 69, footfall: '~15,000 shoppers / week', blurb: 'On the shuffle route. They cannot avoid it. They have tried.' },
-  { id: 'bb-oxford', name: 'Oxford Road Panel', x: 19.5, y: 29.1, w: 5, h: 1.8, price: 49, footfall: '~12,000 students / week', blurb: 'Society stalls below, your brand above. Free pens not included.' },
-  { id: 'bb-canal', name: 'Canal Towpath Panel', x: 54, y: 40.1, w: 5, h: 2, price: 55, footfall: '~9,000 dog walkers & joggers / week', blurb: 'At the canal gate. Rain-proof, unlike everyone walking past it.' },
-  { id: 'bb-didsbury', name: 'Burton Road-ish Panel', x: 44, y: 49.1, w: 5, h: 1.8, price: 45, footfall: '~8,000 café-goers & dog walkers / week', blurb: 'Over the leafy high street. Pram traffic alone justifies it.' },
+  { id: 'bb-piccadilly', name: 'Piccadilly Forecourt Panel', x: 35, y: 4.1, w: 5, h: 1.8, price: 25, footfall: '~16,000 commuters & students / week', blurb: 'Everyone arriving in Manchester stares at it while the train doors think about opening.' },
+  { id: 'bb-gardens', name: 'Piccadilly Gardens 48-Sheet', x: 19.5, y: 18.9, w: 5, h: 1.9, price: 25, footfall: '~18,000 shoppers & tram-watchers / week', blurb: 'Freestanding by the fountains. Pigeon-proof, unlike your chips.' },
+  { id: 'bb-nq', name: 'Stevenson Square Gable', x: 44, y: 4.1, w: 5, h: 1.9, price: 25, footfall: '~11,000 gig-goers & crate-diggers / week', blurb: 'Above the square. Peak dwell time: Friday, 9pm–2am.' },
+  { id: 'bb-market', name: 'Market Street Panel', x: 34.5, y: 20.1, w: 5, h: 1.9, price: 25, footfall: '~15,000 shoppers / week', blurb: 'On the shuffle route. They cannot avoid it. They have tried.' },
+  { id: 'bb-oxford', name: 'Oxford Road Panel', x: 19.5, y: 29.1, w: 5, h: 1.8, price: 25, footfall: '~12,000 students / week', blurb: 'Society stalls below, your brand above. Free pens not included.' },
+  { id: 'bb-canal', name: 'Canal Towpath Panel', x: 54, y: 40.1, w: 5, h: 2, price: 25, footfall: '~9,000 dog walkers & joggers / week', blurb: 'At the canal gate. Rain-proof, unlike everyone walking past it.' },
+  { id: 'bb-didsbury', name: 'Burton Road-ish Panel', x: 44, y: 49.1, w: 5, h: 1.8, price: 25, footfall: '~8,000 café-goers & dog walkers / week', blurb: 'Over the leafy high street. Pram traffic alone justifies it.' },
 ];
 
 export const stations: Station[] = [

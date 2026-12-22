@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 import {
-  TOPUP_PACKS, billboardTotal, checkoutReturnState, checkoutUrl, makeReservation,
+  BILLBOARD_PRICE_PER_WEEK_GBP, TOPUP_GAME_MONEY_PER_GBP, TOPUP_PACKS, billboardTotal,
+  checkoutReturnState, checkoutUrl, makeReservation,
   monetisationConfig, reservationLive, validStripeLink, validateEnquiry,
 } from '../game/monetisation';
+import { CITIES } from '../game/cities';
 
 describe('stripe link safety', () => {
   it('accepts only https Stripe-hosted checkout links', () => {
@@ -15,7 +17,7 @@ describe('stripe link safety', () => {
   it('no env = graceful no-key config; bad env is ignored, not opened', () => {
     const none = monetisationConfig({});
     expect(none.billboardLink).toBe('');
-    expect(Object.values(none.topupLinks)).toEqual(['', '', '']);
+    expect(Object.values(none.topupLinks)).toEqual(['', '', '', '']);
     const bad = monetisationConfig({ VITE_STRIPE_BILLBOARD_LINK: 'https://example.com/pay', VITE_ADS_CONTACT_EMAIL: 'nope' });
     expect(bad.billboardLink).toBe('');
     expect(bad.adsEmail).toBe('');
@@ -38,19 +40,25 @@ describe('billboard enquiry + reservations', () => {
     expect(validateEnquiry({ business: 'Crumbs', email: 'a@b.co', headline: 'HOT ROLLS', weeks: 2 })).toEqual([]);
     expect(validateEnquiry({ business: '', email: 'nope', headline: 'x'.repeat(43), weeks: 3 }).length).toBe(4);
   });
-  it('totals scale by weeks', () => {
-    expect(billboardTotal(49, 1)).toBe(49);
-    expect(billboardTotal(49, 4)).toBe(196);
+  it('billboards are a fixed £25/week launch rate, every slot, every city', () => {
+    expect(BILLBOARD_PRICE_PER_WEEK_GBP).toBe(25);
+    expect(billboardTotal(1)).toBe(25);
+    expect(billboardTotal(2)).toBe(50);
+    expect(billboardTotal(4)).toBe(100);
+    for (const city of CITIES) for (const bb of city.billboards) expect(bb.price).toBe(25);
   });
   it('reservations expire after 48h and carry a reference', () => {
-    const r = makeReservation('billboard', 'Peckwell:bb-1', 'Slot', 98, 1_000_000);
+    const r = makeReservation('billboard', 'Peckwell:bb-1:2w', 'Slot', 50, 1_000_000);
     expect(r.reference).toMatch(/^UKL-BB-/);
     expect(reservationLive(r, 1_000_000 + 47 * 3600_000)).toBe(true);
     expect(reservationLive(r, 1_000_000 + 49 * 3600_000)).toBe(false);
   });
-  it('top-up packs are sane and ordered', () => {
-    expect(TOPUP_PACKS.map((p) => p.id)).toEqual(['small', 'medium', 'large']);
-    for (const p of TOPUP_PACKS) { expect(p.priceGbp).toBeGreaterThan(0); expect(p.gameMoney).toBeGreaterThan(0); }
+  it('top-up packs are clean 10x: £1 = £10 in-game', () => {
+    expect(TOPUP_GAME_MONEY_PER_GBP).toBe(10);
+    expect(TOPUP_PACKS.map((p) => [p.id, p.priceGbp, p.gameMoney])).toEqual([
+      ['gbp1', 1, 10], ['gbp5', 5, 50], ['gbp10', 10, 100], ['gbp20', 20, 200],
+    ]);
+    for (const p of TOPUP_PACKS) expect(p.gameMoney).toBe(p.priceGbp * TOPUP_GAME_MONEY_PER_GBP);
   });
 });
 

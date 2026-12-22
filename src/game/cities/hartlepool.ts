@@ -89,13 +89,13 @@ export const spots: Building[] = [
 export const places: Building[] = [...buildings, ...spots];
 
 export const billboards: Billboard[] = [
-  { id: 'bb-station-pool', name: 'Station Forecourt Panel', x: 35, y: 4.1, w: 5, h: 1.8, price: 49, footfall: '~9,000 commuters / week', blurb: 'Everyone arriving stares at it while the doors think about opening.' },
-  { id: 'bb-church', name: 'Church Street 48-Sheet', x: 19.5, y: 18.9, w: 5, h: 1.9, price: 59, footfall: '~12,000 shoppers / week', blurb: 'Freestanding by the square. Seagull-proof, unlike your chips.' },
-  { id: 'bb-marina', name: 'Marina Gable', x: 44, y: 4.1, w: 5, h: 1.9, price: 55, footfall: '~10,000 boat-watchers / week', blurb: 'Above the harbour. Peak dwell time: sunny Saturday, 11am–4pm.' },
-  { id: 'bb-grange', name: 'Middleton Grange-ish Panel', x: 34.5, y: 20.1, w: 5, h: 1.9, price: 45, footfall: '~11,000 shoppers / week', blurb: 'On the shuffle route. They cannot avoid it. They have tried.' },
-  { id: 'bb-headland', name: 'Headland Panel', x: 19.5, y: 29.1, w: 5, h: 1.8, price: 35, footfall: '~7,000 dog walkers / week', blurb: 'Old-town route. Wind-proof, unlike everyone walking past it.' },
-  { id: 'bb-prom', name: 'Seaton Prom Panel', x: 54, y: 40.1, w: 5, h: 2, price: 39, footfall: '~8,000 prom walkers / week', blurb: 'At the prom gate. Lemon-top traffic alone justifies it.' },
-  { id: 'bb-seaton', name: 'Seaton Seafront Panel', x: 44, y: 49.1, w: 5, h: 1.8, price: 42, footfall: '~9,000 beach-goers / week', blurb: 'Over the arcades. Candyfloss traffic is real traffic.' },
+  { id: 'bb-station-pool', name: 'Station Forecourt Panel', x: 35, y: 4.1, w: 5, h: 1.8, price: 25, footfall: '~9,000 commuters / week', blurb: 'Everyone arriving stares at it while the doors think about opening.' },
+  { id: 'bb-church', name: 'Church Street 48-Sheet', x: 19.5, y: 18.9, w: 5, h: 1.9, price: 25, footfall: '~12,000 shoppers / week', blurb: 'Freestanding by the square. Seagull-proof, unlike your chips.' },
+  { id: 'bb-marina', name: 'Marina Gable', x: 44, y: 4.1, w: 5, h: 1.9, price: 25, footfall: '~10,000 boat-watchers / week', blurb: 'Above the harbour. Peak dwell time: sunny Saturday, 11am–4pm.' },
+  { id: 'bb-grange', name: 'Middleton Grange-ish Panel', x: 34.5, y: 20.1, w: 5, h: 1.9, price: 25, footfall: '~11,000 shoppers / week', blurb: 'On the shuffle route. They cannot avoid it. They have tried.' },
+  { id: 'bb-headland', name: 'Headland Panel', x: 19.5, y: 29.1, w: 5, h: 1.8, price: 25, footfall: '~7,000 dog walkers / week', blurb: 'Old-town route. Wind-proof, unlike everyone walking past it.' },
+  { id: 'bb-prom', name: 'Seaton Prom Panel', x: 54, y: 40.1, w: 5, h: 2, price: 25, footfall: '~8,000 prom walkers / week', blurb: 'At the prom gate. Lemon-top traffic alone justifies it.' },
+  { id: 'bb-seaton', name: 'Seaton Seafront Panel', x: 44, y: 49.1, w: 5, h: 1.8, price: 25, footfall: '~9,000 beach-goers / week', blurb: 'Over the arcades. Candyfloss traffic is real traffic.' },
 ];
 
 export const stations: Station[] = [

@@ -91,13 +91,13 @@ export const spots: Building[] = [
 export const places: Building[] = [...buildings, ...spots];
 
 export const billboards: Billboard[] = [
-  { id: 'bb-station-ldn', name: 'Station Forecourt Panel', x: 35, y: 4.1, w: 5, h: 1.8, price: 95, footfall: '~22,000 commuters / week', blurb: 'Everyone arriving stares at it while the barriers think about opening.' },
-  { id: 'bb-rye-lane', name: 'Rye Lane 48-Sheet', x: 19.5, y: 18.9, w: 5, h: 1.9, price: 110, footfall: '~28,000 shoppers / week', blurb: 'Freestanding on Rye Lane. Pigeon-proof, unlike your chips.' },
-  { id: 'bb-thames', name: 'Thames Embankment Panel', x: 44, y: 4.1, w: 5, h: 1.9, price: 105, footfall: '~25,000 bridge-crossers / week', blurb: 'Above the Thames. Peak dwell time: rush hour, everyone walking one way.' },
-  { id: 'bb-market-ldn', name: 'Brixton-ish Market Panel', x: 34.5, y: 20.1, w: 5, h: 1.9, price: 85, footfall: '~24,000 shoppers / week', blurb: 'On the shuffle route. They cannot avoid it. They have tried.' },
-  { id: 'bb-bussey', name: 'Bussey-ish Panel', x: 19.5, y: 29.1, w: 5, h: 1.8, price: 70, footfall: '~16,000 gig-goers / week', blurb: 'Rooftop season alone justifies it.' },
-  { id: 'bb-rye-park', name: 'Peckham Rye-ish Panel', x: 54, y: 40.1, w: 5, h: 2, price: 65, footfall: '~18,000 park walkers / week', blurb: 'At the park gate. Chicken-shop traffic alone justifies it.' },
-  { id: 'bb-chicken-ldn', name: 'Chicken Shop Panel', x: 44, y: 49.1, w: 5, h: 1.8, price: 75, footfall: '~20,000 wing-seekers / week', blurb: 'Over the park row. Two-wings traffic is real traffic.' },
+  { id: 'bb-station-ldn', name: 'Station Forecourt Panel', x: 35, y: 4.1, w: 5, h: 1.8, price: 25, footfall: '~22,000 commuters / week', blurb: 'Everyone arriving stares at it while the barriers think about opening.' },
+  { id: 'bb-rye-lane', name: 'Rye Lane 48-Sheet', x: 19.5, y: 18.9, w: 5, h: 1.9, price: 25, footfall: '~28,000 shoppers / week', blurb: 'Freestanding on Rye Lane. Pigeon-proof, unlike your chips.' },
+  { id: 'bb-thames', name: 'Thames Embankment Panel', x: 44, y: 4.1, w: 5, h: 1.9, price: 25, footfall: '~25,000 bridge-crossers / week', blurb: 'Above the Thames. Peak dwell time: rush hour, everyone walking one way.' },
+  { id: 'bb-market-ldn', name: 'Brixton-ish Market Panel', x: 34.5, y: 20.1, w: 5, h: 1.9, price: 25, footfall: '~24,000 shoppers / week', blurb: 'On the shuffle route. They cannot avoid it. They have tried.' },
+  { id: 'bb-bussey', name: 'Bussey-ish Panel', x: 19.5, y: 29.1, w: 5, h: 1.8, price: 25, footfall: '~16,000 gig-goers / week', blurb: 'Rooftop season alone justifies it.' },
+  { id: 'bb-rye-park', name: 'Peckham Rye-ish Panel', x: 54, y: 40.1, w: 5, h: 2, price: 25, footfall: '~18,000 park walkers / week', blurb: 'At the park gate. Chicken-shop traffic alone justifies it.' },
+  { id: 'bb-chicken-ldn', name: 'Chicken Shop Panel', x: 44, y: 49.1, w: 5, h: 1.8, price: 25, footfall: '~20,000 wing-seekers / week', blurb: 'Over the park row. Two-wings traffic is real traffic.' },
 ];
 
 export const stations: Station[] = [

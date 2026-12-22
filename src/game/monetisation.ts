@@ -50,17 +50,19 @@ export function validStripeLink(raw: string | undefined | null): string {
 
 export function monetisationConfig(from: Record<string, string | undefined> = {
   VITE_STRIPE_BILLBOARD_LINK: env('VITE_STRIPE_BILLBOARD_LINK'),
-  VITE_STRIPE_TOPUP_LINK_SMALL: env('VITE_STRIPE_TOPUP_LINK_SMALL'),
-  VITE_STRIPE_TOPUP_LINK_MEDIUM: env('VITE_STRIPE_TOPUP_LINK_MEDIUM'),
-  VITE_STRIPE_TOPUP_LINK_LARGE: env('VITE_STRIPE_TOPUP_LINK_LARGE'),
+  VITE_STRIPE_TOPUP_LINK_1: env('VITE_STRIPE_TOPUP_LINK_1'),
+  VITE_STRIPE_TOPUP_LINK_5: env('VITE_STRIPE_TOPUP_LINK_5'),
+  VITE_STRIPE_TOPUP_LINK_10: env('VITE_STRIPE_TOPUP_LINK_10'),
+  VITE_STRIPE_TOPUP_LINK_20: env('VITE_STRIPE_TOPUP_LINK_20'),
   VITE_ADS_CONTACT_EMAIL: env('VITE_ADS_CONTACT_EMAIL'),
 }): MonetisationConfig {
   return {
     billboardLink: validStripeLink(from.VITE_STRIPE_BILLBOARD_LINK),
     topupLinks: {
-      small: validStripeLink(from.VITE_STRIPE_TOPUP_LINK_SMALL),
-      medium: validStripeLink(from.VITE_STRIPE_TOPUP_LINK_MEDIUM),
-      large: validStripeLink(from.VITE_STRIPE_TOPUP_LINK_LARGE),
+      gbp1: validStripeLink(from.VITE_STRIPE_TOPUP_LINK_1),
+      gbp5: validStripeLink(from.VITE_STRIPE_TOPUP_LINK_5),
+      gbp10: validStripeLink(from.VITE_STRIPE_TOPUP_LINK_10),
+      gbp20: validStripeLink(from.VITE_STRIPE_TOPUP_LINK_20),
     },
     adsEmail: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test((from.VITE_ADS_CONTACT_EMAIL || '').trim()) ? (from.VITE_ADS_CONTACT_EMAIL || '').trim() : '',
   };
@@ -94,15 +96,21 @@ export interface TopupPack {
   blurb: string;
 }
 
+/** Owner-set exchange rate: £1 real = £10 in-game (10x), every pack. */
+export const TOPUP_GAME_MONEY_PER_GBP = 10;
+
 export const TOPUP_PACKS: TopupPack[] = [
-  { id: 'small', label: 'Bus fare & a bit', priceGbp: 0.99, gameMoney: 250, blurb: 'A week of not panicking about rent.' },
-  { id: 'medium', label: 'Payday energy', priceGbp: 2.99, gameMoney: 900, blurb: 'Deposit-adjacent. The landlord notices nothing.' },
-  { id: 'large', label: 'Landlord who?', priceGbp: 4.99, gameMoney: 1750, blurb: 'Serious sofa-escape money. Still not real.' },
+  { id: 'gbp1', label: '£1 top-up', priceGbp: 1, gameMoney: 10, blurb: 'Bus fares, wings, breathing room.' },
+  { id: 'gbp5', label: '£5 top-up', priceGbp: 5, gameMoney: 50, blurb: 'A proper little cushion. Still not real.' },
+  { id: 'gbp10', label: '£10 top-up', priceGbp: 10, gameMoney: 100, blurb: 'Rent-week energy, landlord permitting.' },
+  { id: 'gbp20', label: '£20 top-up', priceGbp: 20, gameMoney: 200, blurb: 'Biggest pack. Sofa-escape fund, topped.' },
 ];
 
 export const gbp = (n: number) => `£${n.toFixed(2)}`;
 
 // -------------------------------------------------------- billboard enquiry
+/** Fixed launch rate for every billboard slot, every city. */
+export const BILLBOARD_PRICE_PER_WEEK_GBP = 25;
 export const BILLBOARD_WEEKS = [1, 2, 4] as const;
 
 export interface BillboardEnquiry {
@@ -123,7 +131,7 @@ export function validateEnquiry(e: BillboardEnquiry): string[] {
   return errs;
 }
 
-export const billboardTotal = (pricePerWeek: number, weeks: number) => Math.round(pricePerWeek * weeks * 100) / 100;
+export const billboardTotal = (weeks: number, pricePerWeek: number = BILLBOARD_PRICE_PER_WEEK_GBP) => Math.round(pricePerWeek * weeks * 100) / 100;
 
 // -------------------------------------------------------------- reservations
 export interface Reservation {

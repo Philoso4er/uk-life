@@ -91,13 +91,13 @@ export const spots: Building[] = [
 export const places: Building[] = [...buildings, ...spots];
 
 export const billboards: Billboard[] = [
-  { id: 'bb-station-lag', name: 'Oshodi-ish Forecourt Panel', x: 35, y: 4.1, w: 5, h: 1.8, price: 85, footfall: '~40,000 commuters / week', blurb: 'Everyone arriving stares at it while the danfo conductor thinks about change.' },
-  { id: 'bb-admiralty', name: 'Admiralty-ish 48-Sheet', x: 19.5, y: 18.9, w: 5, h: 1.9, price: 95, footfall: '~30,000 shoppers / week', blurb: 'Freestanding on Admiralty-ish Way. Goat-proof, unlike your plantain.' },
-  { id: 'bb-lagoon', name: 'Lagoon Waterfront Panel', x: 44, y: 4.1, w: 5, h: 1.9, price: 90, footfall: '~35,000 bridge-crossers / week', blurb: 'Above the lagoon. Peak dwell time: go-slow, everyone moving one way slowly.' },
-  { id: 'bb-market-lag', name: 'Balogun-ish Market Panel', x: 34.5, y: 20.1, w: 5, h: 1.9, price: 75, footfall: '~38,000 shoppers / week', blurb: 'On the shuffle route. They cannot avoid it. They have tried.' },
-  { id: 'bb-freedom', name: 'Freedom Park-ish Panel', x: 19.5, y: 29.1, w: 5, h: 1.8, price: 60, footfall: '~20,000 gig-goers / week', blurb: 'Owambe season alone justifies it.' },
-  { id: 'bb-park-lag', name: 'Freedom Park-ish Gate Panel', x: 54, y: 40.1, w: 5, h: 2, price: 55, footfall: '~22,000 park walkers / week', blurb: 'At the park gate. Chicken-shop traffic alone justifies it.' },
-  { id: 'bb-chicken-lag', name: 'Chicken Shop Panel', x: 44, y: 49.1, w: 5, h: 1.8, price: 65, footfall: '~26,000 wing-seekers / week', blurb: 'Over the Ikeja-ish row. Suya traffic is real traffic.' },
+  { id: 'bb-station-lag', name: 'Oshodi-ish Forecourt Panel', x: 35, y: 4.1, w: 5, h: 1.8, price: 25, footfall: '~40,000 commuters / week', blurb: 'Everyone arriving stares at it while the danfo conductor thinks about change.' },
+  { id: 'bb-admiralty', name: 'Admiralty-ish 48-Sheet', x: 19.5, y: 18.9, w: 5, h: 1.9, price: 25, footfall: '~30,000 shoppers / week', blurb: 'Freestanding on Admiralty-ish Way. Goat-proof, unlike your plantain.' },
+  { id: 'bb-lagoon', name: 'Lagoon Waterfront Panel', x: 44, y: 4.1, w: 5, h: 1.9, price: 25, footfall: '~35,000 bridge-crossers / week', blurb: 'Above the lagoon. Peak dwell time: go-slow, everyone moving one way slowly.' },
+  { id: 'bb-market-lag', name: 'Balogun-ish Market Panel', x: 34.5, y: 20.1, w: 5, h: 1.9, price: 25, footfall: '~38,000 shoppers / week', blurb: 'On the shuffle route. They cannot avoid it. They have tried.' },
+  { id: 'bb-freedom', name: 'Freedom Park-ish Panel', x: 19.5, y: 29.1, w: 5, h: 1.8, price: 25, footfall: '~20,000 gig-goers / week', blurb: 'Owambe season alone justifies it.' },
+  { id: 'bb-park-lag', name: 'Freedom Park-ish Gate Panel', x: 54, y: 40.1, w: 5, h: 2, price: 25, footfall: '~22,000 park walkers / week', blurb: 'At the park gate. Chicken-shop traffic alone justifies it.' },
+  { id: 'bb-chicken-lag', name: 'Chicken Shop Panel', x: 44, y: 49.1, w: 5, h: 1.8, price: 25, footfall: '~26,000 wing-seekers / week', blurb: 'Over the Ikeja-ish row. Suya traffic is real traffic.' },
 ];
 
 export const stations: Station[] = [

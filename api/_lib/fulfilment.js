@@ -14,7 +14,13 @@
 //   never active. A human reconciles; the browser is never trusted.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
-export const TOPUP_PRICE_PENCE = { small: 99, medium: 299, large: 499 };
+// Owner-set pricing, mirrored from src/game/monetisation.ts (keep in sync;
+// tests cross-check): top-ups are 10x (£1 real = £10 in-game) and every
+// billboard is a fixed £25/week launch rate.
+export const TOPUP_PRICE_PENCE = { gbp1: 100, gbp5: 500, gbp10: 1000, gbp20: 2000 };
+export const TOPUP_GAME_MONEY = { gbp1: 10, gbp5: 50, gbp10: 100, gbp20: 200 };
+export const BILLBOARD_PRICE_PER_WEEK_PENCE = 2500;
+export const BILLBOARD_WEEKS = [1, 2, 4];
 export const SIGNATURE_TOLERANCE_SEC = 300;
 
 export function verifyStripeSignature(rawBody, header, secret, nowSec = Math.floor(Date.now() / 1000), toleranceSec = SIGNATURE_TOLERANCE_SEC) {
@@ -63,6 +69,14 @@ export function entitlementFromEvent(event) {
       const expected = TOPUP_PRICE_PENCE[parsed.item];
       if (!expected) reasons.push('topup pack not in reference');
       else if (amount !== expected) reasons.push(`topup amount ${amount} != ${expected}`);
+    }
+    if (parsed?.kind === 'billboard') {
+      // Item slug ends "_<weeks>w" (e.g. London_bb-3_2w) so the fixed
+      // £25/week rate can be validated without trusting the browser.
+      const weeks = Number(/_(\d+)w$/.exec(parsed.item)?.[1]);
+      if (!BILLBOARD_WEEKS.includes(weeks)) reasons.push('billboard weeks not in reference');
+      else if (amount !== BILLBOARD_PRICE_PER_WEEK_PENCE * weeks)
+        reasons.push(`billboard amount ${amount} != ${BILLBOARD_PRICE_PER_WEEK_PENCE * weeks}`);
     }
     return {
       action: 'grant',

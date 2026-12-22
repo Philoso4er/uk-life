@@ -86,13 +86,13 @@ export const spots: Building[] = [
 export const places: Building[] = [...buildings, ...spots];
 
 export const billboards: Billboard[] = [
-  { id: 'bb-boro-station', name: 'Station Forecourt Panel', x: 3, y: 4.1, w: 5, h: 1.8, price: 59, footfall: '~11,000 commuters & students / week', blurb: 'Everyone arriving in Boro stares at it while the train doors think about opening.' },
-  { id: 'bb-captain-cook', name: 'Captain Cook Square 48-Sheet', x: 23.5, y: 18.9, w: 5, h: 1.9, price: 69, footfall: '~14,000 shoppers & fountain-watchers / week', blurb: 'Freestanding by the fountains. Seagull-proof, unlike your chips.' },
-  { id: 'bb-linthorpe', name: 'Linthorpe Road Gable', x: 34.5, y: 20.1, w: 5, h: 1.9, price: 49, footfall: '~9,000 takeaway queuers / week', blurb: 'Above the parmo queue. Peak dwell time: 11pm–2am.' },
-  { id: 'bb-uni', name: 'Campus Heart Panel', x: 19.5, y: 29.1, w: 5, h: 1.8, price: 39, footfall: '~8,000 students / week', blurb: 'Society stalls below, your brand above. Free pens not included.' },
-  { id: 'bb-halls', name: 'Halls Rooftop', x: 50.5, y: 29.1, w: 5, h: 1.8, price: 45, footfall: '~6,000 residents / week', blurb: 'Visible from every en-suite window. They will see it. They will remember it.' },
-  { id: 'bb-park', name: 'Albert Park Gate Panel', x: 54, y: 40.1, w: 5, h: 2, price: 55, footfall: '~10,000 dog walkers & joggers / week', blurb: 'At the park gate. Rain-proof, unlike everyone walking past it.' },
-  { id: 'bb-linthorpe', name: 'Linthorpe Village Panel', x: 44, y: 49.1, w: 5, h: 1.8, price: 42, footfall: '~7,000 café-goers & dog walkers / week', blurb: 'Over the village high street. Pram traffic alone justifies it.' },
+  { id: 'bb-boro-station', name: 'Station Forecourt Panel', x: 3, y: 4.1, w: 5, h: 1.8, price: 25, footfall: '~11,000 commuters & students / week', blurb: 'Everyone arriving in Boro stares at it while the train doors think about opening.' },
+  { id: 'bb-captain-cook', name: 'Captain Cook Square 48-Sheet', x: 23.5, y: 18.9, w: 5, h: 1.9, price: 25, footfall: '~14,000 shoppers & fountain-watchers / week', blurb: 'Freestanding by the fountains. Seagull-proof, unlike your chips.' },
+  { id: 'bb-linthorpe', name: 'Linthorpe Road Gable', x: 34.5, y: 20.1, w: 5, h: 1.9, price: 25, footfall: '~9,000 takeaway queuers / week', blurb: 'Above the parmo queue. Peak dwell time: 11pm–2am.' },
+  { id: 'bb-uni', name: 'Campus Heart Panel', x: 19.5, y: 29.1, w: 5, h: 1.8, price: 25, footfall: '~8,000 students / week', blurb: 'Society stalls below, your brand above. Free pens not included.' },
+  { id: 'bb-halls', name: 'Halls Rooftop', x: 50.5, y: 29.1, w: 5, h: 1.8, price: 25, footfall: '~6,000 residents / week', blurb: 'Visible from every en-suite window. They will see it. They will remember it.' },
+  { id: 'bb-park', name: 'Albert Park Gate Panel', x: 54, y: 40.1, w: 5, h: 2, price: 25, footfall: '~10,000 dog walkers & joggers / week', blurb: 'At the park gate. Rain-proof, unlike everyone walking past it.' },
+  { id: 'bb-linthorpe', name: 'Linthorpe Village Panel', x: 44, y: 49.1, w: 5, h: 1.8, price: 25, footfall: '~7,000 café-goers & dog walkers / week', blurb: 'Over the village high street. Pram traffic alone justifies it.' },
 ];
 
 export const stations: Station[] = [

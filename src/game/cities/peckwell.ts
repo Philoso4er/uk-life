@@ -71,13 +71,13 @@ export const spots: Building[] = [
 export const places: Building[] = [];
 
 export const billboards: Billboard[] = [
-  { id: 'bb-bridge', name: 'Railway Bridge Banner', x: 21.6, y: 0.1, w: 4.8, h: 1.7, price: 99, footfall: '~40,000 delayed commuters / week', blurb: 'Hung off the railway bridge. Every train that stops "due to a signal failure" stares right at you.' },
-  { id: 'bb-crumbs', name: 'Broadway Rooftop', x: 7.5, y: 12.2, w: 4, h: 1.9, price: 49, footfall: '~9,000 sausage-roll queuers / week', blurb: 'Above the bakery queue. Peak dwell time 8:00\u20139:00am.' },
-  { id: 'bb-jobcentre', name: 'Jobcentre Minus Rooftop', x: 34, y: 12.2, w: 5, h: 1.9, price: 39, footfall: '~6,000 people waiting a very long time / week', blurb: 'Captive audience. Perfect for recruiters, courses and ambitious side-hustles.' },
-  { id: 'bb-pub', name: 'Leaky Brolly Gable', x: 41.5, y: 12.2, w: 4, h: 1.9, price: 59, footfall: '~7,500 pint-holders / week', blurb: 'Visible from the beer garden and the smoking area, which is the same place.' },
-  { id: 'bb-garage', name: 'Bus Garage Mega-Panel', x: 13, y: 26, w: 7, h: 1.9, price: 79, footfall: '~12,000 bus passengers / week', blurb: 'Every bus in Peckwell drives past it. Twice. Slowly.' },
-  { id: 'bb-park', name: 'Common Gate 48-Sheet', x: 49.5, y: 25.2, w: 5, h: 2.2, price: 69, footfall: '~10,000 dog walkers & joggers / week', blurb: 'Freestanding at the park gate. Rain-proof, unlike everyone walking past it.' },
-  { id: 'bb-peckrye', name: 'Rye-ish High Street Panel', x: 42, y: 47.1, w: 5, h: 1.8, price: 55, footfall: '~9,000 café-goers & dog walkers / week', blurb: 'Over the second high street. Pram traffic alone justifies it.' },
+  { id: 'bb-bridge', name: 'Railway Bridge Banner', x: 21.6, y: 0.1, w: 4.8, h: 1.7, price: 25, footfall: '~40,000 delayed commuters / week', blurb: 'Hung off the railway bridge. Every train that stops "due to a signal failure" stares right at you.' },
+  { id: 'bb-crumbs', name: 'Broadway Rooftop', x: 7.5, y: 12.2, w: 4, h: 1.9, price: 25, footfall: '~9,000 sausage-roll queuers / week', blurb: 'Above the bakery queue. Peak dwell time 8:00\u20139:00am.' },
+  { id: 'bb-jobcentre', name: 'Jobcentre Minus Rooftop', x: 34, y: 12.2, w: 5, h: 1.9, price: 25, footfall: '~6,000 people waiting a very long time / week', blurb: 'Captive audience. Perfect for recruiters, courses and ambitious side-hustles.' },
+  { id: 'bb-pub', name: 'Leaky Brolly Gable', x: 41.5, y: 12.2, w: 4, h: 1.9, price: 25, footfall: '~7,500 pint-holders / week', blurb: 'Visible from the beer garden and the smoking area, which is the same place.' },
+  { id: 'bb-garage', name: 'Bus Garage Mega-Panel', x: 13, y: 26, w: 7, h: 1.9, price: 25, footfall: '~12,000 bus passengers / week', blurb: 'Every bus in Peckwell drives past it. Twice. Slowly.' },
+  { id: 'bb-park', name: 'Common Gate 48-Sheet', x: 49.5, y: 25.2, w: 5, h: 2.2, price: 25, footfall: '~10,000 dog walkers & joggers / week', blurb: 'Freestanding at the park gate. Rain-proof, unlike everyone walking past it.' },
+  { id: 'bb-peckrye', name: 'Rye-ish High Street Panel', x: 42, y: 47.1, w: 5, h: 1.8, price: 25, footfall: '~9,000 café-goers & dog walkers / week', blurb: 'Over the second high street. Pram traffic alone justifies it.' },
 ];
 
 export const stations: Station[] = [

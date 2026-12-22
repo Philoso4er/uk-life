@@ -7,13 +7,15 @@ isn't live yet / nothing charged / nothing credited.
 
 ## How the flows work today
 
-- **Billboards:** tap any billboard → price/footfall → enquiry form
+- **Billboards:** fixed launch rate **£25/week** for every slot in every
+  city (1/2/4 weeks = £25/£50/£100). Tap any billboard → footfall → enquiry form
   (business, contact email, headline ≤42 chars, 1/2/4 weeks) → reserve
   (reference `UKL-BB-…`, held 48h in localStorage) → Stripe Payment Link if
   configured, else graceful no-key notice (+ optional `VITE_ADS_CONTACT_EMAIL`
   mailto with the reference).
-- **Top-ups:** Phone → Bank → packs (£0.99/£250, £2.99/£900, £4.99/£1,750
-  in-game) → reserve (`UKL-TU-…`) → per-pack Payment Link if configured.
+- **Top-ups:** Phone → Bank → packs at the owner-set **10× rate**
+  (£1 real = £10 in-game): £1→£10, £5→£50, £10→£100, £20→£200 in-game
+  → reserve (`UKL-TU-…`) → per-pack Payment Link if configured.
 - **Return URLs:** `?checkout=success` only ever shows "pending
   verification". The browser never credits game money or activates an ad —
   a success URL is forgeable by typing it.
@@ -25,14 +27,16 @@ isn't live yet / nothing charged / nothing credited.
 2. [ ] Create the Stripe account; complete verification; set statement
        descriptor, support email, refund policy URL (`/terms.html` section).
 3. [ ] Create **Payment Links** (not secret-key Checkout from the browser):
-       one billboard link (consider per-week pricing via quantity/tiers) and
-       one per top-up pack. Success URL `https://uklife.vercel.app/?checkout=success`,
+       one billboard link priced £25 with quantity adjustable 1/2/4
+       (weeks; totals £25/£50/£100) and one per top-up pack
+       (£1/£5/£10/£20). Success URL `https://uklife.vercel.app/?checkout=success`,
        cancel URL `https://uklife.vercel.app/?checkout=cancelled`.
 4. [x] **Fulfilment built (code):** `api/stripe-webhook.js` (Vercel function)
        verifies the Stripe signature (HMAC, 5-min replay window), handles
        `checkout.session.completed` / async success, validates reference +
        GBP amount (top-up amount must match the pack encoded in
-       `client_reference_id`), writes `public.entitlements` idempotently
+       `client_reference_id`; billboard amount must equal £25 × the weeks
+       encoded as `…_<weeks>w` in the reference item), writes `public.entitlements` idempotently
        (unique event/session), revokes on `charge.refunded`, and records
        mismatches/chargebacks as `pending_review` instead of guessing.
        Fail-closed: no `STRIPE_WEBHOOK_SECRET` or no Supabase server env =
@@ -49,7 +53,7 @@ isn't live yet / nothing charged / nothing credited.
        city+slot+week, label "Ad" in-world, impression counting, reject/refund
        path. Until this exists, fulfil manually from the Stripe dashboard.
 6. [ ] Set env vars in Vercel (Production): `VITE_STRIPE_BILLBOARD_LINK`,
-       `VITE_STRIPE_TOPUP_LINK_SMALL|MEDIUM|LARGE`, `VITE_ADS_CONTACT_EMAIL`.
+       `VITE_STRIPE_TOPUP_LINK_1|5|10|20`, `VITE_ADS_CONTACT_EMAIL`.
        Only `https://buy.stripe.com/…` / `checkout.stripe.com` URLs are
        honoured; anything else is ignored as unconfigured. Redeploy (VITE_
        vars bake in at build).

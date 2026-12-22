@@ -1,5 +1,6 @@
 import { T, TILE, tileIndex, venueOf, type Billboard, type Building, type CityDef } from './city';
 import { ACTIVE_CITY } from './cities';
+import { BILLBOARD_PRICE_PER_WEEK_GBP } from './monetisation';
 
 // The city currently being drawn. prerenderWorld/billboardAt set it; drawing is
 // synchronous, so module state is safe (same pattern as pathfind's grid).
@@ -1054,8 +1055,8 @@ export function drawBillboard(ctx: CanvasRenderingContext2D, bb: Billboard, t: n
   fitText(ctx, ad.sub, w - 12, h * 0.2, 600);
   ctx.fillText(ad.sub, x + w / 2, y + h * 0.68);
   ctx.globalAlpha = 0.75;
-  fitText(ctx, `slot £${bb.price}/wk · tap`, w - 10, h * 0.16, 700);
-  ctx.fillText(`slot £${bb.price}/wk · tap`, x + w / 2, y + h * 0.9);
+  fitText(ctx, `slot £${BILLBOARD_PRICE_PER_WEEK_GBP}/wk · tap`, w - 10, h * 0.16, 700);
+  ctx.fillText(`slot £${BILLBOARD_PRICE_PER_WEEK_GBP}/wk · tap`, x + w / 2, y + h * 0.9);
   ctx.globalAlpha = 1;
   if (highlight) {
     ctx.strokeStyle = `rgba(255,255,255,${0.6 + Math.sin(t * 6) * 0.4})`;

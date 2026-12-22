@@ -9,6 +9,7 @@ import type { Snapshot } from '../game/engine';
 import { fakeAdFor } from '../game/render';
 import { homePrice, mortgageQuote } from '../game/tier3';
 import { BillboardBooking } from './Monetisation';
+import { BILLBOARD_PRICE_PER_WEEK_GBP } from '../game/monetisation';
 
 export function Modal({ title, sub, onClose, children, className = '' }: { title: React.ReactNode; sub?: React.ReactNode; onClose: () => void; children: React.ReactNode; className?: string }) {
   return (
@@ -274,13 +275,13 @@ export function BillboardDialog({ bb, onClose, city = ACTIVE_CITY }: { bb: Billb
         <div className="bb-board" style={{ background: `linear-gradient(135deg, ${ad.bg[0]}, ${ad.bg[1]})`, color: ad.fg }}>
           <b>{ad.head}</b>
           <span>{ad.sub}</span>
-          <span className="small">This slot could be yours · £{bb.price}/week</span>
+          <span className="small">This slot could be yours · £{BILLBOARD_PRICE_PER_WEEK_GBP}/week launch rate</span>
         </div>
       </div>
       <div className="bb-stats">
         <div>
           <span className="muted small">Price</span>
-          <b>£{bb.price} / week</b>
+          <b>£{BILLBOARD_PRICE_PER_WEEK_GBP} / week</b> <span className="muted small">fixed launch rate</span>
         </div>
         <div>
           <span className="muted small">Est. footfall</span>
@@ -289,7 +290,7 @@ export function BillboardDialog({ bb, onClose, city = ACTIVE_CITY }: { bb: Billb
       </div>
       <p>{bb.blurb}</p>
       <p className="muted small">Real businesses can book this in-game billboard: every player walking past sees your brand, labelled as advertising. Enquire, reserve for 48 hours, then check out securely with Stripe when payments are live.</p>
-      <BillboardBooking cityName={city.shortName} slotId={bb.id} slotName={bb.name} pricePerWeek={bb.price} />
+      <BillboardBooking cityName={city.shortName} slotId={bb.id} slotName={bb.name} />
     </Modal>
   );
 }

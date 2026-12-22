@@ -90,13 +90,13 @@ export const spots: Building[] = [
 export const places: Building[] = [...buildings, ...spots];
 
 export const billboards: Billboard[] = [
-  { id: 'bb-station-sun', name: 'Station Forecourt Panel', x: 35, y: 4.1, w: 5, h: 1.8, price: 52, footfall: '~10,000 commuters / week', blurb: 'Everyone arriving stares at it while the doors think about opening.' },
-  { id: 'bb-fawcett', name: 'Fawcett Street 48-Sheet', x: 19.5, y: 18.9, w: 5, h: 1.9, price: 62, footfall: '~13,000 shoppers / week', blurb: 'Freestanding by Keel Square-ish. Seagull-proof, unlike your chips.' },
-  { id: 'bb-bridge', name: 'Wearmouth Bridge Panel', x: 44, y: 4.1, w: 5, h: 1.9, price: 58, footfall: '~11,000 bridge-crossers / week', blurb: 'Above the Wear. Peak dwell time: matchday, everyone walking one way.' },
-  { id: 'bb-bridges', name: 'Bridges-ish Panel', x: 34.5, y: 20.1, w: 5, h: 1.9, price: 48, footfall: '~12,000 shoppers / week', blurb: 'On the shuffle route. They cannot avoid it. They have tried.' },
-  { id: 'bb-empire', name: 'Empire-ish Panel', x: 19.5, y: 29.1, w: 5, h: 1.8, price: 38, footfall: '~8,000 theatre-goers / week', blurb: 'Panto season alone justifies it. Oh yes it does.' },
-  { id: 'bb-prom-sun', name: 'Roker Prom Panel', x: 54, y: 40.1, w: 5, h: 2, price: 42, footfall: '~9,000 prom walkers / week', blurb: 'At the prom gate. Pink-slice traffic alone justifies it.' },
-  { id: 'bb-roker', name: 'Roker Seafront Panel', x: 44, y: 49.1, w: 5, h: 1.8, price: 45, footfall: '~10,000 beach-goers / week', blurb: 'Over the arcades. Candyfloss traffic is real traffic.' },
+  { id: 'bb-station-sun', name: 'Station Forecourt Panel', x: 35, y: 4.1, w: 5, h: 1.8, price: 25, footfall: '~10,000 commuters / week', blurb: 'Everyone arriving stares at it while the doors think about opening.' },
+  { id: 'bb-fawcett', name: 'Fawcett Street 48-Sheet', x: 19.5, y: 18.9, w: 5, h: 1.9, price: 25, footfall: '~13,000 shoppers / week', blurb: 'Freestanding by Keel Square-ish. Seagull-proof, unlike your chips.' },
+  { id: 'bb-bridge', name: 'Wearmouth Bridge Panel', x: 44, y: 4.1, w: 5, h: 1.9, price: 25, footfall: '~11,000 bridge-crossers / week', blurb: 'Above the Wear. Peak dwell time: matchday, everyone walking one way.' },
+  { id: 'bb-bridges', name: 'Bridges-ish Panel', x: 34.5, y: 20.1, w: 5, h: 1.9, price: 25, footfall: '~12,000 shoppers / week', blurb: 'On the shuffle route. They cannot avoid it. They have tried.' },
+  { id: 'bb-empire', name: 'Empire-ish Panel', x: 19.5, y: 29.1, w: 5, h: 1.8, price: 25, footfall: '~8,000 theatre-goers / week', blurb: 'Panto season alone justifies it. Oh yes it does.' },
+  { id: 'bb-prom-sun', name: 'Roker Prom Panel', x: 54, y: 40.1, w: 5, h: 2, price: 25, footfall: '~9,000 prom walkers / week', blurb: 'At the prom gate. Pink-slice traffic alone justifies it.' },
+  { id: 'bb-roker', name: 'Roker Seafront Panel', x: 44, y: 49.1, w: 5, h: 1.8, price: 25, footfall: '~10,000 beach-goers / week', blurb: 'Over the arcades. Candyfloss traffic is real traffic.' },
 ];
 
 export const stations: Station[] = [
