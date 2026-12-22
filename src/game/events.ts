@@ -382,6 +382,66 @@ export const SHIFT_CARDS: Record<JobId, EventDef[]> = {
       { label: 'Professional nod and leave', note: 'On schedule', apply: (_s, _o, m) => { m.bonus += 1; return 'You were professional. Barry was devastated. You were 30 seconds quicker.'; } },
     ] },
   ],
+  nurse: [
+    { id: 'sn_tea', emoji: '🫖', kicker: 'Mid-shift', title: 'The ward tea round', text: () => 'Twelve patients, twelve tea orders, one of them is “weak but strong, no milk but a bit”.', choices: [
+      { label: 'Write them all down', note: 'Professional', apply: (_s, _o, m) => { m.mult += 0.05; return 'Every tea correct. Bed 4 called you an angel. +5% pay.'; } },
+      { label: 'Wing it from memory', note: 'Chaos', apply: (s) => { applyFx(s, { mood: 3 }); return 'Three teas were wrong. Nobody minded. It’s tea. It fixes things anyway.'; } },
+    ] },
+    { id: 'sn_biscuit', emoji: '🍪', kicker: 'Mid-shift', title: 'A relative brought biscuits', text: () => 'A tin of the good biscuits has appeared in the staff room. The ward manager has not seen them yet.', choices: [
+      { label: 'Share them round', note: 'Team player', apply: (s, _o, m) => { applyFx(s, { social: 8 }); m.bonus += 2; return 'Morale up across the ward. Someone put a fiver in the tea fund. (+£2 of it is yours.)'; } },
+      { label: 'Pocket the chocolate ones', note: 'Survival', apply: (s) => { applyFx(s, { hunger: 10, mood: 4 }); return 'You ate four in the sluice room. No regrets. Nursing runs on biscuits.'; } },
+    ] },
+  ],
+  teacher: [
+    { id: 'steach_pens', emoji: '🖊️', kicker: 'Mid-shift', title: 'The whiteboard pens are gone', text: () => 'Year 9 has hidden every whiteboard pen. One student is doing a very bad job of looking innocent.', choices: [
+      { label: 'Negotiate a pen amnesty', note: 'Diplomacy', apply: (_s, _o, m) => { m.mult += 0.05; return 'Pens returned, no questions asked. Lesson saved. +5% pay.'; } },
+      { label: 'Teach with a crayon', note: 'Commit to the bit', apply: (s) => { applyFx(s, { mood: 5 }); return 'You taught fractions in purple crayon. The class respected the commitment.'; } },
+    ] },
+    { id: 'steach_ofsted', emoji: '👀', kicker: 'Mid-shift', title: '“Just popping in to observe”', text: () => 'The head appears at the back of your lesson with a clipboard and an encouraging nod.', choices: [
+      { label: 'Your best lesson voice', note: 'Perform', apply: (s, _o, m) => { gainSkill(s, 'charm', 0.1); m.mult += 0.05; return '“Lovely pace.” The clipboard closes. You can breathe again. +5%.'; } },
+      { label: 'Carry on as normal', note: 'Authentic', apply: () => 'A student asked if the head was your mum. The head laughed. You survived.' },
+    ] },
+  ],
+  dj: [
+    { id: 'sdj_request', emoji: '🎧', kicker: 'Mid-shift', title: '“Play something we know”', text: () => 'A man leans over the booth, drink in hand, and requests a song from 2009. The floor is full.', choices: [
+      { label: 'Drop it ironically', note: 'The floor erupts', apply: (_s, _o, m) => { m.bonus += 5; return 'It went OFF. He tipped you a fiver and pointed at you for the whole song.'; } },
+      { label: '“It’s coming up next” (lie)', note: 'DJ diplomacy', apply: (s) => { applyFx(s, { mood: 3 }); return 'It is not coming up next. It will never come up. He dances anyway.'; } },
+    ] },
+    { id: 'sdj_phones', emoji: '📱', kicker: 'Mid-shift', title: 'Phones out, hands down', text: () => 'Half the dancefloor is filming. Nobody is dancing. The other half is filming them filming.', choices: [
+      { label: 'Drop the big one early', note: 'Force the moment', apply: (_s, _o, m) => { m.mult += 0.1; return 'Hands up, phones down, absolute scenes. +10% pay.'; } },
+      { label: 'Let it build', note: 'Patience', apply: () => 'It built. Slowly. Eventually someone’s nan started dancing and saved the night.' },
+    ] },
+  ],
+  mechanic: [
+    { id: 'smech_noise', emoji: '🔧', kicker: 'Mid-shift', title: '“It makes a noise”', text: () => 'The customer imitates the noise. It sounds like a spoon in a tumble dryer. The car, of course, is silent now.', choices: [
+      { label: 'Road test it together', note: 'Thorough', apply: (_s, _o, m) => { m.mult += 0.05; return 'There it is — a loose heat shield. Fixed in ten minutes. Hero. +5%.'; } },
+      { label: '“They all do that”', note: 'Risky', apply: (s) => { applyFx(s, { mood: 2 }); return 'They nodded like this was profound. It was not profound. It was a heat shield.'; } },
+    ] },
+    { id: 'smech_tea', emoji: '🫖', kicker: 'Mid-shift', title: 'Tea round economics', text: () => 'It is your turn for the tea round. The workshop has nine people and one mug that everyone claims.', choices: [
+      { label: 'Do the round properly', note: 'Respect', apply: (s, _o, m) => { applyFx(s, { social: 8 }); m.bonus += 2; return 'Nine teas, all correct. The foreman nodded. Highest honour. (+£2 in the kitty.)'; } },
+      { label: '“Kettle’s broken”', note: 'Mutiny', apply: () => 'The kettle was not broken. Everyone knew. You made tea anyway, eventually.' },
+    ] },
+  ],
+  council: [
+    { id: 'scoun_bin', emoji: '🗑️', kicker: 'Mid-shift', title: 'The bin emails', text: () => 'A resident has emailed 400 times about one missed bin. Email 401 has just arrived, in all caps.', choices: [
+      { label: 'Send the crew round today', note: 'Solve it', apply: (_s, _o, m) => { m.mult += 0.05; return 'Bin collected. Email 402 says “thank you”. Frame it. +5% pay.'; } },
+      { label: 'Reply with the policy PDF', note: 'Bureaucracy', apply: (s) => { applyFx(s, { mood: -2 }); return 'They replied to the PDF with a longer PDF. This is your life now.'; } },
+    ] },
+    { id: 'scoun_pothole', emoji: '🕳️', kicker: 'Mid-shift', title: 'Pothole or portal?', text: () => 'A photo arrives of a pothole so deep it has its own weather. Someone has put a traffic cone in it. And a rubber duck.', choices: [
+      { label: 'Fast-track the repair', note: 'Public service', apply: (s, _o, m) => { gainSkill(s, 'graft', 0.1); m.mult += 0.05; return 'Filled by Friday. The duck got a tiny ceremony. +5%.'; } },
+      { label: 'Log it for Q3', note: 'The system', apply: () => 'Logged, categorised, prioritised as “medium”. The duck remains. The duck is thriving.' },
+    ] },
+  ],
+  trainer: [
+    { id: 'strain_jan', emoji: '🏋️', kicker: 'Mid-shift', title: 'January energy', text: () => 'A new member wants a six-pack by Friday. It is Wednesday. They have brought a notebook.', choices: [
+      { label: 'Honest plan, kind delivery', note: 'Professional', apply: (_s, _o, m) => { m.bonus += 5; return 'They booked ten sessions. Realistic goals sell. +£5 commission.'; } },
+      { label: '“Anything is possible!”', note: 'Sales', apply: (s) => { applyFx(s, { mood: 3 }); return 'They did eleven burpees and went home. See you next January.'; } },
+    ] },
+    { id: 'strain_weights', emoji: '🧹', kicker: 'Mid-shift', title: 'Weights everywhere', text: () => 'Someone has left every dumbbell in the building on the floor, arranged like a crime scene.', choices: [
+      { label: 'Re-rack them all', note: 'Gym karma', apply: (s, _o, m) => { gainSkill(s, 'fitness', 0.15); m.mult += 0.05; return 'A full workout before your workout. The regulars noticed. +5%.'; } },
+      { label: 'Make an announcement', note: 'Passive-aggressive', apply: () => '“Whoever left the weights…” Nobody moved. The weights remain. You re-racked them anyway.' },
+    ] },
+  ],
 };
 
 // ------------------------------------------------------------------ resolving

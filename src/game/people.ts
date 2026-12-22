@@ -12,6 +12,7 @@ import { buildingIn, venueOf, type CityDef, type FavourDef } from './city';
 import { ACTIVE_CITY, cityById } from './cities';
 import type { Avatar, Rel, SaveState } from './types';
 import { placeOpen } from './actions';
+import { showcaseScore } from './tier3';
 import { handleOf, type Author } from './social';
 import type { GameEvent } from './economy';
 
@@ -31,6 +32,8 @@ export interface PersonRef {
   /** players: their mood (0-100) and status line */
   mood?: number;
   status?: string;
+  /** players: home showcase score, only while theirs is open */
+  homeScore?: number;
 }
 
 export const npcKey = (name: string) => 'npc:' + name;
@@ -443,6 +446,9 @@ export function wishesFor(city: CityDef = ACTIVE_CITY): Wish[] {
   { id: 'friend', emoji: '💛', label: 'A real friend', desc: 'Become Mates with another real player, or Best mates with a local.', reward: 50, progress: (s) => [Object.entries(s.rel ?? {}).some(([k, r]) => (k.startsWith('player:') && levelOf(r.pts).i >= MATE) || levelOf(r.pts).i >= 5) ? 1 : 0, 1] },
   { id: 'quiz', emoji: '🏆', label: 'Quiz legend', desc: `Win 5 pub quizzes at ${city.guide?.pubName ?? 'the Leaky Brolly'}.`, reward: 30, progress: (s) => [Math.min(5, s.stats.quizWins), 5] },
   { id: 'career', emoji: '📈', label: 'Top of the ladder', desc: 'Reach level 5 in any job.', reward: 50, progress: (s) => [Math.min(5, s.job ? s.jobLevel : 0), 5] },
+  { id: 'empire', emoji: '🏪', label: 'Local business owner', desc: 'Buy a business in the Empire app and trade for 4 weeks.', reward: 60, progress: (s) => [Math.min(4, Math.max(0, ...(s.tier3?.businesses ?? []).map((b) => b.weeks))), 4] },
+  { id: 'homeowner', emoji: '🏠', label: 'On the ladder (property)', desc: 'Own your home outright — no rent, no mortgage.', reward: 75, progress: (s) => [Object.values(s.cityLife ?? {}).some((l) => l.ownsHome && (l.mortgageBalance ?? 0) <= 0) ? 1 : 0, 1] },
+  { id: 'showhome', emoji: '🏡', label: 'Show home', desc: 'Get your home showcase to 60/100 and host the neighbours.', reward: 40, progress: (s) => [Math.min(60, showcaseScore(s)), 60] },
   ];
 }
 export const WISHES: Wish[] = wishesFor();

@@ -3,14 +3,22 @@
 // no def yet (shown disabled in city select / station travel). Adding a city
 // = adding its def to CITIES and removing it from COMING_SOON_CITIES.
 import type { CityDef } from '../city';
-import { PECKWELL } from './peckwell';
-import { MIDDLESBROUGH } from './middlesbrough';
-import { MANCHESTER } from './manchester';
-import { HARTLEPOOL } from './hartlepool';
-import { SUNDERLAND } from './sunderland';
-import { LONDON } from './london';
+import { PECKWELL as PECKWELL_RAW } from './peckwell';
+import { MIDDLESBROUGH as MIDDLESBROUGH_RAW } from './middlesbrough';
+import { MANCHESTER as MANCHESTER_RAW } from './manchester';
+import { HARTLEPOOL as HARTLEPOOL_RAW } from './hartlepool';
+import { SUNDERLAND as SUNDERLAND_RAW } from './sunderland';
+import { LONDON as LONDON_RAW } from './london';
+import { withCareers } from '../careers';
 
-export { PECKWELL, MIDDLESBROUGH, MANCHESTER, HARTLEPOOL, SUNDERLAND, LONDON };
+// Tier 3: each def hand-writes four jobs; template careers (nurse, teacher,
+// DJ, mechanic, council, trainer) resolve against local venues to make ten.
+export const PECKWELL = withCareers(PECKWELL_RAW);
+export const MIDDLESBROUGH = withCareers(MIDDLESBROUGH_RAW);
+export const MANCHESTER = withCareers(MANCHESTER_RAW);
+export const HARTLEPOOL = withCareers(HARTLEPOOL_RAW);
+export const SUNDERLAND = withCareers(SUNDERLAND_RAW);
+export const LONDON = withCareers(LONDON_RAW);
 export const CITIES: CityDef[] = [PECKWELL, MIDDLESBROUGH, MANCHESTER, HARTLEPOOL, SUNDERLAND, LONDON];
 /** Default/fallback city (title screen, legacy saves, unknown ids). */
 export const ACTIVE_CITY: CityDef = PECKWELL;

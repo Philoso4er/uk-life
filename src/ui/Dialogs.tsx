@@ -7,6 +7,7 @@ import type { SaveState, HomeId, JobId } from '../game/types';
 import type { Billboard } from '../game/world';
 import type { Snapshot } from '../game/engine';
 import { fakeAdFor } from '../game/render';
+import { homePrice, mortgageQuote } from '../game/tier3';
 
 export function Modal({ title, sub, onClose, children, className = '' }: { title: React.ReactNode; sub?: React.ReactNode; onClose: () => void; children: React.ReactNode; className?: string }) {
   return (
@@ -76,38 +77,57 @@ export function JobsList({ save, onTake, city = ACTIVE_CITY }: { save: SaveState
   );
 }
 
-export function HomesList({ save, onRent, onSofa, city = ACTIVE_CITY }: { save: SaveState; onRent: (h: HomeId) => void; onSofa: () => void; city?: CityDef }) {
+export function HomesList({ save, onRent, onBuy, onSell, onSofa, city = ACTIVE_CITY }: { save: SaveState; onRent: (h: HomeId) => void; onBuy?: (h: HomeId, mortgage: boolean) => void; onSell?: () => void; onSofa: () => void; city?: CityDef }) {
   return (
     <>
       <ul className="item-list">
         {(['flatshare', 'studio', 'onebed'] as HomeId[]).map((id) => {
           const h = city.homes[id];
           const current = save.home === id;
+          const owned = current && save.ownsHome;
           const upfront = h.rent * 2;
+          const q = mortgageQuote(id, city);
           return (
             <li key={id} className="item">
               <div className="item-main">
-                <div className="item-name">{h.name}</div>
+                <div className="item-name">{h.name}{owned ? ' · 🏠 yours' : ''}</div>
                 <div className="item-note">{h.pitch}</div>
                 <div className="item-fx">
-                  <span className="fx">{money(h.rent)}/week</span>
+                  {owned ? <span className="fx up">No rent — you own it</span> : <span className="fx">{money(h.rent)}/week rent</span>}
                   <span className="fx">+ council tax {money(h.councilTax)}/wk</span>
                   <span className="fx up">Sleep: 🙂 {h.sleepMood >= 0 ? '+' : ''}{h.sleepMood}</span>
+                  {!owned ? <span className="fx">Buy: {money(homePrice(id, city))} · or {money(q.deposit)} deposit + {money(q.weekly)}/wk mortgage</span> : null}
+                  {owned && save.mortgageBalance > 0 ? <span className="fx lock">Mortgage left: {money(save.mortgageBalance)} ({money(save.mortgageWeekly)}/wk)</span> : null}
+                  {owned && save.mortgageBalance <= 0 ? <span className="fx up">Owned outright. No rent, no mortgage.</span> : null}
                 </div>
+                {onBuy && !owned ? (
+                  <div className="item-fx">
+                    <button className="btn btn-ghost" disabled={save.money < q.deposit} onClick={() => onBuy(id, true)}>
+                      Buy · {money(q.deposit)} deposit
+                    </button>
+                    <button className="btn btn-ghost" disabled={save.money < q.price} onClick={() => onBuy(id, false)}>
+                      Buy outright · {money(q.price)}
+                    </button>
+                  </div>
+                ) : null}
               </div>
               <button className="btn btn-primary" disabled={current || save.money < upfront} onClick={() => onRent(id)}>
-                {current ? 'Your place' : `Move in · ${money(upfront)}`}
+                {owned ? 'Your place' : current ? 'Renting here' : `Move in · ${money(upfront)}`}
               </button>
             </li>
           );
         })}
       </ul>
-      {save.home !== 'sofa' ? (
+      {save.ownsHome && onSell ? (
+        <button className="btn btn-ghost" onClick={onSell}>
+          Sell your place (back to {city.homes.sofa.landlord}’s sofa)
+        </button>
+      ) : save.home !== 'sofa' ? (
         <button className="btn btn-ghost" onClick={onSofa}>
           Hand in notice & go back to {city.homes.sofa.landlord}’s sofa
         </button>
       ) : null}
-      <p className="muted small">Move-in cost = first week + deposit (you will never see the deposit again). Rent and council tax leave your account every real Monday at 09:00.</p>
+      <p className="muted small">Rent move-in = first week + deposit (gone forever). Buying kills the rent: council tax and the meter remain, plus the mortgage if you took one (three missed payments and the bank repossesses). Everything leaves your account every real Monday at 09:00.</p>
     </>
   );
 }

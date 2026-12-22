@@ -317,3 +317,294 @@ export function BusGame({ onDone, paused = false, city = ACTIVE_CITY }: { onDone
     </div>
   );
 }
+
+// ------------------------------------------------------------------ Tier 3 career shells
+// Template careers reuse three shells: triage (sort into 3 buckets),
+// sequence (tap steps in order) and timing (stop on the beat/marker).
+import type { CareerId } from '../game/careers';
+
+interface TriageItem { from: string; subject: string; answer: 0 | 1 | 2 }
+interface TriageCfg { title: string; buckets: [string, string, string]; rules: [string, string, string]; items: TriageItem[]; good: string; bad: string }
+const TRIAGE: Partial<Record<CareerId, TriageCfg>> = {
+  nurse: {
+    title: '🩺 Nurse shift · triage',
+    buckets: ['🚨 Urgent', '🪑 Wait', '🏠 Home'],
+    rules: ['Urgent: chest pain, bleeding, can’t breathe', 'Wait: sprains, fevers, mystery rashes', 'Home: colds, hiccups, “just checking”'],
+    items: [
+      { from: 'Bed 4', subject: 'Chest pain, sweating', answer: 0 },
+      { from: 'Walk-in', subject: 'Can’t breathe properly', answer: 0 },
+      { from: 'Walk-in', subject: 'Deep cut, bleeding through the towel', answer: 0 },
+      { from: 'Walk-in', subject: 'Twisted ankle at five-a-side', answer: 1 },
+      { from: 'Bed 7', subject: 'Fever, needs obs', answer: 1 },
+      { from: 'Walk-in', subject: 'Rash shaped like Italy', answer: 1 },
+      { from: 'Walk-in', subject: 'Hiccups since Tuesday', answer: 2 },
+      { from: 'Walk-in', subject: '“Just checking” (a cold)', answer: 2 },
+      { from: 'Walk-in', subject: 'Splinter. Tiny. Historic.', answer: 2 },
+    ],
+    good: 'Matron nodded at you. Highest honour.',
+    bad: 'The waiting room is in revolt. Gently.',
+  },
+  teacher: {
+    title: '🍎 Teacher shift · classroom triage',
+    buckets: ['🚨 Now', '✋ Wait', '🙄 Ignore'],
+    rules: ['Now: tears, fights, nosebleeds', 'Wait: hands up, toilet, lost pens', 'Ignore: “miss, he’s breathing at me”'],
+    items: [
+      { from: 'Year 9', subject: 'Two students squaring up', answer: 0 },
+      { from: 'Year 7', subject: 'Crying, won’t say why', answer: 0 },
+      { from: 'Year 8', subject: 'Nosebleed, dramatic', answer: 0 },
+      { from: 'Year 9', subject: 'Hand up: “toilet?”', answer: 1 },
+      { from: 'Year 7', subject: 'Lost pen (third this week)', answer: 1 },
+      { from: 'Year 10', subject: '“When is this due?”', answer: 1 },
+      { from: 'Year 9', subject: '“Miss, he’s breathing at me”', answer: 2 },
+      { from: 'Year 8', subject: '“Is this on the test?” (it is)', answer: 2 },
+      { from: 'Year 7', subject: 'Making a paper plane fleet', answer: 2 },
+    ],
+    good: 'The class left in an orderly line. A miracle.',
+    bad: 'Someone is standing on a chair. Again.',
+  },
+  council: {
+    title: '🏛️ Council shift · inbox triage',
+    buckets: ['🚨 Urgent', '📋 Log it', '🗄️ Archive'],
+    rules: ['Urgent: floods, danger, no heating', 'Log it: potholes, bins, planning', 'Archive: newsletters, “FYI”, cake'],
+    items: [
+      { from: 'Resident', subject: 'Burst main flooding the street', answer: 0 },
+      { from: 'Resident', subject: 'No heating, baby in the flat', answer: 0 },
+      { from: 'Highways', subject: 'Traffic lights out at the junction', answer: 0 },
+      { from: 'Resident', subject: 'Pothole (with duck)', answer: 1 },
+      { from: 'Resident', subject: 'Bin missed again (email 402)', answer: 1 },
+      { from: 'Planning', subject: 'Extension objection, 14 pages', answer: 1 },
+      { from: 'All Staff', subject: 'Cake in the kitchen!!', answer: 2 },
+      { from: 'Newsletter', subject: 'Synergies: a quarterly update', answer: 2 },
+      { from: 'HR', subject: 'Mandatory fun: bowling', answer: 2 },
+    ],
+    good: 'Inbox zero-ish. The council tax payers salute you.',
+    bad: 'Email 403 has arrived. In all caps.',
+  },
+};
+
+export function TriageGame({ job, onDone, paused = false }: { job: CareerId; onDone: (score: number, summary: string) => void; paused?: boolean }) {
+  const cfg = TRIAGE[job]!;
+  const TOTAL = 35;
+  const [item, setItem] = useState(() => cfg.items[Math.floor(Math.random() * cfg.items.length)]);
+  const [stats, setStats] = useState({ right: 0, wrong: 0 });
+  const [msg, setMsg] = useState('Sort them out. Quickly, kindly.');
+  const [running, setRunning] = useState(true);
+  const statsRef = useRef(stats);
+  statsRef.current = stats;
+  const end = useCallback(() => {
+    setRunning(false);
+    const { right, wrong } = statsRef.current;
+    const total = right + wrong;
+    const score = total ? (right / total) * Math.min(1, total / 10) : 0;
+    onDone(score, `${right}/${total} sorted correctly. ${score > 0.7 ? cfg.good : cfg.bad}`);
+  }, [onDone, cfg]);
+  const left = useCountdown(TOTAL, running, end, paused);
+  const answer = (a: 0 | 1 | 2) => {
+    if (!running || paused) return;
+    const ok = a === item.answer;
+    setStats((s) => ({ right: s.right + (ok ? 1 : 0), wrong: s.wrong + (ok ? 0 : 1) }));
+    setMsg(ok ? ['Sorted.', 'Correct call.', 'Smooth.'][Math.floor(Math.random() * 3)] : 'Hmm. That one needed a different bucket.');
+    let next = item;
+    while (next === item) next = cfg.items[Math.floor(Math.random() * cfg.items.length)];
+    setItem(next);
+  };
+  return (
+    <div className="minigame">
+      <div className="mg-head">
+        <h3>{cfg.title}</h3>
+        <Timer left={left} total={TOTAL} />
+      </div>
+      <div className="mg-rules">
+        {cfg.rules.map((r) => (
+          <span key={r}>{r}</span>
+        ))}
+      </div>
+      <div className="mg-email">
+        <div className="mg-email-from">{item.from}</div>
+        <div className="mg-email-subject">{item.subject}</div>
+      </div>
+      <p className="mg-msg">{msg}</p>
+      <div className="mg-row">
+        {cfg.buckets.map((b, i) => (
+          <button key={b} className="mg-btn wide" onClick={() => answer(i as 0 | 1 | 2)}>
+            {b}
+          </button>
+        ))}
+      </div>
+      <div className="mg-foot">
+        ✓ {stats.right} · ✗ {stats.wrong}
+      </div>
+    </div>
+  );
+}
+
+interface SeqCfg { title: string; parts: { id: string; label: string; icon: string }[]; jobs: { name: string; steps: string[] }[]; done: string }
+const SEQUENCE: Partial<Record<CareerId, SeqCfg>> = {
+  mechanic: {
+    title: '🔧 Mechanic shift · workshop',
+    parts: [
+      { id: 'lift', label: 'Lift it', icon: '🏗️' },
+      { id: 'wheel', label: 'Wheel off', icon: '🛞' },
+      { id: 'oil', label: 'Drain oil', icon: '🛢️' },
+      { id: 'filter', label: 'New filter', icon: '🧽' },
+      { id: 'plug', label: 'Spark plugs', icon: '⚡' },
+      { id: 'brake', label: 'Brake pads', icon: '🛑' },
+      { id: 'test', label: 'Road test', icon: '🚗' },
+      { id: 'tea', label: 'Tea', icon: '🫖' },
+    ],
+    jobs: [
+      { name: 'Full service', steps: ['lift', 'oil', 'filter', 'plug', 'test'] },
+      { name: 'Brake job', steps: ['lift', 'wheel', 'brake', 'wheel', 'test'] },
+      { name: 'MOT prep', steps: ['lift', 'wheel', 'brake', 'test', 'tea'] },
+      { name: 'Oil change', steps: ['lift', 'oil', 'filter', 'tea'] },
+    ],
+    done: 'cars fixed',
+  },
+};
+
+export function SequenceGame({ job, onDone, paused = false }: { job: CareerId; onDone: (score: number, summary: string) => void; paused?: boolean }) {
+  const cfg = SEQUENCE[job]!;
+  const TOTAL = 35;
+  const [order, setOrder] = useState(() => cfg.jobs[Math.floor(Math.random() * cfg.jobs.length)]);
+  const [progress, setProgress] = useState(0);
+  const [served, setServed] = useState(0);
+  const [msg, setMsg] = useState('Tap the steps in order.');
+  const [running, setRunning] = useState(true);
+  const servedRef = useRef(0);
+  const end = useCallback(() => {
+    setRunning(false);
+    const n = servedRef.current;
+    onDone(Math.min(1, n / 5), `${n} ${cfg.done}. ${n >= 5 ? 'Absolute machine.' : n >= 3 ? 'Solid shift.' : 'The foreman is doing the face.'}`);
+  }, [onDone, cfg]);
+  const left = useCountdown(TOTAL, running, end, paused);
+  const tap = (id: string) => {
+    if (!running || paused) return;
+    if (order.steps[progress] === id) {
+      if (progress + 1 >= order.steps.length) {
+        servedRef.current += 1;
+        setServed(servedRef.current);
+        setMsg(`${order.name} done ✓ Customer: “Feels like a new car.”`);
+        setOrder(cfg.jobs[Math.floor(Math.random() * cfg.jobs.length)]);
+        setProgress(0);
+      } else setProgress(progress + 1);
+    } else {
+      setMsg('Wrong order. Start the job again.');
+      setProgress(0);
+    }
+  };
+  return (
+    <div className="minigame">
+      <div className="mg-head">
+        <h3>{cfg.title}</h3>
+        <Timer left={left} total={TOTAL} />
+      </div>
+      <div className="mg-order">
+        <div>
+          <div className="mg-order-title">{order.name}</div>
+          <div className="mg-steps">
+            {order.steps.map((s, i) => {
+              const part = cfg.parts.find((x) => x.id === s)!;
+              return (
+                <span key={i} className={'mg-step' + (i < progress ? ' done' : i === progress ? ' next' : '')}>
+                  {part.icon} {part.label}
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+      <p className="mg-msg">{msg}</p>
+      <div className="mg-grid">
+        {cfg.parts.map((part) => (
+          <button key={part.id} className="mg-btn" onClick={() => tap(part.id)}>
+            <span className="mg-btn-icon">{part.icon}</span>
+            {part.label}
+          </button>
+        ))}
+      </div>
+      <div className="mg-foot">Done: {served}</div>
+    </div>
+  );
+}
+
+const TIMING: Partial<Record<CareerId, { title: string; verb: string; zone: string; quips: string[] }>> = {
+  dj: { title: '🎧 DJ shift · drop it on the beat', verb: '🎧 DROP', zone: 'THE DROP', quips: ['Hands in the air!', 'Someone’s nan is dancing.', 'The request man approves.', 'Phones down, hands up.'] },
+  trainer: { title: '🏋️ Trainer shift · spot the rep', verb: '💪 SPOT', zone: 'LOCKOUT', quips: ['Clean rep!', 'Form: immaculate.', 'One more! (It’s always one more.)', 'January energy, sustained.'] },
+};
+
+export function TimingGame({ job, onDone, paused = false }: { job: CareerId; onDone: (score: number, summary: string) => void; paused?: boolean }) {
+  const cfg = TIMING[job]!;
+  const ROUNDS = 6;
+  const STOP_AT = 0.72;
+  const [round, setRound] = useState(0);
+  const [pos, setPos] = useState(0);
+  const [phase, setPhase] = useState<'moving' | 'done'>('moving');
+  const [msg, setMsg] = useState(`Tap ${cfg.verb} when the marker hits ${cfg.zone}.`);
+  const scores = useRef<number[]>([]);
+  const posRef = useRef(0);
+  const speedRef = useRef(0.34);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  useEffect(() => {
+    if (phase !== 'moving') return;
+    let raf = 0;
+    let last = performance.now();
+    const step = (now: number) => {
+      const dt = pausedRef.current ? 0 : (now - last) / 1000;
+      last = now;
+      posRef.current += speedRef.current * dt;
+      if (posRef.current > 1.05) {
+        hit();
+        return;
+      }
+      setPos(posRef.current);
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, round]);
+  const hit = () => {
+    if (phase !== 'moving' || pausedRef.current) return;
+    const err = Math.abs(posRef.current - STOP_AT);
+    const s = Math.max(0, 1 - err / 0.16);
+    scores.current.push(s);
+    setMsg(`${s > 0.85 ? 'Perfect!' : s > 0.5 ? 'Close.' : s > 0 ? 'Bit early/late.' : 'Missed it entirely.'} ${cfg.quips[Math.floor(Math.random() * cfg.quips.length)]}`);
+    if (scores.current.length >= ROUNDS) {
+      setPhase('done');
+      const avg = scores.current.reduce((a, b) => a + b, 0) / ROUNDS;
+      onDone(avg, `${scores.current.filter((x) => x > 0.5).length}/${ROUNDS} clean. ${avg > 0.75 ? 'They want you back every week.' : 'Nobody died. Good enough.'}`);
+    } else {
+      posRef.current = 0;
+      speedRef.current = 0.34 + scores.current.length * 0.07;
+      setPos(0);
+      setRound((x) => x + 1);
+    }
+  };
+  return (
+    <div className="minigame">
+      <div className="mg-head">
+        <h3>{cfg.title}</h3>
+        <div className="mg-pill">
+          {Math.min(round + 1, ROUNDS)}/{ROUNDS}
+        </div>
+      </div>
+      <div className="mg-road">
+        <div className="mg-stop" style={{ left: `${STOP_AT * 100}%` }}>
+          <div className="mg-stop-flag">
+            <b>{cfg.zone}</b>
+          </div>
+          <div className="mg-stop-zone" />
+        </div>
+        <div className="mg-bus" style={{ left: `calc(${pos * 100}% - 70px)` }}>
+          <div className="mg-bus-top">{cfg.verb}</div>
+          <div className="mg-bus-door" />
+        </div>
+      </div>
+      <p className="mg-msg">{msg}</p>
+      <button className="mg-btn stop" onClick={hit} disabled={phase !== 'moving'}>
+        {cfg.verb}
+      </button>
+    </div>
+  );
+}

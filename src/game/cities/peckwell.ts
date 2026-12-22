@@ -209,7 +209,8 @@ export const HOMES: Record<HomeId, Home> = {
 };
 
 // ------------------------------------------------------------------ jobs + career ladders
-export const JOBS: Record<JobId, Job> = {
+// Four hand-written jobs; Tier 3 template careers fill this out to ten in cities/index.ts.
+export const JOBS: Partial<Record<JobId, Job>> = {
   barista: { id: 'barista', title: 'Barista', titles: ['Barista', 'Senior Barista', 'Shift Lead', 'Assistant Manager', 'Store Manager'], employer: 'Prêt-à-Pricey', building: 'pret', pay: 52, hours: 4, unlockShifts: 0, energy: 22, hunger: 16, desc: 'Make oat flat whites for people who are "literally dying". Spell their names wrong.' },
   rider: { id: 'rider', title: 'Delivery Rider', titles: ['Delivery Rider', 'Rider (has a better bike)', 'Top Rider', 'Dispatch Lead', 'Head of Last-Mile Synergy'], employer: 'PFC Fried Chicken', building: 'pfc', pay: 0, hours: 3, unlockShifts: 0, energy: 26, hunger: 18, desc: 'Cycle chicken to doors around Peckwell. Paid per drop, plus tips if the chips are still warm.' },
   temp: { id: 'temp', title: 'Office Temp', titles: ['Office Temp', 'Admin Assistant', 'Executive Assistant', 'Project Coordinator', 'Head of Synergy'], employer: 'Synergy House', building: 'synergy', pay: 68, hours: 5, unlockShifts: 1, energy: 20, hunger: 18, desc: 'Triage the inbox. Reply to the boss, archive the cake emails, report the phishing.' },
@@ -259,7 +260,7 @@ export const PECKWELL: CityDef = {
     pavementRows: [9, 12, 18, 19, 22, 23],
   },
   homes: HOMES,
-  jobs: JOBS,
+  jobs: JOBS as Record<JobId, Job>, // completed by withCareers() in the registry
   economy: { pint: 7.2, rentScale: 1, fare: TUBE_FARE, currencyLabel: 'Oyster' },
   strings: {
     moveIn: 'Move to Peckwell',

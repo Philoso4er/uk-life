@@ -10,7 +10,9 @@ import { getClockOffset, london, msUntilRent, setClockOffset } from '../game/tim
 import type { SaveState, JobId, HomeId, Avatar } from '../game/types';
 import { createTransport } from '../net';
 import { BUS_FARE, BUS_STOPS, BillboardDialog, BusList, EventCard, HomesList, JobsList, Modal, ShiftBanner, TravelList, type CardChoice } from './Dialogs';
-import { BaristaGame, BusGame, OfficeGame } from './MiniGames';
+import { BaristaGame, BusGame, OfficeGame, SequenceGame, TimingGame, TriageGame } from './MiniGames';
+import { CAREER_BY_ID, type CareerId } from '../game/careers';
+import { buyHome, sellHome } from '../game/tier3';
 import { EVENT_BY_ID, SHIFT_CARDS, eventDebug, choiceBlocked, resolveChoice, shiftXp, titleOf, type ShiftMods } from '../game/events';
 import { Hud } from './Hud';
 import { Creator } from './Creator';
@@ -63,7 +65,9 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
   // intercity travel remounts us in the destination city.
   const city = cityById(save.city);
   const buildingById = (id: string) => buildingIn(city, id);
-  const EMPLOYER: Record<string, JobId> = Object.fromEntries(Object.values(city.jobs).map((j) => [j.building, j.id]));
+  // several jobs can share a building now (mechanic + bus driver, nurse + teacher…)
+  const EMPLOYER: Record<string, JobId[]> = {};
+  for (const j of Object.values(city.jobs)) (EMPLOYER[j.building] ??= []).push(j.id);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [engine, setEngine] = useState<Engine | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -432,6 +436,8 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
       s.money = Math.round((s.money - home.rent * 2) * 100) / 100;
       s.home = h;
       s.ownsHome = false; // renting this one, whatever you owned before
+      s.mortgageBalance = 0;
+      s.mortgageWeekly = 0;
       s.rent = home.rent;
       s.arrears = 0;
       s.damp = 0;
@@ -443,9 +449,24 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
     run((out) => {
       s.home = 'sofa';
       s.ownsHome = false;
+      s.mortgageBalance = 0;
+      s.mortgageWeekly = 0;
       s.rent = 0;
       s.arrears = 0;
       out.push({ type: 'phone', from: city.homes.sofa.landlord, text: 'Back on the sofa?? Course you can mate. The cat’s missed you. (The cat has not missed you.)', tone: 'info', quiet: true });
+      setDialog(null);
+    });
+  const buy = (h: HomeId, mortgage: boolean) =>
+    run((out) => {
+      const why = h === 'sofa' ? 'You can’t buy Dave’s sofa.' : buyHome(s, h, city, mortgage, out);
+      if (why) return toast(why, 'bad');
+      completeGoal(s, 'rent', out);
+      setDialog(null);
+    });
+  const sell = () =>
+    run((out) => {
+      const why = sellHome(s, city, out);
+      if (why) return toast(why, 'bad');
       setDialog(null);
     });
   const journey = (icon: string, text: string, to: Building, then: () => void) => {
@@ -524,7 +545,7 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
       shiftXp(s, score, out);
     });
     setDialog(null);
-    card({ emoji: job === 'barista' ? '☕' : job === 'temp' ? '📎' : '🚌', kicker: `${city.jobs[job].title} shift done`, title: `+${money(pay)}`, body: <p>{summary}</p>, choices: [{ label: 'Lovely', onPick: () => {} }] });
+    card({ emoji: job === 'barista' ? '☕' : job === 'temp' ? '📎' : job === 'bus' ? '🚌' : CAREER_BY_ID[job as CareerId]?.emoji ?? '💼', kicker: `${city.jobs[job].title} shift done`, title: `+${money(pay)}`, body: <p>{summary}</p>, choices: [{ label: 'Lovely', onPick: () => {} }] });
   };
 
   // ---- dialog rendering
@@ -534,7 +555,8 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
     const use = dialog.use;
     const close = () => setDialog(null);
     const ctxFn = () => ctxNow(snap.raining, engine.peopleNear(b.id), city);
-    const job = EMPLOYER[b.id];
+    const jobsHere = EMPLOYER[b.id] ?? [];
+    const job = s.job && jobsHere.includes(s.job) ? s.job : jobsHere[0];
     // inside a building you use one thing at a time (the till, the bar…); "Everything here" opens the lot
     const room = use ? interiorFor(b, s, city) : null;
     const only = use && room ? actionsAt(room, use, b.id, b.kind) : undefined;
@@ -566,7 +588,7 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
         />
       );
     }
-    else if (b.kind === 'lettings') content = <PlaceDialog {...common} tabs={wants('homes') ? [{ id: 'homes', label: 'Homes', node: <HomesList save={s} onRent={rent} onSofa={backToSofa} city={city} /> }] : []} defaultTab={wants('homes') ? 'homes' : 'do'} greeting="Josh looks up from his phone. “Hiya! Everything’s going fast, so… yeah.”" />;
+    else if (b.kind === 'lettings') content = <PlaceDialog {...common} tabs={wants('homes') ? [{ id: 'homes', label: 'Homes', node: <HomesList save={s} onRent={rent} onBuy={buy} onSell={sell} onSofa={backToSofa} city={city} /> }] : []} defaultTab={wants('homes') ? 'homes' : 'do'} greeting="Josh looks up from his phone. “Hiya! Everything’s going fast, so… yeah.”" />;
     else if (b.kind === 'tube') {
       const strike = s.flags.strike === london().dateKey;
       content = (
@@ -660,7 +682,7 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
     const done = (score: number, summary: string) => shiftDone(job, score, summary);
     content = (
       <div className="modal-backdrop">
-        <div className="panel modal minigame-modal">{job === 'barista' ? <BaristaGame onDone={done} paused={cards.length > 0} /> : job === 'temp' ? <OfficeGame onDone={done} paused={cards.length > 0} /> : <BusGame onDone={done} paused={cards.length > 0} city={city} />}</div>
+        <div className="panel modal minigame-modal">{job === 'barista' ? <BaristaGame onDone={done} paused={cards.length > 0} /> : job === 'temp' ? <OfficeGame onDone={done} paused={cards.length > 0} /> : job === 'bus' ? <BusGame onDone={done} paused={cards.length > 0} city={city} /> : CAREER_BY_ID[job as CareerId]?.game === 'triage' ? <TriageGame job={job as CareerId} onDone={done} paused={cards.length > 0} /> : CAREER_BY_ID[job as CareerId]?.game === 'sequence' ? <SequenceGame job={job as CareerId} onDone={done} paused={cards.length > 0} /> : <TimingGame job={job as CareerId} onDone={done} paused={cards.length > 0} />}</div>
       </div>
     );
   }

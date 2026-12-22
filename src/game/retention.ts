@@ -11,6 +11,7 @@ import type { CityDef } from './city';
 import { ACTIVE_CITY, cityById } from './cities';
 import { levelOf } from './people';
 import { STATUS_ITEMS } from './owning';
+import { businessValue, homePrice } from './tier3';
 import { addDays, london, now } from './time';
 import type { SaveState } from './types';
 import { track } from './analytics';
@@ -304,8 +305,16 @@ const HOME_VALUE: Record<SaveState['home'], number> = { sofa: 0, flatshare: 500,
 
 export function netWorth(s: SaveState): number {
   const items = STATUS_ITEMS.filter((i) => s.owned.items.includes(i.id)).reduce((a, i) => a + i.price * 0.7, 0);
-  const home = HOME_VALUE[s.home] * (s.ownsHome ? 3 : 1);
-  return Math.round(s.money + s.oyster + home + s.owned.btl * 6000 + items + (s.owned.allotment ? 200 : 0));
+  // every city's home counts: renters get the tier value, owners get equity
+  // (purchase price minus mortgage left), businesses at resale value
+  let homes = 0;
+  for (const [cityId, life] of Object.entries(s.cityLife ?? {})) {
+    if (!life || life.home === 'sofa') continue;
+    homes += life.ownsHome ? Math.max(0, homePrice(life.home, cityById(cityId)) - (life.mortgageBalance ?? 0)) : HOME_VALUE[life.home];
+  }
+  if (!homes && s.home !== 'sofa') homes = HOME_VALUE[s.home] * (s.ownsHome ? 3 : 1);
+  const businesses = (s.tier3?.businesses ?? []).reduce((a, b) => a + businessValue(b), 0);
+  return Math.round(s.money + s.oyster + homes + businesses + s.owned.btl * 6000 + items + (s.owned.allotment ? 200 : 0));
 }
 const tierFor = (i: number, city: CityDef): LadderTier => ({
   i,

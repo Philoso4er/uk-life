@@ -25,6 +25,8 @@ export interface PlayerState {
   worth?: number;
   /** ladder tier name, sent alongside worth */
   tier?: string;
+  /** home showcase score 0-100 — only sent while their showcase is open */
+  homeScore?: number;
 }
 
 /** Things you can do to another player. Canned only: no free text crosses the wire here. */
@@ -100,6 +102,7 @@ export function sanitizePlayer(raw: unknown): PlayerState | null {
     status: typeof p.status === 'string' ? cleanMessage(p.status, 40) || undefined : undefined,
     worth: Number.isFinite(Number(p.worth)) && p.worth != null ? Math.max(0, Math.min(10_000_000, Math.round(Number(p.worth)))) : undefined,
     tier: typeof p.tier === 'string' ? cleanMessage(p.tier, 32) || undefined : undefined,
+    homeScore: Number.isFinite(Number(p.homeScore)) && p.homeScore != null ? Math.max(0, Math.min(100, Math.round(Number(p.homeScore)))) : undefined,
   };
 }
 

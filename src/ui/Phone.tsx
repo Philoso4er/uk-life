@@ -18,8 +18,9 @@ import { IdentityEditor } from './Identity';
 import { AccountPanel } from './Account';
 import { levelOf, wishesFor } from '../game/people';
 import { cityById } from '../game/cities';
+import { BUSINESSES, BUSINESS_BY_TYPE, FURNITURE, MAX_BUSINESSES, PRICE_TIERS, STAFF_WAGE, businessBuyPrice, businessForecast, businessRent, businessValue, buyBusiness, buyFurniture, fireStaff, hireStaff, sellBusiness, setPriceTier, showcaseScore, showcaseTitle, staffNames, tier3Of } from '../game/tier3';
 
-export type PhoneApp = 'home' | 'today' | 'natter' | 'messages' | 'new' | 'work' | 'bank' | 'goals' | 'me' | 'settings' | 'shop' | 'stuff' | `thread:${string}`;
+export type PhoneApp = 'home' | 'today' | 'natter' | 'messages' | 'new' | 'work' | 'bank' | 'goals' | 'me' | 'settings' | 'shop' | 'stuff' | 'empire' | `thread:${string}`;
 
 const ago = (ts: number) => {
   const s = Math.max(0, (Date.now() - ts) / 1000);
@@ -65,7 +66,7 @@ export function Phone({
   const social = useSyncExternalStore(engine.social.subscribe, engine.social.getSnapshot);
   const t = london(snap.now);
   const back = () => setApp(app.startsWith('thread:') ? 'messages' : app === 'new' ? 'messages' : 'home');
-  const title: Record<string, string> = { today: 'Today', natter: 'Natter', messages: 'Messages', new: 'New message', work: 'Work', bank: 'Bank', goals: 'Goals', me: 'Me', settings: 'Settings', shop: 'Amazin’', stuff: 'My Stuff' };
+  const title: Record<string, string> = { today: 'Today', natter: 'Natter', messages: 'Messages', new: 'New message', work: 'Work', bank: 'Bank', goals: 'Goals', me: 'Me', settings: 'Settings', shop: 'Amazin’', stuff: 'My Stuff', empire: 'Empire' };
   const peer = app.startsWith('thread:') ? social.authors[app.slice(7)] ?? engine.social.author(app.slice(7)) : null;
 
   return (
@@ -115,7 +116,9 @@ export function Phone({
           ) : app === 'shop' ? (
             <Shop engine={engine} onEvents={onEvents} toast={toast} />
           ) : app === 'stuff' ? (
-            <Stuff save={engine.save} />
+            <Stuff engine={engine} onEvents={onEvents} toast={toast} />
+          ) : app === 'empire' ? (
+            <Empire engine={engine} onEvents={onEvents} toast={toast} />
           ) : app === 'settings' ? (
             <Settings engine={engine} social={social} onQuit={onQuit} onReset={onReset} />
           ) : null}
@@ -142,6 +145,7 @@ function Home({ engine, snap, social, setApp, onClose }: { engine: Engine; snap:
     { id: 'me', icon: '🙂', label: 'Me', bg: 'linear-gradient(135deg,#a18cd1,#7b5cc4)' },
     { id: 'shop', icon: '📦', label: 'Amazin’', bg: 'linear-gradient(135deg,#232f3e,#ff9900)' },
     { id: 'stuff', icon: '🏡', label: 'My Stuff', bg: 'linear-gradient(135deg,#56ab2f,#a8e063)' },
+    { id: 'empire', icon: '🏪', label: 'Empire', badge: engine.save.tier3?.businesses.length || undefined, bg: 'linear-gradient(135deg,#f7971e,#ff416c)' },
     { id: 'settings', icon: '⚙️', label: 'Settings', bg: 'linear-gradient(135deg,#636e72,#2d3436)' },
   ];
   return (
@@ -753,6 +757,8 @@ function Bank({ save, snap }: { save: SaveState; snap: Snapshot }) {
       <div className="stats">
         <Row k="Rent day" v={`Monday ${String(RENT_HOUR).padStart(2, '0')}:00 (real time) · in ${fmtDuration(toRent)}`} />
         <Row k="Weekly bills" v={!bills.length ? `£0 (thanks ${city.homes.sofa.landlord})` : bills.map((b) => `${b.city.shortName}: ${b.life.ownsHome ? 'owned, ' : `${money(b.rentDue)} rent + `}${money(b.councilTax)} council tax`).join(' · ')} />
+        {save.mortgageBalance > 0 ? <Row k="Mortgage" v={`${money(save.mortgageBalance)} left · ${money(save.mortgageWeekly)}/wk`} /> : null}
+        {save.tier3?.businesses.length ? <Row k="Businesses" v={save.tier3.businesses.map((b) => `${b.name} (${cityById(b.city).shortName}, last ${money(b.lastNet)})`).join(' · ')} /> : null}
         {save.home !== 'sofa' ? <Row k="Electric" v={`Prepayment key, about ${money(meterDaily(london(snap.now)))}/day. Top up at Kwik Mart.`} /> : null}
         {save.home !== 'sofa' ? <Row k="Damp" v={`${Math.round(save.damp)}% ${save.damp >= 60 ? '(Kevin the mould is thriving)' : save.damp >= 30 ? '(a bit musty)' : '(fine, for now)'}`} /> : null}
         {weekly ? <Row k="After bills" v={money(save.money - weekly)} /> : null}
@@ -1070,7 +1076,11 @@ function Shop({ engine, onEvents, toast }: { engine: Engine; onEvents: (ev: Game
   );
 }
 
-function Stuff({ save }: { save: SaveState }) {
+function Stuff({ engine, onEvents, toast }: { engine: Engine; onEvents: (ev: GameEvent[]) => void; toast: (t: string, tone?: 'good' | 'bad' | 'info') => void }) {
+  const save = engine.save;
+  const [, force] = useState(0);
+  const sc = tier3Of(save).showcase;
+  const score = showcaseScore(save);
   const a = save.owned.allotment;
   const h = save.owned.hustle;
   const left = cropLeft(save);
@@ -1100,9 +1110,126 @@ function Stuff({ save }: { save: SaveState }) {
         <Row k="Buy-to-let flats" v={save.owned.btl ? `${save.owned.btl} · about ${money(BTL_RENT * save.owned.btl)}/wk in, before everything breaks` : `None. ${money(BTL_DEPOSIT)} deposit at Fleecems Lettings.`} />
       </div>
       <div className="stats">
+        <div className="uc-head">🏡 Home showcase · {showcaseTitle(score)} {score}/100</div>
+        <Row k="Visits / likes" v={`${sc.visits} visits · ${sc.likes} likes`} />
+        <Row k="Drop-ins" v={save.home === 'sofa' ? 'Get your own place first' : sc.open ? 'Open — neighbours pop round' : 'Closed'} />
+        {save.home !== 'sofa' ? (
+          <button
+            className="btn btn-ghost"
+            onClick={() => {
+              sc.open = !sc.open;
+              writeSave(save);
+              engine.touch();
+              force((n) => n + 1);
+              toast(sc.open ? 'Showcase open. Neighbours will drop in.' : 'Showcase closed. Curtains shut.', 'info');
+            }}
+          >
+            {sc.open ? 'Close showcase' : 'Open showcase for drop-ins'}
+          </button>
+        ) : null}
+        {FURNITURE.map((f) => {
+          const got = sc.furniture.includes(f.id);
+          return (
+            <div key={f.id} className="stat-row">
+              <span className="muted">{f.emoji} {f.name} · +{f.points}</span>
+              <button
+                className="btn btn-ghost"
+                disabled={got || save.home === 'sofa' || save.money < f.price}
+                onClick={() => {
+                  const out: GameEvent[] = [];
+                  const why = buyFurniture(save, f.id, out);
+                  if (why) return toast(why, 'bad');
+                  sfx.till();
+                  onEvents(out);
+                  writeSave(save);
+                  engine.touch();
+                  force((n) => n + 1);
+                }}
+              >
+                {got ? 'Placed ✓' : money(f.price)}
+              </button>
+            </div>
+          );
+        })}
+        <p className="muted small">Furniture appears in your home interior. Host an open house at home to farm likes.</p>
+      </div>
+      <div className="stats">
         <div className="uc-head">✨ Nice things</div>
         {items.length ? items.map((i) => <Row key={i.id} k={i.emoji} v={i.name} />) : <Row k="—" v="Nothing yet. The Amazin’ app is right there." />}
       </div>
+    </div>
+  );
+}
+
+
+function Empire({ engine, onEvents, toast }: { engine: Engine; onEvents: (ev: GameEvent[]) => void; toast: (t: string, tone?: 'good' | 'bad' | 'info') => void }) {
+  const save = engine.save;
+  const city = engine.city;
+  const [, force] = useState(0);
+  const t3 = tier3Of(save);
+  const act = (fn: (out: GameEvent[]) => string | null) => {
+    const out: GameEvent[] = [];
+    const why = fn(out);
+    if (why) return toast(why, 'bad');
+    sfx.till();
+    onEvents(out);
+    writeSave(save);
+    engine.touch();
+    force((n) => n + 1);
+  };
+  return (
+    <div className="app-pad">
+      <p className="muted small">Your empire: {t3.businesses.length}/{MAX_BUSINESSES} businesses. Statements land every Monday, wherever you are. Balance: <b>{money(save.money)}</b></p>
+      {t3.businesses.map((b) => {
+        const def = BUSINESS_BY_TYPE[b.type];
+        const f = businessForecast(b);
+        const staff = staffNames(b);
+        return (
+          <div key={b.id} className="stats">
+            <div className="uc-head">{def.emoji} {b.name} · {cityById(b.city).shortName}</div>
+            <Row k="Reputation" v={`${Math.round(b.reputation)}/100 · ${b.weeks} week${b.weeks === 1 ? '' : 's'} trading`} />
+            <Row k="Forecast" v={`takings ${money(f.gross)} − stock ${money(f.stock)} − lease ${money(f.rent)} − wages ${money(f.wages)} = ${money(f.net)}/wk`} />
+            <Row k="Last week" v={b.weeks ? money(b.lastNet) : 'first statement Monday'} />
+            <Row k={`Staff (${def.staffRole})`} v={staff.length ? `${staff.join(', ')} · ${money(STAFF_WAGE)}/wk each` : 'Just you'} />
+            <div className="item-fx">
+              {PRICE_TIERS.map((pt, i) => (
+                <button key={pt.label} className={'btn ' + (b.priceTier === i ? 'btn-primary' : 'btn-ghost')} onClick={() => act(() => setPriceTier(save, b.id, i as 0 | 1 | 2))}>
+                  {pt.label} prices
+                </button>
+              ))}
+            </div>
+            <div className="item-fx">
+              <button className="btn btn-ghost" disabled={b.staff >= 3} onClick={() => act(() => hireStaff(save, b.id))}>Hire staff</button>
+              <button className="btn btn-ghost" disabled={b.staff <= 0} onClick={() => act(() => fireStaff(save, b.id))}>Let staff go</button>
+              <button className="btn btn-ghost" onClick={() => act((out) => sellBusiness(save, b.id, out))}>Sell · {money(businessValue(b))}</button>
+            </div>
+          </div>
+        );
+      })}
+      <div className="section-label">Buy in {city.shortName}</div>
+      <ul className="item-list">
+        {BUSINESSES.map((def) => {
+          const owned = t3.businesses.some((b) => b.type === def.type && b.city === city.id);
+          const price = businessBuyPrice(def.type, city);
+          return (
+            <li key={def.type} className="item">
+              <div className="shop-emoji">{def.emoji}</div>
+              <div className="item-main">
+                <div className="item-name">{def.label}</div>
+                <div className="item-note">{def.blurb}</div>
+                <div className="item-fx">
+                  <span className="fx">Lease {money(businessRent(def.type, city))}/wk</span>
+                  <span className="fx">Staff {money(STAFF_WAGE)}/wk each</span>
+                </div>
+              </div>
+              <button className="btn btn-primary" disabled={owned || save.money < price || t3.businesses.length >= MAX_BUSINESSES} onClick={() => act((out) => buyBusiness(save, def.type, city, out))}>
+                {owned ? 'Yours' : money(price)}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="muted small">Budget prices build reputation, premium prices milk it. Work a shift at your own place to boost both. Pretend money only.</p>
     </div>
   );
 }

@@ -9,6 +9,7 @@ import type { Grid } from './pathfind';
 import { ACTIONS, actionsFor } from './actions';
 import { buildingIn, venueOf, type Building, type CityDef, type Furn, type FurnKind, type Interior, type UseSpot, type VenueKind } from './city';
 import { ACTIVE_CITY } from './cities';
+import { FURNITURE_BY_ID } from './tier3';
 
 export type { Furn, FurnKind, Interior, Special, Staff, UseSpot } from './city';
 
@@ -591,6 +592,13 @@ function homeInterior(b: Building, home: HomeId, s: SaveState | null, city: City
   ];
   if (home === 'sofa') furn.push(F('cat', 8, 5, 1, 1));
   if (items.includes('peloton')) furn.push(F('bike', 10, 6, 1, 1, { use: 'bike' }));
+  // Tier 3 showcase furniture, placed where the catalog says
+  if (home !== 'sofa') {
+    for (const id of s?.tier3?.showcase.furniture ?? []) {
+      const f = FURNITURE_BY_ID[id];
+      if (f) furn.push(F(f.furn.k, f.furn.x, f.furn.y, f.furn.w, f.furn.h, { c: f.furn.c, label: f.furn.label }));
+    }
+  }
   return {
     id: b.id, title: V.title, w: 12, h: 9, exit: 5, floor: V.floor, floorC: V.fc, wallC: V.wall, trimC: V.trim, mood: 'warm', furn,
     uses: [

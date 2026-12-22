@@ -12,6 +12,7 @@ import { WALL_MOUNTED, atExit, drawFurn, gridOf, interiorFor, interiorsForCity, 
 import { RateLimiter, checkWishes, chatterLine, npcKey, playerKey, staffAvatar, staffKey, wantedPlace, type PersonRef } from './people';
 import { placeOpen } from './actions';
 import { ladderTier } from './retention'; // also registers the Tier 2 retention tick hook
+import { showcaseScore } from './tier3';
 import { newId } from './social';
 import { cleanMessage } from '../net/filter';
 import { FONT, billboardAt, drawBillboard, drawPigeon, drawTrain, drawVehicle, makeGlow, prerenderWorld } from './render';
@@ -547,7 +548,7 @@ export class Engine {
     return { key: npcKey(b.name), kind: 'npc', name: b.name, avatar: b.avatar, place: b.inside ?? null };
   }
   private remoteRef(r: Remote): PersonRef {
-    return { key: playerKey(r.p.pid ?? r.p.id), kind: 'player', name: r.p.name, avatar: r.p.avatar, netId: r.p.id, pid: r.p.pid, place: r.p.room ?? null, mood: r.p.mood, status: r.p.status };
+    return { key: playerKey(r.p.pid ?? r.p.id), kind: 'player', name: r.p.name, avatar: r.p.avatar, netId: r.p.id, pid: r.p.pid, place: r.p.room ?? null, mood: r.p.mood, status: r.p.status, homeScore: r.p.homeScore };
   }
   private staffRef(st: StaffEnt): PersonRef {
     return { key: staffKey(st.name), kind: 'staff', name: st.name, avatar: st.avatar, place: this.scene?.b.id ?? null, role: st.role };
@@ -1288,6 +1289,8 @@ export class Engine {
       status: s.job ? `${this.city.jobs[s.job].title}${s.jobLevel > 1 ? ` (level ${s.jobLevel})` : ''}` : 'Looking for work',
       // leaderboard presence: only broadcast if the player opted in
       ...(s.retention.ladderOptIn ? { worth: ladderTier(s).worth, tier: ladderTier(s).name } : {}),
+      // home showcase: only broadcast while open for drop-ins
+      ...(s.tier3?.showcase.open ? { homeScore: showcaseScore(s) } : {}),
     };
   }
 

@@ -24,7 +24,7 @@ export interface Avatar {
 
 export type Facing = 'down' | 'up' | 'left' | 'right';
 
-export type JobId = 'barista' | 'rider' | 'temp' | 'bus';
+export type JobId = 'barista' | 'rider' | 'temp' | 'bus' | 'nurse' | 'teacher' | 'dj' | 'mechanic' | 'council' | 'trainer';
 export type HomeId = 'sofa' | 'flatshare' | 'studio' | 'onebed';
 export type GoalId = 'job' | 'shift' | 'sausage' | 'tube' | 'rent' | 'rentday' | 'pint' | 'chat' | 'ducks' | 'dm' | 'quiz' | 'promo' | 'parmo';
 export type NeedId = 'hunger' | 'energy' | 'social' | 'hygiene' | 'warmth';
@@ -72,6 +72,44 @@ export interface CityLifeState {
   job: JobId | null;
   jobLevel: number;
   jobXp: number;
+  /** Tier 3 own-home mortgage: balance left (0 = outright / renting) */
+  mortgageBalance: number;
+  /** Tier 3 weekly mortgage payment while balance > 0 */
+  mortgageWeekly: number;
+}
+
+/** Tier 3: a player-run business (market stall, café lease, pub lease…). */
+export type BusinessType = 'stall' | 'cafe' | 'shop' | 'pub' | 'gym';
+export interface BusinessState {
+  id: string;
+  type: BusinessType;
+  /** city id it trades in */
+  city: string;
+  name: string;
+  /** 0 budget, 1 standard, 2 premium */
+  priceTier: 0 | 1 | 2;
+  /** staff NPCs on the rota (0-3); names are derived, see tier3.ts */
+  staff: number;
+  /** 0-100, drifts with pricing and graft */
+  reputation: number;
+  /** London date key it opened */
+  opened: string;
+  /** last weekly net, for the phone app */
+  lastNet: number;
+  weeks: number;
+}
+
+/** Tier 3 depth: businesses + home showcase. */
+export interface Tier3State {
+  businesses: BusinessState[];
+  showcase: {
+    /** listed for visits (NPC drop-ins + presence score) */
+    open: boolean;
+    /** furniture ids placed at home */
+    furniture: string[];
+    visits: number;
+    likes: number;
+  };
 }
 
 /**
@@ -159,6 +197,9 @@ export interface SaveState {
   home: HomeId;
   /** mirror of cityLife[city].ownsHome */
   ownsHome: boolean;
+  /** mirrors of cityLife[city] mortgage (Tier 3 own-home purchase) */
+  mortgageBalance: number;
+  mortgageWeekly: number;
   rent: number;
   arrears: number;
   lastBillKey: string; // Monday date key last billed
@@ -191,4 +232,6 @@ export interface SaveState {
   owned: { items: string[]; btl: number; allotment: null | { planted: number; crop: string }; hustle: null | { stock: string[]; listings: { item: string; price: number; sellAt: number; haggled?: boolean }[] } };
   // tier 2: retention (daily 3 / weekly rhythm / mayor / ladder)
   retention: RetentionState;
+  // tier 3: player businesses + home showcase
+  tier3: Tier3State;
 }

@@ -109,7 +109,7 @@ const rid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(
 // ------------------------------------------------------------------ per-city life
 /** A fresh start in a city: spawn point, someone's sofa, no job. */
 export function defaultCityLife(city: CityDef): CityLifeState {
-  return { pos: { ...city.spawn }, home: 'sofa', ownsHome: false, rent: 0, arrears: 0, meter: 0, heating: false, damp: 0, job: null, jobLevel: 1, jobXp: 0 };
+  return { pos: { ...city.spawn }, home: 'sofa', ownsHome: false, rent: 0, arrears: 0, meter: 0, heating: false, damp: 0, job: null, jobLevel: 1, jobXp: 0, mortgageBalance: 0, mortgageWeekly: 0 };
 }
 
 /**
@@ -135,6 +135,8 @@ export function syncCityLife(s: SaveState) {
     job: s.job,
     jobLevel: s.jobLevel,
     jobXp: s.jobXp,
+    mortgageBalance: s.ownsHome ? s.mortgageBalance : 0,
+    mortgageWeekly: s.ownsHome ? s.mortgageWeekly : 0,
   };
 }
 
@@ -159,6 +161,8 @@ export function switchCity(s: SaveState, dest: CityDef): boolean {
   s.job = life.job;
   s.jobLevel = life.jobLevel;
   s.jobXp = life.jobXp;
+  s.mortgageBalance = life.mortgageBalance ?? 0;
+  s.mortgageWeekly = life.mortgageWeekly ?? 0;
   syncCityLife(s);
   return true;
 }
@@ -197,6 +201,8 @@ export function newSave(name: string, avatar: Avatar, cityId: string = ACTIVE_CI
     lastShiftAt: 0,
     home: 'sofa',
     ownsHome: false,
+    mortgageBalance: 0,
+    mortgageWeekly: 0,
     rent: 0,
     arrears: 0,
     lastBillKey: rentKey(t),
@@ -226,6 +232,7 @@ export function newSave(name: string, avatar: Avatar, cityId: string = ACTIVE_CI
       ladderOptIn: true,
       ladderSeen: 0,
     },
+    tier3: { businesses: [], showcase: { open: false, furniture: [], visits: 0, likes: 0 } },
   };
 }
 
@@ -269,6 +276,8 @@ function sanitizeCityLife(raw: unknown, cityId: string): CityLifeState {
     job: typeof raw.job === 'string' && raw.job in city.jobs ? (raw.job as JobId) : null,
     jobLevel: Math.max(1, Math.min(5, Math.round(num(raw.jobLevel, 1)))),
     jobXp: num(raw.jobXp, 0),
+    mortgageBalance: raw.ownsHome === true && home !== 'sofa' ? num(raw.mortgageBalance, 0) : 0,
+    mortgageWeekly: raw.ownsHome === true && home !== 'sofa' ? num(raw.mortgageWeekly, 0) : 0,
   };
 }
 
@@ -326,6 +335,30 @@ export function migrate(raw: unknown): SaveState | null {
   if (s.owned.allotment && (typeof s.owned.allotment.crop !== 'string' || !Number.isFinite(s.owned.allotment.planted))) s.owned.allotment = null;
   s.owned.btl = Math.max(0, Math.min(3, Math.round(s.owned.btl)));
   s.flags.lowballOpen = false; // a haggling card can't survive a reload
+  // tier 3 shapes: businesses/showcase from older or junk saves get repaired
+  if (!isObj(s.tier3)) s.tier3 = { businesses: [], showcase: { open: false, furniture: [], visits: 0, likes: 0 } };
+  s.tier3.businesses = (Array.isArray(s.tier3.businesses) ? s.tier3.businesses : [])
+    .filter((b) => isObj(b) && ['stall', 'cafe', 'shop', 'pub', 'gym'].includes(String(b.type)) && isKnownCity(b.city))
+    .slice(0, 6)
+    .map((b) => ({
+      id: typeof b.id === 'string' && b.id ? b.id : rid(),
+      type: b.type,
+      city: b.city as string,
+      name: typeof b.name === 'string' && b.name ? b.name.slice(0, 48) : 'My business',
+      priceTier: ([0, 1, 2].includes(b.priceTier as number) ? b.priceTier : 1) as 0 | 1 | 2,
+      staff: Math.max(0, Math.min(3, Math.round(Number(b.staff) || 0))),
+      reputation: Math.max(0, Math.min(100, Number(b.reputation) || 50)),
+      opened: typeof b.opened === 'string' ? b.opened : '',
+      lastNet: Number.isFinite(b.lastNet) ? Number(b.lastNet) : 0,
+      weeks: Math.max(0, Math.round(Number(b.weeks) || 0)),
+    }));
+  if (!isObj(s.tier3.showcase)) s.tier3.showcase = { open: false, furniture: [], visits: 0, likes: 0 };
+  s.tier3.showcase.open = s.tier3.showcase.open === true;
+  s.tier3.showcase.furniture = Array.isArray(s.tier3.showcase.furniture) ? [...new Set(s.tier3.showcase.furniture.filter((x) => typeof x === 'string'))] : [];
+  s.tier3.showcase.visits = Math.max(0, Math.round(Number(s.tier3.showcase.visits) || 0));
+  s.tier3.showcase.likes = Math.max(0, Math.round(Number(s.tier3.showcase.likes) || 0));
+  if (!Number.isFinite(s.mortgageBalance)) s.mortgageBalance = 0;
+  if (!Number.isFinite(s.mortgageWeekly)) s.mortgageWeekly = 0;
   // v3: per-city life. v1/v2 saves were all Peckwell; their pos/home/job
   // mirrors become Peckwell's entry. Unknown city ids are dropped.
   if (!isKnownCity(s.city)) s.city = ACTIVE_CITY.id;
@@ -419,6 +452,8 @@ export interface WeeklyBill {
   life: CityLifeState;
   rentDue: number;
   councilTax: number;
+  /** Tier 3 mortgage payment due this week (owned homes only) */
+  mortgageDue: number;
   total: number;
 }
 
@@ -439,7 +474,8 @@ export function weeklyBills(s: SaveState, cities: readonly CityDef[] = CITIES): 
     if (!home) continue;
     const rentDue = life.ownsHome ? 0 : life.rent;
     const councilTax = s.flags.ctDiscount ? Math.round(home.councilTax * 0.75 * 100) / 100 : home.councilTax;
-    bills.push({ city, life, rentDue, councilTax, total: Math.round((rentDue + councilTax) * 100) / 100 });
+    const mortgageDue = life.ownsHome && (life.mortgageBalance ?? 0) > 0 ? Math.min(life.mortgageWeekly ?? 0, life.mortgageBalance) : 0;
+    bills.push({ city, life, rentDue, councilTax, mortgageDue, total: Math.round((rentDue + councilTax + mortgageDue) * 100) / 100 });
   }
   return bills;
 }
@@ -458,20 +494,27 @@ export function billWeek(s: SaveState, out: GameEvent[], cities: readonly CityDe
     out.push({ type: 'phone', from: 'Dave', text: pick(['Morning! No rent obviously, you’re family. But you DID finish my cereal. And the milk. And my oat milk. 🙃', 'Yo, the cat’s started sleeping on your pillow when you’re out. Just so you know. Also any chance you could find your own place this side of Christmas? x', 'Council tax came through. I paid it. Again. No pressure. (Some pressure.)']), tone: 'info' });
     return;
   }
-  for (const { city, life, rentDue, councilTax: ct, total } of bills) {
+  for (const { city, life, rentDue, councilTax: ct, mortgageDue, total } of bills) {
     const home = city.homes[life.home];
     const owned = life.ownsHome;
     const lines = [
       { label: `Rent · ${city.shortName} · ${home.name}${owned ? ' (owned)' : ''}`, amount: rentDue },
+      ...(mortgageDue > 0 ? [{ label: `Mortgage · ${city.shortName} · ${home.name}`, amount: mortgageDue }] : []),
       { label: s.flags.ctDiscount ? `Council tax · ${city.shortName} (25% single person discount)` : `Council tax · ${city.shortName} (Band B, feels like Band Z)`, amount: ct },
     ];
     if (s.money >= total) {
       s.money = Math.round((s.money - total) * 100) / 100;
       s.stats.rentPaid += rentDue;
       life.arrears = 0;
+      if (mortgageDue > 0) {
+        life.mortgageBalance = Math.max(0, Math.round((life.mortgageBalance - mortgageDue) * 100) / 100);
+        if (life.mortgageBalance <= 0) life.mortgageWeekly = 0;
+      }
       let text: string;
       if (owned) {
-        text = `Council tax received for ${home.name}, ${city.shortName}. No rent due — you own the place. The meter, sadly, still wants feeding.`;
+        text = mortgageDue > 0
+          ? `Mortgage and council tax received for ${home.name}, ${city.shortName}. No rent — you own the place${life.mortgageBalance > 0 ? `, ${money(life.mortgageBalance)} left on the mortgage` : ' outright now. Mortgage DONE. 🎉'}.`
+          : `Council tax received for ${home.name}, ${city.shortName}. No rent due — you own the place. The meter, sadly, still wants feeding.`;
       } else {
         text = pick(LANDLORD_OK[life.home as Exclude<HomeId, 'sofa'>]);
         if (chance(0.35)) {
@@ -485,9 +528,19 @@ export function billWeek(s: SaveState, out: GameEvent[], cities: readonly CityDe
       completeGoal(s, 'rentday', out);
     } else {
       life.arrears += 1;
-      if (owned) {
+      if (owned && mortgageDue > 0 && life.arrears >= 3) {
+        out.push({ type: 'phone', from: 'Fleecems Mortgages-ish', text: `Three missed mortgage payments on ${home.name}, ${city.shortName}. The bank has repossessed it. Brutal, but the letters did get increasingly red. A mate’s sofa there has your name on it.`, tone: 'bad', lines });
+        life.home = 'sofa';
+        life.ownsHome = false;
+        life.rent = 0;
+        life.arrears = 0;
+        life.heating = false;
+        life.mortgageBalance = 0;
+        life.mortgageWeekly = 0;
+      } else if (owned) {
         // council tax arrears sting, but nobody evicts you from your own home
-        out.push({ type: 'phone', from: `${city.shortName} Council`, text: `Your council tax payment for ${home.name} failed. No rent to chase — you own the place — but the council does not forget. Sort it by next Monday.`, tone: 'bad', lines });
+        // (a mortgage is the one exception: three misses and the bank acts)
+        out.push({ type: 'phone', from: mortgageDue > 0 ? 'Fleecems Mortgages-ish' : `${city.shortName} Council`, text: mortgageDue > 0 ? `Your mortgage payment for ${home.name} failed (${life.arrears}/3 strikes). No rent to chase — you own the place — but the bank very much does forget nothing. Sort it by next Monday.` : `Your council tax payment for ${home.name} failed. No rent to chase — you own the place — but the council does not forget. Sort it by next Monday.`, tone: 'bad', lines });
       } else if (life.arrears >= 2) {
         out.push({ type: 'phone', from: home.landlord, text: `That’s two missed payments in ${city.shortName}. You’ve been evicted. Your stuff is in bin bags on the pavement. ${city.id === 'peckwell' ? 'Dave says you can have the sofa back.' : 'A mate’s sofa there has your name on it.'}`, tone: 'bad', lines });
         life.home = 'sofa';
@@ -495,6 +548,8 @@ export function billWeek(s: SaveState, out: GameEvent[], cities: readonly CityDe
         life.rent = 0;
         life.arrears = 0;
         life.heating = false;
+        life.mortgageBalance = 0;
+        life.mortgageWeekly = 0;
       } else out.push({ type: 'phone', from: home.landlord, text: LANDLORD_LATE[life.home as Exclude<HomeId, 'sofa'>], tone: 'bad', lines });
     }
     s.homeByCity[city.id] = life.home;
@@ -504,6 +559,8 @@ export function billWeek(s: SaveState, out: GameEvent[], cities: readonly CityDe
   if (cur) {
     s.home = cur.home;
     s.ownsHome = cur.ownsHome && cur.home !== 'sofa';
+    s.mortgageBalance = cur.mortgageBalance ?? 0;
+    s.mortgageWeekly = cur.mortgageWeekly ?? 0;
     s.rent = cur.rent;
     s.arrears = cur.arrears;
     s.heating = cur.heating;
@@ -645,8 +702,8 @@ export function finishShift(s: SaveState, job: Job, pay: number, out: GameEvent[
   applyFx(s, { energy: -job.energy, hunger: -job.hunger * 0.5 });
   gainSkill(s, 'graft', 0.25);
   completeGoal(s, 'shift', out);
-  if (s.shifts === 1 || s.shifts === 3) {
-    const unlocked = Object.values(JOBS).filter((j) => j.unlockShifts === s.shifts);
+  {
+    const unlocked = Object.values(cityById(s.city).jobs).filter((j) => j.unlockShifts === s.shifts);
     if (unlocked.length) out.push({ type: 'toast', text: `New job unlocked at the Jobcentre: ${unlocked.map((j) => j.title).join(', ')}`, tone: 'good' });
   }
 }

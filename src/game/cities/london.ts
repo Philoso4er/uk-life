@@ -229,7 +229,8 @@ export const HOMES: Record<HomeId, Home> = {
 };
 
 // ------------------------------------------------------------------ jobs
-export const JOBS: Record<JobId, Job> = {
+// Four hand-written jobs; Tier 3 template careers fill this out to ten in cities/index.ts.
+export const JOBS: Partial<Record<JobId, Job>> = {
   barista: { id: 'barista', title: 'Barista', titles: ['Barista', 'Senior Barista', 'Shift Lead', 'Assistant Manager', 'Store Manager'], employer: 'Prêt-à-Pricey (LDN)', building: 'pret-ldn', pay: 58, hours: 4, unlockShifts: 0, energy: 22, hunger: 16, desc: 'Make oat flat whites for people who are “literally dying”. Spell their names wrong.' },
   rider: { id: 'rider', title: 'Chicken Shop Rider', titles: ['Chicken Shop Rider', 'Rider (has a better bike)', 'Top Rider', 'Dispatch Lead', 'Head of Wing Logistics'], employer: 'Morleez Fried Chicken', building: 'morleez', pay: 0, hours: 3, unlockShifts: 0, energy: 26, hunger: 18, desc: 'Cycle wings and chips to doors around south London-ish. Paid per drop, plus tips if it’s still hot.' },
   temp: { id: 'temp', title: 'Office Temp', titles: ['Admin Temp', 'Admin Assistant', 'Executive Assistant', 'Project Coordinator', 'Head of Synergy LDN'], employer: 'Synergy House LDN', building: 'synergy-ldn', pay: 76, hours: 5, unlockShifts: 1, energy: 20, hunger: 18, desc: 'Triage the inbox. Reply to the boss, archive the cake emails, report the phishing.' },
@@ -367,7 +368,7 @@ export const LONDON: CityDef = {
   deliveryDoors,
   npcSpots: NPC_SPOTS,
   homes: HOMES,
-  jobs: JOBS,
+  jobs: JOBS as Record<JobId, Job>, // completed by withCareers() in the registry
   traffic: {
     roads: ROADS,
     zebras: ZEBRAS,

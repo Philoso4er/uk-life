@@ -183,6 +183,9 @@ const GOSSIP: Record<string, string[]> = {
   passout: ['Saw someone asleep on the 436 at the end of the line. Been there.'],
   promo: ['Heard {me} got promoted! Drinks are on {them} ({they} {doesnt} know this yet).'],
   strike: ['Tube strike. Walking. My trainers are not built for this.'],
+  business: ['{me} has bought a business?! Support local, apparently. {They} {is} local now.', 'Heard {me} is running a place on the high street. Prices better not go up.'],
+  homeowner: ['{me} BOUGHT a place. Outright-ish. Nigel is furious for some reason.', 'Homeowner {me}. {They} will be talking about interest rates at parties now.'],
+  showcase: ['{me} had an open house. The rug really ties the room together, apparently.', 'Went round {me}’s gaff. Genuinely nice. Suspiciously tidy.'],
   sofa: ['Dave says his sofa guest is “basically family now”. The cat disagrees.', '{me} has been on Dave’s sofa so long {theyre} basically a cushion. Dave says {they} {isnt} any trouble.'],
 };
 

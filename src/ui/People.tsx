@@ -402,6 +402,7 @@ export function ProfileCard({
                 {mood.emoji} {mood.word}
               </span>
             ) : null}
+            {who.homeScore != null ? <span className="tag">🏡 Home showcase {who.homeScore}/100</span> : null}
           </div>
           <div className="muted small">{gone ? 'Just left.' : who.place ? `At ${placeName(who.place, city)}` : 'Out and about'}</div>
           <p className="profile-bio">{bioOf(who, city)}</p>
