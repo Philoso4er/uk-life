@@ -83,7 +83,7 @@ export function checkoutUrl(
   link: string,
   reference: string,
   item = '',
-  opts: { prefilledAmountPence?: number } = {},
+  opts: { prefilledAmountPence?: number; prefilledEmail?: string | null } = {},
 ): string {
   const valid = validStripeLink(link);
   if (!valid) return '';
@@ -99,6 +99,13 @@ export function checkoutUrl(
   const prefill = opts.prefilledAmountPence ?? (Number.isSafeInteger(customPence) ? customPence : undefined);
   if (prefill !== undefined && Number.isSafeInteger(prefill) && prefill >= 100 && prefill <= 100_000)
     u.searchParams.set('prefilled_amount', String(prefill));
+  // Receipt-email prefill ONLY for a signed-in account email, passed in by
+  // the caller. Anonymous checkout passes nothing: whatever email they
+  // type on Stripe's page is for the receipt alone and must never create
+  // or link a UK Life account.
+  const email = (opts.prefilledEmail || '').trim().toLowerCase();
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+    u.searchParams.set('prefilled_email', email);
   return u.toString();
 }
 

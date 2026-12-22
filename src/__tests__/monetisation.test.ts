@@ -38,6 +38,16 @@ describe('stripe link safety', () => {
     // Out-of-cap prefills are never emitted.
     expect(new URL(checkoutUrl('https://buy.stripe.com/test_custom', 'UKL-TU-ABC', 'custom_100100p')).searchParams.get('prefilled_amount')).toBeNull();
   });
+  it('Stripe receipt email is prefilled only when a signed-in email is passed; anonymous passes nothing', () => {
+    const anon = new URL(checkoutUrl('https://buy.stripe.com/test_123', 'UKL-TU-ABC', 'gbp5'));
+    expect(anon.searchParams.get('prefilled_email')).toBeNull();
+    const anonNull = new URL(checkoutUrl('https://buy.stripe.com/test_123', 'UKL-TU-ABC', 'gbp5', { prefilledEmail: null }));
+    expect(anonNull.searchParams.get('prefilled_email')).toBeNull();
+    const signedIn = new URL(checkoutUrl('https://buy.stripe.com/test_123', 'UKL-TU-ABC', 'gbp5', { prefilledEmail: ' Dee@Example.com ' }));
+    expect(signedIn.searchParams.get('prefilled_email')).toBe('dee@example.com');
+    const junk = new URL(checkoutUrl('https://buy.stripe.com/test_123', 'UKL-TU-ABC', 'gbp5', { prefilledEmail: 'not-an-email' }));
+    expect(junk.searchParams.get('prefilled_email')).toBeNull();
+  });
   it('a success return is only ever pending verification, never credit', () => {
     expect(checkoutReturnState('?checkout=success')).toBe('pending-verification');
     expect(checkoutReturnState('?checkout=cancelled')).toBe('cancelled');

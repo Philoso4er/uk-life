@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
+import { accountSync } from '../net/sync';
 import {
   BILLBOARD_PRICE_PER_WEEK_GBP, BILLBOARD_WEEKS, CUSTOM_TOPUP_MAX_GBP, CUSTOM_TOPUP_MIN_GBP,
   TOPUP_GAME_MONEY_PER_GBP, TOPUP_MAX_GBP, TOPUP_PACKS,
@@ -15,7 +16,12 @@ import { track } from '../game/analytics';
 // customer-set amount) so the buyer sets it on Stripe's page.
 export function CheckoutTail({ reservation, link, liveLabel, note }: { reservation: Reservation; link: string; liveLabel: string; note?: string }) {
   const [opened, setOpened] = useState(false);
-  const url = checkoutUrl(link, reservation.reference, reservation.item);
+  const acct = useSyncExternalStore(accountSync.subscribe, accountSync.getSnapshot);
+  // Prefill Stripe's receipt email only from a signed-in account. Signed
+  // out / anonymous: pass nothing — checkout must not sign anyone in or
+  // link the email they type on Stripe to a UK Life account.
+  const signedInEmail = acct.status !== 'signed-out' && acct.status !== 'unavailable' ? acct.email : null;
+  const url = checkoutUrl(link, reservation.reference, reservation.item, { prefilledEmail: signedInEmail });
   return (
     <div className="checkout-tail">
       <div className="stats">
@@ -31,11 +37,11 @@ export function CheckoutTail({ reservation, link, liveLabel, note }: { reservati
             href={url}
             target="_blank"
             rel="noreferrer"
-            onClick={() => { saveReservation({ ...reservation, status: 'checkout-opened' }); setOpened(true); track('checkout_opened', { kind: reservation.kind }); }}
+            onClick={() => { saveReservation({ ...reservation, status: 'checkout-opened' }); setOpened(true); track('checkout_opened', { kind: reservation.kind }); void accountSync.prepareForCheckout(); }}
           >
             {liveLabel} · {gbp(reservation.totalGbp)}
           </a>
-          <p className="muted small">Payment happens on Stripe’s secure page — card details never touch UK Life. After paying you’ll come back to your life in-game and the credit lands automatically once Stripe confirms. Keep your reference just in case.</p>
+          <p className="muted small">Payment happens on Stripe’s secure page — card details never touch UK Life. Stripe asks for an email for your receipt; that doesn’t create or sign into a UK Life account, and playing without an account stays exactly as it is. After paying you’ll come back to your life in-game and the credit lands automatically once Stripe confirms. Keep your reference just in case.</p>
           {opened ? <div className="notice">Checkout opened in a new tab. Pay there, then return here — confirmation and credit happen automatically.</div> : null}
         </>
       ) : (

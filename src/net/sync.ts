@@ -41,6 +41,9 @@ export interface AccountState {
   localLife: LifeSummary | null;
   cloudLife: LifeSummary | null;
   lastSyncedAt: number | null;
+  /** A real conflict/choose exists but its prompt is deferred (checkout
+   *  return must not ambush the player); revealed when they open Account. */
+  choiceDeferred?: boolean;
 }
 
 const META_KEY = 'uklife.sync';
@@ -104,6 +107,9 @@ class AccountSync {
   private dirtySince = 0;
   private uploading = false;
   private lastFocusCheck = 0;
+  private deferChoicePrompt = false;
+  private choiceRevealed = false;
+  private pendingChoice: { status: 'conflict' | 'choose'; message: string; localLife: LifeSummary | null; cloudLife: LifeSummary | null } | null = null;
   /** App registers this so a downloaded life remounts the game. */
   onSaveReplaced: ((s: SaveState) => void) | null = null;
 
@@ -114,7 +120,12 @@ class AccountSync {
     this.listeners.forEach((fn) => fn());
   }
 
-  async init() {
+  async init(opts: { deferChoicePrompt?: boolean } = {}) {
+    // Checkout return: resume silently. A pre-existing session may sync,
+    // but returning from Stripe must never sign anyone in (it can't — no
+    // auth params in the return URL) nor ambush them with a device/cloud
+    // choice; a genuine divergence is deferred until they open Account.
+    if (opts.deferChoicePrompt) this.deferChoicePrompt = true;
     if (this.started || !hasSupabase()) return;
     this.started = true;
     saveListeners.add(this.onLocalWrite);
@@ -128,13 +139,13 @@ class AccountSync {
       const user = session?.user ?? null;
       if (user?.id !== this.user?.id) {
         this.user = user;
-        if (user) void this.reconcile();
+        if (user) { this.set({ email: user.email ?? null }); void this.reconcile(); }
         else this.set({ status: 'signed-out', email: null, localLife: null, cloudLife: null });
       }
     });
     const { data } = await this.client.auth.getSession();
     this.user = data.session?.user ?? null;
-    if (this.user) await this.reconcile();
+    if (this.user) { this.set({ email: this.user.email ?? null }); await this.reconcile(); }
   }
 
   // ------------------------------------------------------------ auth
@@ -225,11 +236,25 @@ class AccountSync {
       this.set({ status: 'error', message: 'Could not reach your cloud save. Playing on this device; will retry.' });
       return;
     }
+    // Another tab of this device (e.g. the game tab left open while
+    // checkout ran in a new tab) may have uploaded and updated meta since
+    // this instance booted — adopt the stored copy before deciding.
+    const storedMeta = readMeta();
+    if (storedMeta) this.meta = storedMeta;
     const local = loadSave();
-    const decision = decideMerge(local, this.cloud ? { characterId: this.cloud.character_id, revision: this.cloud.revision } : null, this.meta, this.user.id);
+    const cloudSave = this.cloud ? migrate(this.cloud.save) : null;
+    const decision = decideMerge(
+      local ? { id: local.id, fingerprint: saveFingerprint(local) } : null,
+      this.cloud ? { characterId: this.cloud.character_id, revision: this.cloud.revision, fingerprint: cloudSave ? saveFingerprint(cloudSave) : undefined } : null,
+      this.meta,
+      this.user.id,
+    );
+    if (decision.kind !== 'conflict' && decision.kind !== 'choose' && decision.kind !== 'foreign') {
+      this.pendingChoice = null;
+    }
     switch (decision.kind) {
       case 'await-local':
-        this.set({ status: 'synced', message: 'Signed in. Your new life will sync as you play.' });
+        this.set({ status: 'synced', message: 'Signed in. Your new life will sync as you play.', choiceDeferred: false });
         return;
       case 'claim':
         await this.upload(local!, 0, 'Your life is now synced across devices.');
@@ -238,32 +263,32 @@ class AccountSync {
         this.applyCloud();
         return;
       case 'upload':
-        await this.upload(local!, this.meta!.baseRevision);
+        // Base on the cloud revision we just read: when the cloud content
+        // is our own last-synced/dispatched snapshot, its revision may be
+        // ahead of meta.baseRevision (lost ack) and the RPC guard expects it.
+        await this.upload(local!, this.cloud?.revision ?? this.meta!.baseRevision);
         return;
-      case 'in-sync':
-        this.set({ status: 'synced', lastSyncedAt: Date.now() });
-        return;
-      case 'conflict': {
-        // identical content (bar lastSeen) is not a conflict
-        const cloudSave = this.cloud ? migrate(this.cloud.save) : null;
-        if (local && cloudSave && saveFingerprint(local) === saveFingerprint(cloudSave)) {
-          this.meta = { userId: this.user.id, characterId: local.id, baseRevision: this.cloud!.revision, dirty: false, fingerprint: saveFingerprint(local) };
+      case 'in-sync': {
+        // Adopt the cloud revision/fingerprint so a lost-ack upload does
+        // not re-decide as a conflict on every boot.
+        if (local && this.cloud && this.cloud.character_id === local.id) {
+          this.meta = { userId: this.user.id, characterId: local.id, baseRevision: this.cloud.revision, dirty: false, fingerprint: saveFingerprint(local) };
           writeMeta(this.meta);
-          this.set({ status: 'synced', lastSyncedAt: Date.now() });
-          return;
         }
-        this.set({
+        this.set({ status: 'synced', lastSyncedAt: Date.now(), choiceDeferred: false });
+        return;
+      }
+      case 'conflict':
+        this.presentChoice({
           status: 'conflict',
           message: 'This life changed on another device since you last synced. Which one wins? The other is backed up.',
           localLife: local ? summarise(local) : null,
           cloudLife: cloudSave ? summarise(cloudSave) : null,
         });
         return;
-      }
       case 'choose':
-      case 'foreign': {
-        const cloudSave = this.cloud ? migrate(this.cloud.save) : null;
-        this.set({
+      case 'foreign':
+        this.presentChoice({
           status: 'choose',
           message: decision.kind === 'foreign'
             ? 'The life on this device belongs to a different account. Use it for this account, or keep playing it unsynced?'
@@ -272,13 +297,32 @@ class AccountSync {
           cloudLife: cloudSave ? summarise(cloudSave) : null,
         });
         return;
-      }
     }
+  }
+
+  /** Surface a device/cloud choice — or, on checkout return, hold it
+   *  quietly until the player opens Account. Nothing uploads meanwhile:
+   *  onLocalWrite waits while a choice is pending, and the server revision
+   *  guard blocks any stale write, so deferring cannot overwrite a life. */
+  private presentChoice(choice: NonNullable<AccountSync['pendingChoice']>) {
+    this.pendingChoice = choice;
+    if (this.deferChoicePrompt && !this.choiceRevealed) {
+      this.set({ status: 'dirty', message: 'Saved on this device — will sync.', localLife: null, cloudLife: null, choiceDeferred: true });
+      return;
+    }
+    this.set({ ...choice, choiceDeferred: false });
+  }
+
+  /** Player explicitly opened Account: now the deferred choice may show. */
+  revealDeferredChoice() {
+    this.choiceRevealed = true;
+    if (this.pendingChoice) this.set({ ...this.pendingChoice, choiceDeferred: false });
   }
 
   /** Player picked a side in conflict/choose/foreign. */
   async resolveChoice(side: 'local' | 'cloud' | 'unsynced') {
     if (!this.client || !this.user) return;
+    this.pendingChoice = null;
     const local = loadSave();
     try {
       if (side === 'unsynced') {
@@ -338,7 +382,7 @@ class AccountSync {
   // ------------------------------------------------------------ upload path
   private onLocalWrite = (s: SaveState) => {
     if (this.applyingRemote || !this.user) return;
-    if (this.state.status === 'conflict' || this.state.status === 'choose') return; // wait for the player
+    if (this.pendingChoice || this.state.status === 'conflict' || this.state.status === 'choose') return; // wait for the player
     const fp = saveFingerprint(s);
     if (this.meta && this.meta.userId === this.user.id && this.meta.characterId === s.id && this.meta.fingerprint === fp && !this.meta.dirty) return;
     if (!this.meta || this.meta.characterId !== s.id || this.meta.userId !== this.user.id) {
@@ -366,10 +410,36 @@ class AccountSync {
     await this.upload(local, this.meta.baseRevision);
   }
 
+  /** Leaving for Stripe checkout: push any pending save first (bounded, so
+   *  checkout never waits on the cloud) so the return tab reconciles
+   *  against a settled revision instead of a half-finished upload.
+   *  Anonymous players: no-op — checkout never signs anyone in. */
+  async prepareForCheckout() {
+    if (!this.user || this.pendingChoice) return;
+    const local = loadSave();
+    if (local && this.meta && this.meta.userId === this.user.id && this.meta.characterId === local.id &&
+        saveFingerprint(local) !== this.meta.fingerprint && !this.meta.dirty) {
+      this.meta = { ...this.meta, dirty: true };
+      writeMeta(this.meta);
+    }
+    await Promise.race([
+      this.flushUpload(),
+      new Promise((resolve) => setTimeout(resolve, 2500)),
+    ]);
+  }
+
   private async upload(save: SaveState, expectedRevision: number, doneMessage?: string) {
     if (!this.client || !this.user || this.uploading) return;
     this.uploading = true;
     this.set({ status: 'saving' });
+    // Record what we are about to dispatch, persisted before the RPC: if
+    // the page navigates away (Stripe) after the server commits but before
+    // the ack lands, reconcile can recognise the cloud content as our own
+    // upload instead of prompting device-vs-cloud.
+    if (this.meta && this.meta.userId === this.user.id && this.meta.characterId === save.id) {
+      this.meta = { ...this.meta, pendingFingerprint: saveFingerprint(save) };
+      writeMeta(this.meta);
+    }
     try {
       const { data, error } = await this.client.rpc('upsert_save', {
         p_character_id: save.id,
@@ -386,10 +456,16 @@ class AccountSync {
         return;
       }
       this.cloud = { character_id: save.id, save, save_version: save.version, revision: Number(row.revision), updated_at: row.updated_at };
-      this.meta = { userId: this.user.id, characterId: save.id, baseRevision: Number(row.revision), dirty: false, fingerprint: saveFingerprint(save) };
+      const uploadedFp = saveFingerprint(save);
+      const current = loadSave();
+      // The game kept ticking during the upload: stay dirty if the local
+      // life has already moved past the snapshot we just synced.
+      const stillDirty = !!(current && current.id === save.id && saveFingerprint(current) !== uploadedFp);
+      this.meta = { userId: this.user.id, characterId: save.id, baseRevision: Number(row.revision), dirty: stillDirty, fingerprint: uploadedFp };
       writeMeta(this.meta);
-      this.dirtySince = 0;
-      this.set({ status: 'synced', message: doneMessage ?? this.state.message, lastSyncedAt: Date.now() });
+      if (!stillDirty) this.dirtySince = 0;
+      this.set({ status: stillDirty ? 'dirty' : 'synced', message: doneMessage ?? this.state.message, lastSyncedAt: Date.now(), choiceDeferred: false });
+      if (stillDirty) this.scheduleUpload();
     } catch {
       // stay dirty; retry on online/next change. Play never blocks.
       if (this.meta) { this.meta = { ...this.meta, dirty: true }; writeMeta(this.meta); }

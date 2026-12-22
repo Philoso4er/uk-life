@@ -47,6 +47,36 @@ describe('first-login merge (cases A–F)', () => {
   });
 });
 
+describe('checkout-return false conflicts (lost ack / second tab)', () => {
+  // Regression: signed-in player tops up via Stripe (new tab), game tab
+  // keeps ticking/uploading, return tab reconciles. The cloud revision
+  // bump was this device's own upload — never a device/cloud prompt.
+  it('cloud holds our dispatched upload (ack lost to Stripe redirect), local ticked on -> upload silently', () => {
+    const m = meta({ dirty: true, fingerprint: 'A', pendingFingerprint: 'B' });
+    expect(decideMerge({ id: 'char-a', fingerprint: 'C' }, { characterId: 'char-a', revision: 4, fingerprint: 'B' }, m, USER).kind).toBe('upload');
+  });
+  it('cloud content is exactly what we last synced, revision bumped by our other tab, local changed -> upload', () => {
+    const m = meta({ dirty: true, fingerprint: 'A' });
+    expect(decideMerge({ id: 'char-a', fingerprint: 'C' }, { characterId: 'char-a', revision: 4, fingerprint: 'A' }, m, USER).kind).toBe('upload');
+  });
+  it('identical content both sides -> in-sync even with dirty flag and revision drift', () => {
+    const m = meta({ dirty: true, fingerprint: 'A', pendingFingerprint: 'B' });
+    expect(decideMerge({ id: 'char-a', fingerprint: 'B' }, { characterId: 'char-a', revision: 4, fingerprint: 'B' }, m, USER).kind).toBe('in-sync');
+  });
+  it('local unchanged since sync, stale shared dirty flag, cloud moved -> download, no prompt', () => {
+    const m = meta({ dirty: true, fingerprint: 'A' });
+    expect(decideMerge({ id: 'char-a', fingerprint: 'A' }, { characterId: 'char-a', revision: 4, fingerprint: 'B' }, m, USER).kind).toBe('download');
+  });
+  it('genuine divergence (cloud content is neither last-synced nor our dispatched upload) -> still conflict', () => {
+    const m = meta({ dirty: true, fingerprint: 'A', pendingFingerprint: 'B' });
+    expect(decideMerge({ id: 'char-a', fingerprint: 'C' }, { characterId: 'char-a', revision: 4, fingerprint: 'X' }, m, USER).kind).toBe('conflict');
+  });
+  it('credit landed locally while signed out of sync loop (dirty flag never set), cloud unchanged -> upload', () => {
+    const m = meta({ dirty: false, fingerprint: 'A' });
+    expect(decideMerge({ id: 'char-a', fingerprint: 'C' }, { characterId: 'char-a', revision: 3, fingerprint: 'A' }, m, USER).kind).toBe('upload');
+  });
+});
+
 describe('save fingerprint', () => {
   it('ignores lastSeen (writeSave touches it every few seconds)', () => {
     const s = newSave('Dee', randomAvatar());

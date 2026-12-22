@@ -36,7 +36,7 @@ export default function App() {
       setCityId(s.city);
       setSaveEpoch((n) => n + 1); // remount Game with the downloaded life
     };
-    void accountSync.init();
+    void accountSync.init({ deferChoicePrompt: checkoutReturn !== 'none' });
   }, []);
 
   if (screen === 'title')

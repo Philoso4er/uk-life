@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { accountSync, maskEmail, type LifeSummary } from '../net/sync';
 import { money } from '../game/economy';
 
@@ -35,6 +35,11 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // Full panel (Settings) is an explicit visit: a choice deferred on
+  // checkout return may surface here. The compact title line only
+  // surfaces it when tapped open, below.
+  useEffect(() => { if (!compact) accountSync.revealDeferredChoice(); }, [compact]);
+
   if (acct.status === 'unavailable') return null;
   const signedIn = acct.status !== 'signed-out';
   const needsChoice = acct.status === 'conflict' || acct.status === 'choose';
@@ -47,7 +52,7 @@ export function AccountPanel({ compact = false }: { compact?: boolean }) {
 
   if (compact && !open && !needsChoice) {
     return (
-      <button className="account-line" onClick={() => setOpen(true)}>
+      <button className="account-line" onClick={() => { accountSync.revealDeferredChoice(); setOpen(true); }}>
         {signedIn
           ? `☁️ Synced as ${maskEmail(acct.email)} · ${STATUS_LABEL[acct.status]}`
           : '☁️ Sign in to sync your life across devices (optional)'}
