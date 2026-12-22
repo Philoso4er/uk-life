@@ -5,7 +5,7 @@ import {
   TOPUP_GAME_MONEY_PER_GBP, TOPUP_MAX_GBP, TOPUP_MIN_GBP, TOPUP_PACKS,
   billboardQuote, billboardReservationItem, billboardTotal,
   checkoutReturnState, checkoutUrl, customTopupQuote, makeReservation,
-  monetisationConfig, reservationLive, validStripeLink, validateEnquiry,
+  monetisationConfig, reservationClaimable, reservationLive, validStripeLink, validateEnquiry,
 } from '../game/monetisation';
 import { CITIES } from '../game/cities';
 
@@ -28,6 +28,15 @@ describe('stripe link safety', () => {
     const u = checkoutUrl('https://buy.stripe.com/test_123', 'UKL-BB-ABC');
     expect(new URL(u).searchParams.get('client_reference_id')).toBe('UKL-BB-ABC');
     expect(checkoutUrl('https://example.com/pay', 'UKL-BB-ABC')).toBe('');
+  });
+  it('custom amount prefills Stripe via prefilled_amount (pence), packs do not', () => {
+    const custom = new URL(checkoutUrl('https://buy.stripe.com/test_custom', 'UKL-TU-ABC', 'custom_3700p'));
+    expect(custom.searchParams.get('prefilled_amount')).toBe('3700'); // £37 typed -> £37.00 on Stripe, not the £5 preset
+    expect(custom.searchParams.get('client_reference_id')).toBe('UKL-TU-ABC__custom_3700p');
+    const pack = new URL(checkoutUrl('https://buy.stripe.com/test_123', 'UKL-TU-ABC', 'gbp5'));
+    expect(pack.searchParams.get('prefilled_amount')).toBeNull();
+    // Out-of-cap prefills are never emitted.
+    expect(new URL(checkoutUrl('https://buy.stripe.com/test_custom', 'UKL-TU-ABC', 'custom_100100p')).searchParams.get('prefilled_amount')).toBeNull();
   });
   it('a success return is only ever pending verification, never credit', () => {
     expect(checkoutReturnState('?checkout=success')).toBe('pending-verification');
@@ -76,9 +85,16 @@ describe('billboard enquiry + reservations', () => {
   });
   it('reservations expire after 48h and carry a reference', () => {
     const r = makeReservation('billboard', 'Peckwell:bb-1:2w', 'Slot', 50, 1_000_000);
-    expect(r.reference).toMatch(/^UKL-BB-/);
+    expect(r.reference).toMatch(/^UKL-BB-[A-Z0-9]+-[A-Z0-9]{16}$/); // ~80-bit random tail: claim lookup key
+    expect(r.claimToken).toMatch(/^[A-Z0-9]{32}$/);
     expect(reservationLive(r, 1_000_000 + 47 * 3600_000)).toBe(true);
     expect(reservationLive(r, 1_000_000 + 49 * 3600_000)).toBe(false);
+    // Paid money stays claimable long after the 48h hold lapses.
+    const opened = { ...r, status: 'checkout-opened' as const };
+    expect(reservationClaimable(opened, 1_000_000 + 49 * 3600_000)).toBe(true);
+    expect(reservationClaimable(opened, 1_000_000 + 31 * 24 * 3600_000)).toBe(false);
+    expect(reservationClaimable(r, 1_000_000)).toBe(false); // never opened checkout
+    expect(reservationClaimable({ ...opened, status: 'claimed' as const }, 1_000_000)).toBe(false);
   });
   it('top-up packs are clean 10x: £1 = £10 in-game', () => {
     expect(TOPUP_GAME_MONEY_PER_GBP).toBe(10);

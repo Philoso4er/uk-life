@@ -94,7 +94,7 @@ export function Title({ save, cityId, onSelectCity, onContinue, onNew }: { save:
         </div>
         <AccountPanel compact />
         {checkoutReturnState(window.location.search) === 'pending-verification' ? (
-          <div className="notice" role="status">Thanks — payment is <b>pending verification</b>. Nothing is credited from this page alone; fulfilment follows verified payment confirmation.</div>
+          <div className="notice" role="status">Thanks — payment is <b>pending verification</b>. Carry on into your life and it credits automatically once Stripe confirms; nothing is credited from this page alone.</div>
         ) : checkoutReturnState(window.location.search) === 'cancelled' ? (
           <div className="notice" role="status">Checkout cancelled — nothing was charged by UK Life.</div>
         ) : null}

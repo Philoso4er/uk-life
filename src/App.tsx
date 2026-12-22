@@ -8,16 +8,28 @@ import { Game } from './ui/Game';
 import { cleanName } from './net/filter';
 import { accountSync } from './net/sync';
 import { track } from './game/analytics';
+import { checkoutReturnState } from './game/monetisation';
 
 type Screen = 'title' | 'create' | 'game';
 
 export default function App() {
   const [save, setSave] = useState<SaveState | null>(() => loadSave());
-  const [screen, setScreen] = useState<Screen>('title');
+  // Returning from Stripe checkout resumes the life you left — same
+  // character, same city — instead of dumping you on the title screen.
+  // The return URL itself credits nothing; Game polls /api/entitlements
+  // and only the webhook-verified receipt credits/activates.
+  const [checkoutReturn] = useState(() => checkoutReturnState(window.location.search));
+  const [screen, setScreen] = useState<Screen>(() => (save && checkoutReturn !== 'none' ? 'game' : 'title'));
   // Peckwell is the default selection; the picker spells out when carry-on means travelling there
-  const [cityId, setCityId] = useState<string>(ACTIVE_CITY.id);
+  const [cityId, setCityId] = useState<string>(() => (save && checkoutReturn !== 'none' ? save.city : ACTIVE_CITY.id));
   const [saveEpoch, setSaveEpoch] = useState(0);
   useEffect(() => {
+    if (checkoutReturn !== 'none') {
+      // Strip ?checkout=… so a refresh/share doesn't replay the return.
+      const u = new URL(window.location.href);
+      u.searchParams.delete('checkout');
+      window.history.replaceState(null, '', u.toString());
+    }
     track('app_open', { returning: !!save });
     accountSync.onSaveReplaced = (s) => {
       setSave(s);
@@ -67,6 +79,7 @@ export default function App() {
     <Game
       key={`${save.city}:${save.id}:${saveEpoch}`}
       save={save}
+      checkoutReturn={checkoutReturn}
       onQuit={() => {
         const s = loadSave();
         setSave(s);

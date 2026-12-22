@@ -29,6 +29,8 @@ import { dailyTasksFor } from '../game/retention';
 import { COMPLIMENTS, shortName, touchRel, type PersonRef } from '../game/people';
 import { WorldMap } from './WorldMap';
 import { districtFor } from '../game/worldmap';
+import { CLAIM_RETRY_DELAYS_MS, pollEntitlementClaims } from '../game/entitlementClaim';
+import { loadClaimableReservations } from '../game/monetisation';
 
 type Dialog = { kind: 'building'; b: Building; use?: UseSpot } | { kind: 'billboard'; bb: Billboard } | { kind: 'barber' } | { kind: 'shift'; job: JobId };
 
@@ -60,7 +62,7 @@ const BUS_LINES = ['“Move down the bus please!” There is nowhere to move dow
 let toastId = 1;
 const pickOne = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 
-export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: () => void; onTravelCity?: (cityId: string) => void }) {
+export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { save: SaveState; onQuit: () => void; onTravelCity?: (cityId: string) => void; checkoutReturn?: 'none' | 'pending-verification' | 'cancelled' }) {
   // App keys Game by save.city, so this is stable for the component's life;
   // intercity travel remounts us in the destination city.
   const city = cityById(save.city);
@@ -319,6 +321,68 @@ export function Game({ save, onQuit, onTravelCity }: { save: SaveState; onQuit: 
     const id = setTimeout(() => toast('New: set your gender & pronouns in 📱 Me (tap here). Locals use them when they gossip.', 'info', () => setPhone('me')), 2500);
     return () => clearTimeout(id);
   }, [engine, toast]);
+
+  // Entitlement claims: after a Stripe return (and on any load with a
+  // checkout-opened reservation), poll the server until the webhook-
+  // verified entitlement is claimed. Only the server receipt credits
+  // game money / activates a billboard; the return URL alone does not.
+  const claimStarted = useRef(false);
+  useEffect(() => {
+    if (!engine || claimStarted.current) return;
+    if (checkoutReturn === 'cancelled') {
+      claimStarted.current = true;
+      const id = setTimeout(() => toast('Checkout cancelled — nothing was charged. You’re back where you left off.', 'info'), 600);
+      return () => clearTimeout(id);
+    }
+    if (!loadClaimableReservations(Date.now(), engine.save.flags).length) return;
+    claimStarted.current = true;
+    let alive = true;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const announced = new Set<string>();
+    const announce = (key: string, text: string, tone: Toast['tone']) => {
+      if (announced.has(key)) return;
+      announced.add(key);
+      toast(text, tone);
+    };
+    const poll = async (attempt: number) => {
+      if (!alive) return;
+      const outcomes = await pollEntitlementClaims(engine.save).catch(() => []);
+      if (!alive) return;
+      let changed = false;
+      let stillPending = false;
+      for (const o of outcomes) {
+        if (o.state === 'credited') {
+          changed = true;
+          announce(`credited:${o.receipt.entitlementId}`, `💷 Top-up credited: +${money(o.gameMoney)} in-game. Balance ${money(engine.save.money)}.`, 'good');
+          track('topup_credited', { game_money: o.gameMoney });
+        } else if (o.state === 'billboard-activated') {
+          changed = true;
+          announce(`bb:${o.receipt.entitlementId}`, `🪧 Billboard booking confirmed: ${o.reservation.label}. Creative check next, then it goes live.`, 'good');
+          track('billboard_activated', {});
+        } else if (o.state === 'pending_review' && checkoutReturn === 'pending-verification') {
+          announce(`review:${o.reservation.reference}`, 'Payment received but the amount didn’t match the reservation, so it’s in manual review — nothing credited yet. Keep your reference: ' + o.reservation.reference, 'bad');
+        } else if (o.state === 'revoked' && checkoutReturn === 'pending-verification') {
+          announce(`revoked:${o.reservation.reference}`, 'That payment was refunded/disputed, so the entitlement was revoked.', 'bad');
+        } else if (o.state === 'pending' || o.state === 'error') {
+          stillPending = true;
+        }
+      }
+      if (changed) {
+        writeSave(engine.save);
+        engine.touch();
+      }
+      if (stillPending && attempt + 1 < CLAIM_RETRY_DELAYS_MS.length) {
+        if (checkoutReturn === 'pending-verification' && attempt === 0)
+          announce('pending', 'Payment received by Stripe — confirming it server-side, your top-up lands here in a moment…', 'info');
+        timers.push(setTimeout(() => void poll(attempt + 1), CLAIM_RETRY_DELAYS_MS[attempt + 1]));
+      } else if (stillPending && checkoutReturn === 'pending-verification') {
+        announce('pending-long', 'Still confirming your payment. It will credit automatically next time you open the game — keep your reference.', 'info');
+      }
+    };
+    timers.push(setTimeout(() => void poll(0), CLAIM_RETRY_DELAYS_MS[0] + 500));
+    return () => { alive = false; timers.forEach(clearTimeout); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine, toast, checkoutReturn]);
 
   // keyboard shortcuts
   useEffect(() => {

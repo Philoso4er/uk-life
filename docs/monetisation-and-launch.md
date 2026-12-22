@@ -30,9 +30,21 @@ isn't live yet / nothing charged / nothing credited.
   pack id; the webhook accepts any exact multiple of the pack price
   (adjustable quantity on Stripe) up to £1,000. Either way entitlement
   `game_money` is recorded at 10× the total paid.
-- **Return URLs:** `?checkout=success` only ever shows "pending
-  verification". The browser never credits game money or activates an ad —
-  a success URL is forgeable by typing it.
+- **Return URLs + claiming:** `?checkout=success` resumes the saved life
+  in its own city (no title screen) and starts polling
+  `/api/entitlements`. The browser never credits from the return URL
+  itself — a success URL is forgeable. It claims the webhook-verified
+  entitlement with the reservation reference + a per-reservation claim
+  token stored only on the buyer's device; the server atomically moves
+  `active -> fulfilled`, binds the row to that token, and returns a
+  receipt. Same-token retries return the same receipt and the client
+  credits idempotently (entitlement id recorded on reservation + save);
+  a different token gets `already_claimed` and no amounts. Top-ups credit
+  10x on the spot with a toast; billboards confirm activation the same
+  way (creative scheduling/moderation still manual). Amount mismatches
+  stay `pending_review`, uncredited, and remain claimable if a human
+  activates them later. Claim endpoint is rate-limited per IP/reference;
+  references carry ~80 bits of randomness.
 
 ## Turning payments on (checklist — do in order)
 
@@ -47,12 +59,13 @@ isn't live yet / nothing charged / nothing credited.
        product (e.g. "UK Life custom top-up"), choose **"Customer sets
        price"** (customer-set / pay-what-you-want pricing), set
        **minimum £1, maximum £1,000** and a preset such as £5 if Stripe
-       asks for one. A Payment Link cannot be prefilled with the amount
-       chosen in-game, so the Bank UI tells the buyer to enter the same
-       amount on Stripe; a different amount lands `pending_review` and
-       does not auto-credit. (A server-created dynamic Checkout Session
-       could prefill the amount later, but needs a secret-key backend and
-       is deliberately not used.) Success URL `https://uklife.vercel.app/?checkout=success`,
+       asks for one. The game appends Stripe's `prefilled_amount` URL
+       parameter (pence) so the custom link opens at the amount typed
+       in-game, not the stored preset; the buyer can still edit it, so
+       the Bank UI prominently tells them to check it matches — a
+       different amount lands `pending_review` and does not auto-credit.
+       (Fixed-price pack/billboard links have no quantity prefill
+       parameter; the UI spells out the quantity to set.) Success URL `https://uklife.vercel.app/?checkout=success`,
        cancel URL `https://uklife.vercel.app/?checkout=cancelled`.
 4. [x] **Fulfilment built (code):** `api/stripe-webhook.js` (Vercel function)
        verifies the Stripe signature (HMAC, 5-min replay window), handles
@@ -69,13 +82,14 @@ isn't live yet / nothing charged / nothing credited.
        Fail-closed: no `STRIPE_WEBHOOK_SECRET` or no Supabase server env =
        503, so Stripe retries rather than us acking an unrecorded payment.
        Still to do at go-live: run
-       `supabase/migrations/20261222_entitlements_analytics.sql`, create the
+       `supabase/migrations/20261222_entitlements_analytics.sql` AND
+       `supabase/migrations/20261222_entitlement_claims.sql` (claim_id /
+       claimed_at columns for `/api/entitlements`), create the
        Stripe webhook endpoint -> `https://uklife.vercel.app/api/stripe-webhook`
-       (events above), set server env in Vercel (`STRIPE_WEBHOOK_SECRET`,
-       `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` — never `VITE_`), and
-       decide how an `active` entitlement becomes in-game credit / a live
-       billboard (today: manual fulfilment from the entitlements table;
-       automatic crediting needs the account-linked claim flow).
+       (events above), and set server env in Vercel (`STRIPE_WEBHOOK_SECRET`,
+       `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` — never `VITE_`).
+       Entitlement -> in-game credit / billboard activation is the claim
+       flow described above; no manual step for matched payments.
 5. [ ] Billboard creative pipeline: upload/approve creative, schedule by
        city+slot+week, label "Ad" in-world, impression counting, reject/refund
        path. Until this exists, fulfil manually from the Stripe dashboard.
@@ -89,8 +103,10 @@ isn't live yet / nothing charged / nothing credited.
        quick pack in quantity e.g. £5 ×3, a multi-billboard booking with
        quantity = boards × weeks, and deliberately mismatched amounts /
        quantities -> `pending_review`, no credit),
-       webhook fires, entitlement lands once (replay the webhook — still once), refund path,
-       cancelled checkout charges nothing.
+       webhook fires, entitlement lands once (replay the webhook — still once),
+       return resumes in-game and credits once (replay the claim — still
+       once), refund path, cancelled checkout charges nothing and resumes
+       where you left off.
 8. [ ] Consumer-law pass: prices incl. VAT where applicable, clear
        "game money has no cash value", digital-content cancellation wording,
        ad labelling (ASA), age suitability for paid items.
@@ -141,7 +157,7 @@ fine for testing, not for a public push.
       `ANALYTICS_COLLECTOR_ENABLED=1` + `ANALYTICS_HASH_SALT` + Supabase
       server env in Vercel, rebuild client with
       `VITE_ANALYTICS_URL=/api/analytics`. Decide retention/pruning first.
-- [ ] Creative moderation + entitlement->credit claim flow (above) before
-      real payments; webhook code itself is done and tested.
+- [ ] Creative moderation/scheduling for claimed billboards before real
+      ad payments; webhook + claim code is done and tested.
 - [ ] Legal review of privacy/terms, parody names, and paid-item wording.
 - [ ] Support contact published in-game and on Stripe receipts.

@@ -25,6 +25,7 @@ export function CheckoutTail({ reservation, link, liveLabel, note }: { reservati
       </div>
       {url ? (
         <>
+          {note ? <div className="notice checkout-note" role="note"><b>On Stripe’s page:</b> {note}</div> : null}
           <a
             className="btn btn-primary btn-big checkout-btn"
             href={url}
@@ -34,9 +35,8 @@ export function CheckoutTail({ reservation, link, liveLabel, note }: { reservati
           >
             {liveLabel} · {gbp(reservation.totalGbp)}
           </a>
-          {note ? <p className="muted small">{note}</p> : null}
-          <p className="muted small">Payment happens on Stripe’s secure page — card details never touch UK Life. Keep your reference; fulfilment is confirmed after verified payment, not from this tab.</p>
-          {opened ? <div className="notice">Checkout opened in a new tab. This reservation stays “pending verification” until payment is confirmed server-side.</div> : null}
+          <p className="muted small">Payment happens on Stripe’s secure page — card details never touch UK Life. After paying you’ll come back to your life in-game and the credit lands automatically once Stripe confirms. Keep your reference just in case.</p>
+          {opened ? <div className="notice">Checkout opened in a new tab. Pay there, then return here — confirmation and credit happen automatically.</div> : null}
         </>
       ) : (
         <div className="notice" role="status">
@@ -100,7 +100,7 @@ export function BillboardBooking({ cityName, slotId, slotName, slots }: {
           reservation={reservation}
           link={cfg.billboardLink}
           liveLabel="Pay with Stripe"
-          note={quote ? `On Stripe’s page, set quantity to ${quote.quantity} (${quote.billboardCount} billboard${quote.billboardCount > 1 ? 's' : ''} × ${quote.weeks} week${quote.weeks > 1 ? 's' : ''} at ${gbp(BILLBOARD_PRICE_PER_WEEK_GBP)} each) so the total is ${gbp(total)}. A different quantity won’t auto-activate — it goes to manual review.` : undefined}
+          note={quote ? `set quantity to ${quote.quantity} (${quote.billboardCount} billboard${quote.billboardCount > 1 ? 's' : ''} × ${quote.weeks} week${quote.weeks > 1 ? 's' : ''} at ${gbp(BILLBOARD_PRICE_PER_WEEK_GBP)} each) so the total is ${gbp(total)}. Check the total matches before paying — a different quantity won’t auto-activate, it goes to manual review.` : undefined}
         />
         {!cfg.billboardLink && cfg.adsEmail ? (
           <p className="muted small">Want it sooner? Email <a href={`mailto:${cfg.adsEmail}?subject=${encodeURIComponent('UK Life billboard ' + reservation.reference)}`}>{cfg.adsEmail}</a> with your reference.</p>
@@ -286,8 +286,8 @@ export function Topups() {
           liveLabel="Pay with Stripe"
           note={link
             ? isCustom
-              ? `On Stripe’s page, enter the same amount: ${gbp(reservation.totalGbp)}. A different amount won’t auto-credit — it goes to manual review.`
-              : `On Stripe’s page, set quantity to ${quantity} so the total is ${gbp(reservation.totalGbp)}. You’re credited 10× whatever total you pay (max £${TOPUP_MAX_GBP.toLocaleString('en-GB')}).`
+              ? `the amount should already show ${gbp(reservation.totalGbp)} — check it matches before paying, and don’t change it. A different amount won’t auto-credit; it goes to manual review.`
+              : `set quantity to ${quantity} so the total is ${gbp(reservation.totalGbp)}. Check the total matches before paying — you’re credited 10× whatever total you pay (max £${TOPUP_MAX_GBP.toLocaleString('en-GB')}).`
             : undefined}
         />
       ) : (

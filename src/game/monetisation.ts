@@ -9,12 +9,12 @@
 // - With no links configured the UI is fully graceful: enquiry/reserve works
 //   locally, checkout is shown as "not live yet", nothing is charged.
 // - Fulfilment must NEVER trust the browser. A ?checkout=success return is
-//   forgeable, so this module never credits game money or activates a
-//   billboard. Real fulfilment = Stripe webhook (checkout.session.completed)
-//   on a server/edge function verifying the signature, then writing the
-//   entitlement. Until that exists, payments (if links are ever set) land in
-//   "pending verification" and a human reconciles them. See
-//   docs/monetisation-and-launch.md.
+//   forgeable, so it never credits game money or activates a billboard by
+//   itself. Stripe's signed webhook writes the entitlement server-side; the
+//   browser then claims that entitlement by its unguessable reservation
+//   reference + a per-reservation claim token (see entitlementClaim.ts and
+//   api/entitlements.js). The server atomically moves active -> fulfilled,
+//   so a claim can credit once and retries return the same receipt.
 
 export interface MonetisationConfig {
   /** Stripe Payment Link for billboard weeks (buy.stripe.com/…). */
@@ -74,8 +74,17 @@ export const checkoutLive = (cfg: MonetisationConfig) => !!cfg.billboardLink;
 export const topupLive = (cfg: MonetisationConfig, packId: string) => !!cfg.topupLinks[packId];
 
 /** Append our reservation reference so a payment can be reconciled in the
- *  Stripe dashboard / webhook. Payment Links support client_reference_id. */
-export function checkoutUrl(link: string, reference: string, item = ''): string {
+ *  Stripe dashboard / webhook. Payment Links support client_reference_id.
+ *  Customer-sets-price links also support prefilled_amount (smallest
+ *  currency unit), so a custom top-up opens on Stripe at the amount typed
+ *  in-game instead of the link's stored preset. The buyer can still edit
+ *  it there; the webhook exact-pence check remains the guard. */
+export function checkoutUrl(
+  link: string,
+  reference: string,
+  item = '',
+  opts: { prefilledAmountPence?: number } = {},
+): string {
   const valid = validStripeLink(link);
   if (!valid) return '';
   const u = new URL(valid);
@@ -86,6 +95,10 @@ export function checkoutUrl(link: string, reference: string, item = ''): string 
   // while reference + slug stays inside Stripe's 200-char limit.
   const slug = item.replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 160);
   u.searchParams.set('client_reference_id', (slug ? `${reference}__${slug}` : reference).slice(0, 200));
+  const customPence = Number(/^custom_(\d+)p$/.exec(item)?.[1]);
+  const prefill = opts.prefilledAmountPence ?? (Number.isSafeInteger(customPence) ? customPence : undefined);
+  if (prefill !== undefined && Number.isSafeInteger(prefill) && prefill >= 100 && prefill <= 100_000)
+    u.searchParams.set('prefilled_amount', String(prefill));
   return u.toString();
 }
 
@@ -220,23 +233,62 @@ export interface Reservation {
   totalGbp: number;
   createdAt: number;
   expiresAt: number;
-  status: 'reserved' | 'checkout-opened' | 'pending-verification';
+  status: 'reserved' | 'checkout-opened' | 'pending-verification' | 'claimed' | 'pending-review' | 'revoked';
+  /** Per-reservation secret sent only to /api/entitlements when claiming.
+   *  The server binds the fulfilled entitlement to it, so retrying a claim
+   *  whose response was lost returns the same receipt — and nobody else
+   *  can claim with just a leaked reference. Never put it in a Stripe URL. */
+  claimToken?: string;
+  /** Entitlement ids already applied to the save on this device. */
+  claimedEntitlementIds?: string[];
+  claimedAt?: number;
 }
 
 export const RESERVATION_MS = 48 * 60 * 60 * 1000;
+/** A paid entitlement must stay claimable long after the 48h slot hold. */
+export const CLAIM_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
 const STORE_KEY = 'uklife.reservations.v1';
+const TOKEN_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
 
-export function makeReference(kind: Reservation['kind'], now = Date.now(), rand = Math.random): string {
+function randomToken(chars: number): string {
+  try {
+    const bytes = new Uint8Array(chars);
+    globalThis.crypto.getRandomValues(bytes);
+    return [...bytes].map((b) => TOKEN_ALPHABET[b % TOKEN_ALPHABET.length]).join('');
+  } catch {
+    // Very old browser without WebCrypto: still better than nothing, and
+    // the server-side amount/reference validation remains the real guard.
+    return Array.from({ length: chars }, () => TOKEN_ALPHABET[Math.floor(Math.random() * TOKEN_ALPHABET.length)]).join('');
+  }
+}
+
+export function makeClaimToken(): string {
+  return randomToken(32);
+}
+
+/** Reference doubles as the claim lookup key, so it carries ~80 bits of
+ *  randomness (16 base36 chars) on top of the timestamp. Older 6-char
+ *  references already in the wild still parse and claim normally. */
+export function makeReference(kind: Reservation['kind'], now = Date.now()): string {
   const tag = kind === 'billboard' ? 'BB' : 'TU';
-  const body = Math.floor(rand() * 36 ** 6).toString(36).toUpperCase().padStart(6, '0');
-  return `UKL-${tag}-${now.toString(36).toUpperCase()}-${body}`;
+  return `UKL-${tag}-${now.toString(36).toUpperCase()}-${randomToken(16)}`;
 }
 
 export function makeReservation(kind: Reservation['kind'], item: string, label: string, totalGbp: number, now = Date.now()): Reservation {
-  return { reference: makeReference(kind, now), kind, item, label, totalGbp, createdAt: now, expiresAt: now + RESERVATION_MS, status: 'reserved' };
+  return {
+    reference: makeReference(kind, now), kind, item, label, totalGbp,
+    createdAt: now, expiresAt: now + RESERVATION_MS, status: 'reserved',
+    claimToken: makeClaimToken(),
+  };
 }
 
 export const reservationLive = (r: Reservation, now = Date.now()) => r.expiresAt > now;
+
+/** Checkout was opened (so payment may exist) and not yet claimed/closed.
+ *  Deliberately ignores the 48h hold expiry: money paid is money owed. */
+export const reservationClaimable = (r: Reservation, now = Date.now()) =>
+  (r.status === 'checkout-opened' || r.status === 'pending-verification') &&
+  now - r.createdAt < CLAIM_WINDOW_MS;
 
 function readStore(): Reservation[] {
   try {
@@ -249,7 +301,9 @@ function readStore(): Reservation[] {
 }
 
 export function saveReservation(r: Reservation): Reservation[] {
-  const all = [...readStore().filter((x) => x.reference !== r.reference && reservationLive(x)), r].slice(-10);
+  const now = Date.now();
+  const keep = (x: Reservation) => reservationLive(x, now) || reservationClaimable(x, now) || x.status === 'claimed';
+  const all = [...readStore().filter((x) => x.reference !== r.reference && keep(x)), r].slice(-20);
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(all));
   } catch {
@@ -260,6 +314,27 @@ export function saveReservation(r: Reservation): Reservation[] {
 
 export function loadReservations(now = Date.now()): Reservation[] {
   return readStore().filter((r) => reservationLive(r, now));
+}
+
+/** Reservations the claim poller should ask the server about, newest first.
+ *  Includes claimed reservations whose entitlement id is missing from the
+ *  save's flags (e.g. a cloud download replaced the credited save): the
+ *  same-token claim replays the receipt and re-applies it exactly once. */
+export function loadClaimableReservations(now = Date.now(), appliedFlags: Record<string, unknown> = {}): Reservation[] {
+  return readStore()
+    .filter((r) =>
+      reservationClaimable(r, now) ||
+      (r.status === 'claimed' && now - r.createdAt < CLAIM_WINDOW_MS &&
+        (r.claimedEntitlementIds || []).some((id) => !appliedFlags[`entitlement:${id}`])))
+    .sort((a, b) => b.createdAt - a.createdAt);
+}
+
+/** Legacy reservations predate claim tokens; mint + persist one on demand. */
+export function ensureClaimToken(r: Reservation): Reservation {
+  if (r.claimToken) return r;
+  const withToken = { ...r, claimToken: makeClaimToken() };
+  saveReservation(withToken);
+  return withToken;
 }
 
 /** A checkout return URL proves nothing (anyone can type it), so it only

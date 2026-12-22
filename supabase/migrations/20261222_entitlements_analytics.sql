@@ -20,13 +20,18 @@ create table if not exists public.entitlements (
   status              text not null default 'pending_review'
                       check (status in ('active', 'pending_review', 'revoked', 'fulfilled')),
   review_reason       text,
+  claim_id            text,                          -- buyer's claim token, set on fulfilment
+  claimed_at          timestamptz,
   revoked_at          timestamptz,
   created_at          timestamptz not null default now(),
   updated_at          timestamptz not null default now()
 );
 -- If an earlier version of this migration already ran:
 alter table public.entitlements add column if not exists game_money numeric(12,2);
+alter table public.entitlements add column if not exists claim_id text;
+alter table public.entitlements add column if not exists claimed_at timestamptz;
 create index if not exists entitlements_pi_idx on public.entitlements (payment_intent_id);
+create index if not exists entitlements_reference_idx on public.entitlements (reference);
 create index if not exists entitlements_status_idx on public.entitlements (status, created_at desc);
 
 create table if not exists public.analytics_events (
