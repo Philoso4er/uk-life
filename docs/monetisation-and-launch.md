@@ -161,3 +161,28 @@ fine for testing, not for a public push.
       ad payments; webhook + claim code is done and tested.
 - [ ] Legal review of privacy/terms, parody names, and paid-item wording.
 - [ ] Support contact published in-game and on Stripe receipts.
+
+
+## Correction note — 2026-12-23 test top-up credited 100x
+
+A £10 test top-up credited £10,000 in-game instead of £100. The webhook
+maths (`amount_pence / 100 x 10`) was already correct, so the excess
+entered either as a £1,000 Stripe total on a £10 reservation (link
+price / quantity / prefill — check the entitlement row: `amount_pence`
+100000 means Stripe really charged £1,000 test money) or as an inflated
+stored `game_money` (10000 against `amount_pence` 1000). Both paths are
+now closed: the claim endpoint re-validates item/amount/stored
+`game_money` and recomputes the receipt from pence, and the client
+rejects any receipt whose paid amount differs from the reserved total.
+
+Idempotent correction for the affected test save (do once, test mode
+only): deduct the £9,900 excess a single time — either reset the test
+character, or edit the save balance down by £9,900 and leave it; the
+entitlement is already `fulfilled` and its id is flagged in the save,
+so it cannot credit again on reload. Audit query for any other rows:
+
+```sql
+select id, reference, item, amount_pence, game_money, status
+from public.entitlements
+where kind = 'topup' and game_money is distinct from amount_pence / 10.0;
+```

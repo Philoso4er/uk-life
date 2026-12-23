@@ -70,13 +70,38 @@ async function supabase(fetchFn, env, path, init = {}) {
   });
 }
 
+/** Claim-time re-validation: never trust the stored game_money. A top-up
+ *  row is only claimable if amount_pence is a sane GBP top-up for its
+ *  item (custom = exact pence encoded in the item; pack = exact multiple
+ *  of the pack price, £1,000 cap) AND stored game_money equals
+ *  amount_pence/100 x 10. Anything else (e.g. game_money 10000 stored
+ *  against a 1000p payment) stays unclaimed for manual review instead
+ *  of minting 100x. Mirrors api/_lib/fulfilment.js pricing. */
+const TOPUP_PRICE_PENCE = { gbp1: 100, gbp5: 500, gbp10: 1000, gbp20: 2000 };
+export function claimableTopup(row) {
+  if (row.kind !== 'topup') return true;
+  const amount = Number(row.amount_pence);
+  if (!Number.isInteger(amount) || amount < 100 || amount > 100_000) return false;
+  const custom = /^custom_(\d+)p$/.exec(row.item || '');
+  if (custom) { if (amount !== Number(custom[1])) return false; }
+  else {
+    const packPrice = TOPUP_PRICE_PENCE[row.item];
+    if (!packPrice || amount < packPrice || amount % packPrice !== 0) return false;
+  }
+  const expected = (amount / 100) * 10; // pence -> pounds -> 10x
+  return row.game_money !== null && row.game_money !== undefined &&
+    Math.abs(Number(row.game_money) - expected) < 0.001;
+}
+
 const receipt = (row) => ({
   entitlementId: row.id,
   reference: row.reference,
   kind: row.kind,
   item: row.item,
   amountPence: row.amount_pence,
-  gameMoney: row.game_money === null || row.game_money === undefined ? null : Number(row.game_money),
+  // Recomputed from pence, not copied from the row: £10 = 1000p -> £100.
+  gameMoney: row.kind === 'topup' ? (Number(row.amount_pence) / 100) * 10
+    : row.game_money === null || row.game_money === undefined ? null : Number(row.game_money),
   claimedAt: row.claimed_at || null,
 });
 
@@ -147,6 +172,8 @@ export async function handleEntitlements({
     if (mine) return { status: 200, body: { state: 'claimed', receipt: receipt(mine) } };
 
     const active = rows.find((r) => r.status === 'active');
+    if (active && !claimableTopup(active))
+      return { status: 202, body: { state: 'pending_review' } }; // inflated/inconsistent row: human review, no credit
     if (!active) {
       const state = claimState(rows);
       if (state === 'claimed') return { status: 409, body: { state: 'already_claimed' } };

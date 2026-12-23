@@ -293,7 +293,7 @@ export function Topups() {
           note={link
             ? isCustom
               ? `the amount should already show ${gbp(reservation.totalGbp)} — check it matches before paying, and don’t change it. A different amount won’t auto-credit; it goes to manual review.`
-              : `set quantity to ${quantity} so the total is ${gbp(reservation.totalGbp)}. Check the total matches before paying — you’re credited 10× whatever total you pay (max £${TOPUP_MAX_GBP.toLocaleString('en-GB')}).`
+              : `set quantity to ${quantity} so the total is ${gbp(reservation.totalGbp)}. Check the total matches before paying — a different total won’t auto-credit; it goes to manual review. You’re credited 10× the reserved total.`
             : undefined}
         />
       ) : (

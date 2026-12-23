@@ -353,7 +353,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
       for (const o of outcomes) {
         if (o.state === 'credited') {
           changed = true;
-          announce(`credited:${o.receipt.entitlementId}`, `💷 Top-up credited: +${money(o.gameMoney)} in-game. Balance ${money(engine.save.money)}.`, 'good');
+          announce(`credited:${o.receipt.entitlementId}`, `💷 Top-up credited: +${money(o.gameMoney)} in-game (${money((o.receipt.amountPence || 0) / 100)} paid × 10). Balance ${money(engine.save.money)}.`, 'good');
           track('topup_credited', { game_money: o.gameMoney });
         } else if (o.state === 'billboard-activated') {
           changed = true;

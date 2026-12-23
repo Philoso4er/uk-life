@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import fs from 'node:fs';
 // @ts-ignore -- plain-JS serverless lib, exercised directly
-import { claimState, handleEntitlements, validClaimId, validReference } from '../../api/_lib/entitlements.js';
+import { claimState, claimableTopup, handleEntitlements, validClaimId, validReference } from '../../api/_lib/entitlements.js';
 import { applyReceipt, pollEntitlementClaims, validReceipt } from '../game/entitlementClaim';
 import { loadClaimableReservations, makeReservation, saveReservation, type Reservation } from '../game/monetisation';
 import type { SaveState } from '../game/types';
@@ -79,6 +79,19 @@ describe('entitlement claim endpoint', () => {
     const thief = await post('B'.repeat(32));
     expect(thief.status).toBe(409);
     expect(thief.body).toEqual({ state: 'already_claimed' });
+  });
+
+  it('inflated stored game_money (£10 paid, £10,000 stored) is never claimed', async () => {
+    const bad = activeRow({ item: 'custom_1000p', amount_pence: 1000, game_money: 10000 });
+    expect(claimableTopup(bad)).toBe(false);
+    expect(claimableTopup(activeRow({ item: 'custom_1000p', amount_pence: 1000, game_money: 100 }))).toBe(true);
+    expect(claimableTopup(activeRow({ item: 'gbp10', amount_pence: 3000, game_money: 300 }))).toBe(true); // pack quantity
+    expect(claimableTopup(activeRow({ item: 'gbp10', amount_pence: 100000, game_money: 10000 }))).toBe(true); // genuinely £1,000 paid
+    const rows = [bad];
+    const { fetchFn } = fakeDb(rows);
+    const r = await handleEntitlements({ method: 'POST', reference: REF, claimId: TOKEN, env, fetchFn, rateStore: new Map() });
+    expect(r).toMatchObject({ status: 202, body: { state: 'pending_review' } });
+    expect(rows[0].status).toBe('active'); // not transitioned, nothing credited
   });
 
   it('pending_review / pending are not claimed; rate limit bites', async () => {
@@ -188,6 +201,15 @@ describe('client claim + credit', () => {
     expect(validReceipt(r, { ...good, gameMoney: 9999 })).toBeNull(); // not 10x paid
     expect(validReceipt(r, { ...good, reference: 'UKL-TU-OTHER' })).toBeNull();
     expect(validReceipt(r, { ...good, item: 'custom_100000p' })).toBeNull();
+    // £10 reserved but £1,000 paid on Stripe: consistent 10x maths, still
+    // rejected — paid must equal reserved, excess goes to manual review.
+    const r10 = { ...makeReservation('topup', 'custom_1000p', 'Custom £10 top-up', 10), reference: REF, claimToken: TOKEN, status: 'checkout-opened' as const };
+    expect(validReceipt(r10, { entitlementId: 'e2', reference: REF, kind: 'topup', item: 'custom_1000p', amountPence: 100000, gameMoney: 10000, claimedAt: null })).toBeNull();
+    expect(validReceipt(r10, { entitlementId: 'e2', reference: REF, kind: 'topup', item: 'custom_1000p', amountPence: 1000, gameMoney: 10000, claimedAt: null })).toBeNull(); // pence x10 bug shape
+    const ok10 = validReceipt(r10, { entitlementId: 'e2', reference: REF, kind: 'topup', item: 'custom_1000p', amountPence: 1000, gameMoney: 100, claimedAt: null })!;
+    const s10 = save();
+    expect(applyReceipt(s10, r10, ok10)).toBe(100); // £10 -> £100 exactly
+    expect(applyReceipt(s10, r10, ok10)).toBe(0); // idempotent replay
     const s = save();
     const receipt = validReceipt(r, good)!;
     expect(applyReceipt(s, r, receipt)).toBe(370);

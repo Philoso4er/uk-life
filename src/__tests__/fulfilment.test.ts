@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createHmac } from 'node:crypto';
 import fs from 'node:fs';
 // @ts-ignore -- plain-JS serverless lib, exercised directly
-import { BILLBOARD_MAX_BILLBOARDS, BILLBOARD_PRICE_PER_WEEK_PENCE, CUSTOM_TOPUP_MAX_PENCE, CUSTOM_TOPUP_MIN_PENCE, TOPUP_GAME_MONEY, TOPUP_PRICE_PENCE, entitlementFromEvent, handleStripeWebhook, parseClientReference, verifyStripeSignature } from '../../api/_lib/fulfilment.js';
+import { BILLBOARD_MAX_BILLBOARDS, BILLBOARD_PRICE_PER_WEEK_PENCE, CUSTOM_TOPUP_MAX_PENCE, CUSTOM_TOPUP_MIN_PENCE, TOPUP_GAME_MONEY, TOPUP_PRICE_PENCE, entitlementFromEvent, gameMoneyForPence, handleStripeWebhook, parseClientReference, verifyStripeSignature } from '../../api/_lib/fulfilment.js';
 // @ts-ignore -- plain-JS serverless lib, exercised directly
 import { handleAnalytics, validateAnalyticsEvent } from '../../api/_lib/analyticsCollector.js';
 import { BILLBOARD_MAX_BILLBOARDS as CLIENT_BB_MAX, BILLBOARD_PRICE_PER_WEEK_GBP, CUSTOM_TOPUP_MAX_PENCE as CLIENT_CUSTOM_MAX_PENCE, CUSTOM_TOPUP_MIN_PENCE as CLIENT_CUSTOM_MIN_PENCE, TOPUP_PACKS, billboardReservationItem, checkoutUrl } from '../game/monetisation';
@@ -102,6 +102,17 @@ describe('entitlement decisions', () => {
     expect(custom(99, 'custom_99p')).toMatchObject({ status: 'pending_review', game_money: null }); // under £1 floor
     expect(custom(500, 'custom_abc')).toMatchObject({ status: 'pending_review', game_money: null });
     expect(entitlementFromEvent(sessionEvent()).row.game_money).toBe(50); // fixed £5 pack also records 10x
+  });
+  it('unit conversion: pence -> pounds -> 10x (£10 paid = £100 in-game, never £10,000)', () => {
+    expect(gameMoneyForPence(1000)).toBe(100); // £10
+    expect(gameMoneyForPence(3700)).toBe(370); // £37
+    expect(gameMoneyForPence(100)).toBe(10); // £1
+    const custom = (amount: number, item: string) =>
+      entitlementFromEvent(sessionEvent({ amount_total: amount, client_reference_id: `UKL-TU-ABC123-XYZ789__${item}` })).row;
+    expect(custom(1000, 'custom_1000p')).toMatchObject({ status: 'active', amount_pence: 1000, game_money: 100 });
+    expect(custom(3700, 'custom_3700p')).toMatchObject({ status: 'active', game_money: 370 });
+    expect(custom(1000, 'gbp10')).toMatchObject({ status: 'active', game_money: 100 }); // £10 pack x1
+    expect(custom(3000, 'gbp10')).toMatchObject({ status: 'active', game_money: 300 }); // £10 pack x3 quantity
   });
   it('refund revokes by payment intent; dispute without PI goes to review; others ignored', () => {
     expect(entitlementFromEvent({ id: 'e', type: 'charge.refunded', data: { object: { payment_intent: 'pi_1' } } }))

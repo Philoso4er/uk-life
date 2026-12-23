@@ -30,6 +30,13 @@ export const BILLBOARD_WEEKS = [1, 2, 4];
 export const BILLBOARD_MAX_BILLBOARDS = 49;
 export const SIGNATURE_TOLERANCE_SEC = 300;
 
+/** THE unit conversion, in one place: Stripe amounts are pence, game
+ *  money is pounds. £10 paid = 1000p -> 1000/100 = £10 real -> x10 =
+ *  £100 in-game. Never multiply pence by the 10x rate directly
+ *  (1000p x 10 = a £10,000 credit for a £10 top-up). */
+export const gameMoneyForPence = (amountPence) =>
+  (amountPence / 100) * TOPUP_GAME_MONEY_PER_GBP;
+
 export function verifyStripeSignature(rawBody, header, secret, nowSec = Math.floor(Date.now() / 1000), toleranceSec = SIGNATURE_TOLERANCE_SEC) {
   if (!secret || !header || typeof rawBody !== 'string') return false;
   let t = '';
@@ -81,7 +88,7 @@ export function entitlementFromEvent(event) {
           reasons.push('custom topup amount outside £1-£1000 cap');
         else if (amount !== expected)
           reasons.push(`custom topup amount ${amount} != ${expected}`);
-        else gameMoney = amount / 10; // 10x: 100000p (£1,000) -> £10,000 in-game
+        else gameMoney = gameMoneyForPence(amount); // 1000p (£10) -> £100 in-game
       } else {
         // Quick packs may be bought in quantity on Stripe (adjustable
         // quantity): any exact multiple of the pack price is a valid
@@ -93,7 +100,7 @@ export function entitlementFromEvent(event) {
           reasons.push(`topup amount ${amount} is not a multiple of pack ${packPrice}`);
         else if (amount > CUSTOM_TOPUP_MAX_PENCE)
           reasons.push('topup amount over £1000 cap');
-        else gameMoney = amount / 10; // 10x total paid, quantity included
+        else gameMoney = gameMoneyForPence(amount); // 10x total paid, quantity included
       }
     }
     if (parsed?.kind === 'billboard') {

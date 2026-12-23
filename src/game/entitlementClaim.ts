@@ -45,7 +45,14 @@ export function validReceipt(r: Reservation, raw: unknown): ClaimReceipt | null 
   const gameMoney = typeof x.gameMoney === 'number' ? x.gameMoney : null;
   if (r.kind === 'topup') {
     if (!amountPence || !Number.isInteger(amountPence) || amountPence < 100 || amountPence > 100_000) return null;
-    if (gameMoney === null || Math.abs(gameMoney - amountPence / 10) > 0.001) return null;
+    // £1 real = £10 in-game: gameMoney = (pence/100) x 10. A receipt
+    // claiming £10,000 for a 1000p (£10) payment is rejected outright.
+    if (gameMoney === null || Math.abs(gameMoney - (amountPence / 100) * 10) > 0.001) return null;
+    // Paid must equal what was reserved. If Stripe's total came out at
+    // £1,000 on a £10 reservation (mispriced link, quantity fat-finger,
+    // prefill surprise) that is manual review, never a £10,000 credit.
+    const reservedPence = Math.round(r.totalGbp * 100);
+    if (!Number.isFinite(reservedPence) || reservedPence <= 0 || amountPence !== reservedPence) return null;
   }
   return {
     entitlementId: x.entitlementId,
@@ -74,7 +81,8 @@ export function applyReceipt(save: SaveState, r: Reservation, receipt: ClaimRece
     save.flags[`billboard:${receipt.entitlementId}`] = r.label.slice(0, 200);
     return 0;
   }
-  const credit = Math.round((receipt.gameMoney || 0) * 100) / 100;
+  // Derive from pence paid, not the receipt's gameMoney field.
+  const credit = Math.round(((receipt.amountPence || 0) / 100) * 10 * 100) / 100;
   save.money = Math.round((save.money + credit) * 100) / 100;
   return credit;
 }
