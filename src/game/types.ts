@@ -94,6 +94,8 @@ export interface BusinessState {
   reputation: number;
   /** London date key it opened */
   opened: string;
+  /** building it trades from (depth audit; older saves venue-wide) */
+  building?: string;
   /** last weekly net, for the phone app */
   lastNet: number;
   weeks: number;
@@ -234,4 +236,6 @@ export interface SaveState {
   retention: RetentionState;
   // tier 3: player businesses + home showcase
   tier3: Tier3State;
+  /** fund holdings (depth audit); optional for older saves */
+  investments?: Record<string, { units: number; cost: number }>;
 }

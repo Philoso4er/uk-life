@@ -36,6 +36,10 @@ export const isFlight = (fromId: string, toId: string) => (fromId === 'lagos') !
 export const intercityFare = (fromId: string, toId: string) => (isFlight(fromId, toId) ? FLIGHT_FARE : INTERCITY_FARE);
 export const levelPay = (s: SaveState) => LEVEL_PAY[Math.max(0, Math.min(4, s.jobLevel - 1))];
 export const nextLevelXp = (s: SaveState) => (s.jobLevel >= 5 ? null : LEVEL_XP[s.jobLevel]);
+/** Career depth: each job trains a signature skill; seniority makes shifts cheaper on needs. */
+export const JOB_SKILL: Record<string, import('./types').SkillId> = { barista:'charm', rider:'fitness', temp:'brains', bus:'graft', nurse:'charm', teacher:'brains', dj:'charm', mechanic:'graft', council:'brains', trainer:'fitness' };
+export const careerPerk = (level: number) => level>=5?'Top of ladder: shifts cost 24% less energy/hunger, signature skill trains fast':level>=4?'Senior: shifts cost 18% less energy/hunger':level>=3?'Established: shifts cost 12% less energy/hunger':level>=2?'Settled in: shifts cost 6% less energy/hunger':'New starter: full graft, signature skill trains each shift';
+export const shiftNeedFactor = (level:number)=>1-0.06*Math.max(0,Math.min(4,level-1));
 
 export function shiftAvailability(s: SaveState, t = now()): { ok: boolean; reason?: string } {
   const today = london(t).dateKey;
@@ -703,8 +707,9 @@ export function finishShift(s: SaveState, job: Job, pay: number, out: GameEvent[
   s.shiftDay = today;
   s.lastShiftAt = t;
   passTime(s, job.hours * 60 * 0.5, { raining: false, outdoors: false });
-  applyFx(s, { energy: -job.energy, hunger: -job.hunger * 0.5 });
-  gainSkill(s, 'graft', 0.25);
+  applyFx(s, { energy: -job.energy * shiftNeedFactor(s.jobLevel), hunger: -job.hunger * 0.5 * shiftNeedFactor(s.jobLevel) });
+  gainSkill(s, 'graft', 0.12);
+  gainSkill(s, JOB_SKILL[job.id] ?? 'graft', 0.22 + 0.04 * s.jobLevel);
   completeGoal(s, 'shift', out);
   {
     const unlocked = Object.values(cityById(s.city).jobs).filter((j) => j.unlockShifts === s.shifts);

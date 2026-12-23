@@ -10,7 +10,7 @@ import { getClockOffset, london, msUntilRent, setClockOffset } from '../game/tim
 import type { SaveState, JobId, HomeId, Avatar } from '../game/types';
 import { createTransport } from '../net';
 import { BUS_FARE, BUS_STOPS, BillboardDialog, BusList, EventCard, HomesList, JobsList, Modal, ShiftBanner, TravelList, type CardChoice } from './Dialogs';
-import { BaristaGame, BusGame, OfficeGame, SequenceGame, TimingGame, TriageGame } from './MiniGames';
+import { BaristaGame, BusGame, MemoryGame, OfficeGame, SequenceGame, TimingGame, TriageGame } from './MiniGames';
 import { CAREER_BY_ID, type CareerId } from '../game/careers';
 import { buyHome, sellHome } from '../game/tier3';
 import { EVENT_BY_ID, SHIFT_CARDS, eventDebug, choiceBlocked, resolveChoice, shiftXp, titleOf, type ShiftMods } from '../game/events';
@@ -762,7 +762,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
     const done = (score: number, summary: string) => shiftDone(job, score, summary);
     content = (
       <div className="modal-backdrop">
-        <div className="panel modal minigame-modal">{job === 'barista' ? <BaristaGame onDone={done} paused={cards.length > 0} /> : job === 'temp' ? <OfficeGame onDone={done} paused={cards.length > 0} /> : job === 'bus' ? <BusGame onDone={done} paused={cards.length > 0} city={city} /> : CAREER_BY_ID[job as CareerId]?.game === 'triage' ? <TriageGame job={job as CareerId} onDone={done} paused={cards.length > 0} /> : CAREER_BY_ID[job as CareerId]?.game === 'sequence' ? <SequenceGame job={job as CareerId} onDone={done} paused={cards.length > 0} /> : <TimingGame job={job as CareerId} onDone={done} paused={cards.length > 0} />}</div>
+        <div className="panel modal minigame-modal">{job === 'barista' ? <BaristaGame onDone={done} paused={cards.length > 0} /> : job === 'temp' ? <OfficeGame onDone={done} paused={cards.length > 0} /> : job === 'bus' ? <BusGame onDone={done} paused={cards.length > 0} city={city} /> : CAREER_BY_ID[job as CareerId]?.game === 'memory' ? <MemoryGame onDone={done} paused={cards.length > 0} /> : CAREER_BY_ID[job as CareerId]?.game === 'triage' ? <TriageGame job={job as CareerId} onDone={done} paused={cards.length > 0} /> : CAREER_BY_ID[job as CareerId]?.game === 'sequence' ? <SequenceGame job={job as CareerId} onDone={done} paused={cards.length > 0} /> : <TimingGame job={job as CareerId} onDone={done} paused={cards.length > 0} />}</div>
       </div>
     );
   }

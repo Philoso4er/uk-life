@@ -9,7 +9,7 @@ import type { Grid } from './pathfind';
 import { ACTIONS, actionsFor } from './actions';
 import { buildingIn, venueOf, type Building, type CityDef, type Furn, type FurnKind, type Interior, type UseSpot, type VenueKind } from './city';
 import { ACTIVE_CITY } from './cities';
-import { FURNITURE_BY_ID } from './tier3';
+import { BUSINESS_BY_TYPE, FURNITURE_BY_ID, businessHere, staffNames } from './tier3';
 
 export type { Furn, FurnKind, Interior, Special, Staff, UseSpot } from './city';
 
@@ -642,7 +642,24 @@ export const INTERIORS: Record<string, Interior> = interiorsForCity(ACTIVE_CITY)
 export function interiorFor(b: Building, s: SaveState | null, city: CityDef = ACTIVE_CITY): Interior | null {
   if (b.kind === 'spot') return null;
   if (b.kind === 'home') return s && b.homeId === s.home ? homeInterior(b, s.home, s, city) : null;
-  return interiorsForCity(city)[b.id] ?? null;
+  const room = interiorsForCity(city)[b.id] ?? null;
+  if (!room || !s) return room;
+  // Your business, in the world: your hired staff stand in the venue (not
+  // just names in the Empire app), under your sign. Reputation shows as bustle.
+  let out = room;
+  // Clock-in spot for template careers (nurse/teacher/dj/…) whose venue
+  // template never had one: tapping it inside shows the shift banner.
+  if (s.job && city.jobs[s.job]?.building === b.id && !room.uses.some((u) => u.special === 'shift')) {
+    const at = room.hang[0] ?? [room.exit + 0.5, room.h - 2.5];
+    out = { ...out, uses: [...out.uses, { id: 'clockin', label: `Clock in · ${city.jobs[s.job].title}`, emoji: '⏰', at: [at[0], at[1]], face: 'up', special: 'shift' }] };
+  }
+  const biz = businessHere(s, city.id, [venueOf(b)]);
+  if (!biz || (biz.building && biz.building !== b.id)) return out;
+  const def = BUSINESS_BY_TYPE[biz.type];
+  const anchor = room.staff[0]?.at ?? [room.w / 2, 3.45];
+  const spots: [number, number][] = [0, 1.6, -1.6].map((dx) => [Math.max(1.5, Math.min(room.w - 1.5, anchor[0] + dx)), anchor[1]]);
+  const mine = staffNames(biz).map((name,i)=>({name,role:`${def.staffRole} · ${biz.name}`,gender:(i%2?'male':'female') as 'male'|'female',at:spots[i%spots.length],face:'down' as const,look:{outfit:'knit' as const,outfitColor:['#ff6a00','#2d6cdf','#0f7a3d'][i%3]},bio:`Works for you at ${biz.name}. Reputation ${Math.round(biz.reputation)}/100. Ask how trade is.`}));
+  return {...out,title:biz.name,staff:mine.length?mine:out.staff,furn:out.furn.map(f=>f.k==='sign'?{...f,label:biz.name.toUpperCase().slice(0,24)}:f)};
 }
 /** For tests/tools: every interior including all four home variants. */
 export function allInteriors(city: CityDef = ACTIVE_CITY): Interior[] {

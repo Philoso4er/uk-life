@@ -24,7 +24,7 @@ export interface CareerTemplate {
   hunger: number;
   desc: string;
   /** which minigame shell the shift uses */
-  game: 'triage' | 'sequence' | 'timing';
+  game: 'triage' | 'sequence' | 'timing' | 'memory';
   emoji: string;
 }
 
@@ -40,7 +40,7 @@ export const CAREERS: CareerTemplate[] = [
     desc: 'Triage the waiting room. Everyone is “fine” until they are very much not fine.',
   },
   {
-    id: 'teacher', title: 'Teacher', emoji: '🍎', game: 'triage',
+    id: 'teacher', title: 'Teacher', emoji: '🍎', game: 'memory',
     titles: ['Teaching Assistant', 'Teacher', 'Head of Department', 'Deputy Head', 'Headteacher'],
     venues: ['uni', 'library'],
     employer: (b) => short(b),

@@ -69,7 +69,7 @@ export const businessHere = (s: SaveState, cityId: string, venues: VenueKind[]) 
   businessesIn(s, cityId).find((b) => BUSINESS_BY_TYPE[b.type].venues.some((v) => venues.includes(v)));
 
 /** Staff NPC names are derived from the business id, so they never need storing. */
-const STAFF_NAMES = ['Priya', 'Tomasz', 'Siobhan', 'Femi', 'Kev', 'Auntie Bev', 'Hamza', 'Gary', 'Mei', 'Josh', 'Nadia', 'Rita', 'Carl', 'Sue', 'Alfie', 'Grace'];
+const STAFF_NAMES = ['Blessing', 'Callum', 'Dana', 'Emeka', 'Freya', 'Goran', 'Hana', 'Idris', 'Jodie', 'Kian', 'Lena', 'Marco', 'Nia', 'Owen', 'Paloma', 'Reece'];
 export function staffNames(b: BusinessState): string[] {
   let h = 0;
   for (const c of b.id) h = (h * 31 + c.charCodeAt(0)) >>> 0;
@@ -115,6 +115,7 @@ export function buyBusiness(s: SaveState, type: BusinessType, city: CityDef, out
     staff: type === 'stall' ? 0 : 1,
     reputation: 50,
     opened: london(now()).dateKey,
+    building: [...city.buildings].sort((a,b2)=>def.venues.indexOf((a as {venue?:VenueKind}).venue ?? (a.kind as VenueKind))-def.venues.indexOf((b2 as {venue?:VenueKind}).venue ?? (b2.kind as VenueKind))).find((x) => def.venues.includes((x as {venue?:VenueKind}).venue ?? (x.kind as VenueKind)))?.id,
     lastNet: 0,
     weeks: 0,
   };
@@ -187,6 +188,23 @@ export function businessWeek(s: SaveState, out: GameEvent[], rand: () => number 
   }
 }
 weeklyHooks.push(businessWeek);
+/** Daily life: a customer review most days, nudging reputation (no money — Monday settles). */
+export function businessDay(s: SaveState, out: GameEvent[], rand: () => number = Math.random) {
+  for (const b of tier3Of(s).businesses) {
+    if (rand() > 0.55) continue;
+    const good = rand() < 0.35 + b.reputation / 200 + (b.priceTier === 0 ? 0.15 : b.priceTier === 2 ? -0.15 : 0);
+    b.reputation = Math.max(0, Math.min(100, b.reputation + (good ? 2 : -2)));
+    const staff = staffNames(b);
+    out.push({ type:'phone', from:b.name, quiet:true, tone:good?'good':'bad',
+      text: good ? `⭐⭐⭐⭐⭐ “${staff[0] ?? 'The owner'} was lovely. Will be back.” Reputation ${Math.round(b.reputation)}/100.` : `⭐ “Prices?? In this economy?” Reputation ${Math.round(b.reputation)}/100. Check prices/staff in Empire.` });
+  }
+}
+dailyHooks.push((s,out,_d,missed)=>{ if(!missed) businessDay(s,out); });
+export function rebrandBusiness(s: SaveState, id: string): string | null {
+  const b = tier3Of(s).businesses.find((x)=>x.id===id); if(!b) return 'No such business.';
+  const names = BUSINESS_BY_TYPE[b.type].names; const i = names.indexOf(b.name);
+  b.name = names[(i+1)%names.length]; b.reputation = Math.max(0,b.reputation-2); return null;
+}
 
 // ------------------------------------------------------------------ own home
 /** Purchase price per tier, scaled by city (London brutal, Hartlepool doable). */

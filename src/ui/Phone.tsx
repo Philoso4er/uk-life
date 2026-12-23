@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { BTL_DEPOSIT, BTL_RENT, CROP_BY_ID, PLOT_RENT, STATUS_ITEMS, buyStatus, cropLeft } from '../game/owning';
 import { EMERGENCY_CREDIT, UC_SEARCHES, UC_WORK_ALLOWANCE, meterDaily, ucAward } from '../game/events';
 import type { Engine, Snapshot } from '../game/engine';
-import { LEVEL_PAY, goalsFor, completeGoal, jobTitle, levelPay, money, nextLevelXp, shiftAvailability, weeklyBills, writeSave, type GameEvent } from '../game/economy';
+import { LEVEL_PAY, careerPerk, goalsFor, completeGoal, jobTitle, levelPay, money, nextLevelXp, shiftAvailability, weeklyBills, writeSave, type GameEvent } from '../game/economy';
 import { castVote, rhythmFor, dailyTasksFor, ladderTier, leaderboard, mayorPoll, standForMayor, storyForWeek, streakMult, taskProgress, weekKeyOf } from '../game/retention';
 import { analyticsEnabled, analyticsOptedOut, setAnalyticsOptOut } from '../game/analytics';
 import { checkReminders, notifyOptedIn, notifySupported, pwa, setNotifyOptIn } from '../game/pwa';
@@ -20,7 +20,8 @@ import { levelOf, wishesFor } from '../game/people';
 import { Topups } from './Monetisation';
 import { LegalLinks } from './Legal';
 import { cityById } from '../game/cities';
-import { BUSINESSES, BUSINESS_BY_TYPE, FURNITURE, MAX_BUSINESSES, PRICE_TIERS, STAFF_WAGE, businessBuyPrice, businessForecast, businessRent, businessValue, buyBusiness, buyFurniture, fireStaff, hireStaff, sellBusiness, setPriceTier, showcaseScore, showcaseTitle, staffNames, tier3Of } from '../game/tier3';
+import { FUNDS, buyFund, fundChange, fundPrice, portfolioValue, sellFund } from '../game/investments';
+import { BUSINESSES, BUSINESS_BY_TYPE, FURNITURE, MAX_BUSINESSES, PRICE_TIERS, STAFF_WAGE, businessBuyPrice, businessForecast, businessRent, businessValue, buyBusiness, buyFurniture, fireStaff, hireStaff, rebrandBusiness, sellBusiness, setPriceTier, showcaseScore, showcaseTitle, staffNames, tier3Of } from '../game/tier3';
 
 export type PhoneApp = 'home' | 'today' | 'natter' | 'messages' | 'new' | 'work' | 'bank' | 'goals' | 'me' | 'settings' | 'shop' | 'stuff' | 'empire' | `thread:${string}`;
 
@@ -778,6 +779,8 @@ function Work({ save }: { save: SaveState }) {
         <Row k="Shifts worked" v={String(save.shifts)} />
         <Row k="Career ladder" v={j.titles.join(' → ')} />
         <Row k="Pay ranks" v={LEVEL_PAY.map((p) => `×${p}`).join(' ')} />
+        <Row k="Perk now" v={careerPerk(save.jobLevel)} />
+        {save.jobLevel < 5 ? <Row k="Next perk" v={careerPerk(save.jobLevel + 1)} /> : null}
       </div>
       <p className="muted small">Good mood = better tips: pay ×{moodPayMult(save.mood).toFixed(2)} right now. Every shift earns XP; fill the bar and you’ll get called in for a review.</p>
       <UcCard save={save} />
@@ -785,6 +788,26 @@ function Work({ save }: { save: SaveState }) {
   );
 }
 
+function Investments({ save }: { save: SaveState }) {
+  const [, bump] = useState(0);
+  const today = london().dateKey;
+  const act = (fn: () => string | null) => { const err = fn(); writeSave(save); bump((x) => x + 1); if (err) alert(err); };
+  return (
+    <div className="stats">
+      <div className="uc-head">📈 Investments · portfolio {money(portfolioValue(save, today))}</div>
+      <p className="muted small">Game money only. Prices move daily — same market for everyone. Values can go down. Not financial advice, obviously.</p>
+      {FUNDS.map((f) => { const h = save.investments?.[f.id]; const price = fundPrice(f, today); const ch = fundChange(f, today); return (
+        <div key={f.id}>
+          <Row k={`${f.emoji} ${f.name}`} v={`${money(price)} ${ch >= 0 ? '▲' : '▼'} ${Math.abs(ch * 100).toFixed(1)}% today`} />
+          <p className="muted small">{f.blurb}{h ? ` You hold ${money(h.units * price)} (cost ${money(h.cost)}).` : ''}</p>
+          <div className="mg-row">
+            {[10, 50, 250].map((a) => <button key={a} className="btn btn-ghost" disabled={save.money < a} onClick={() => act(() => buyFund(save, f.id, a, today))}>Buy {money(a)}</button>)}
+            {h ? <button className="btn btn-primary" onClick={() => act(() => { const r = sellFund(save, f.id, today); return typeof r === 'string' ? r : null; })}>Sell all</button> : null}
+          </div>
+        </div>); })}
+    </div>
+  );
+}
 function Bank({ save, snap }: { save: SaveState; snap: Snapshot }) {
   const city = cityById(save.city);
   const bills = weeklyBills(save); // every city you have a home in, owned = council tax only
@@ -816,6 +839,7 @@ function Bank({ save, snap }: { save: SaveState; snap: Snapshot }) {
         <Row k="Rent paid (lifetime)" v={money(save.stats.rentPaid)} />
       </div>
       <p className="muted small">Statements from your bank and landlord land in Messages.</p>
+      <Investments save={save} />
       <Topups />
     </div>
   );
@@ -1231,7 +1255,7 @@ function Empire({ engine, onEvents, toast }: { engine: Engine; onEvents: (ev: Ga
   };
   return (
     <div className="app-pad">
-      <p className="muted small">Your empire: {t3.businesses.length}/{MAX_BUSINESSES} businesses. Statements land every Monday, wherever you are. Balance: <b>{money(save.money)}</b></p>
+      <p className="muted small">Your empire: {t3.businesses.length}/{MAX_BUSINESSES} businesses. Statements land every Monday. Walk into the venue to see your staff on shift under your sign. Balance: <b>{money(save.money)}</b></p>
       {t3.businesses.map((b) => {
         const def = BUSINESS_BY_TYPE[b.type];
         const f = businessForecast(b);
@@ -1253,6 +1277,7 @@ function Empire({ engine, onEvents, toast }: { engine: Engine; onEvents: (ev: Ga
             <div className="item-fx">
               <button className="btn btn-ghost" disabled={b.staff >= 3} onClick={() => act(() => hireStaff(save, b.id))}>Hire staff</button>
               <button className="btn btn-ghost" disabled={b.staff <= 0} onClick={() => act(() => fireStaff(save, b.id))}>Let staff go</button>
+              <button className="btn btn-ghost" onClick={() => act(() => rebrandBusiness(save, b.id))}>Rebrand</button>
               <button className="btn btn-ghost" onClick={() => act((out) => sellBusiness(save, b.id, out))}>Sell · {money(businessValue(b))}</button>
             </div>
           </div>

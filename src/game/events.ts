@@ -2,7 +2,7 @@
 // careers (performance reviews + mid-shift dilemmas) and a Universal Credit-ish claim.
 import { aboutPerson } from './pronouns';
 import type { JobId, SaveState } from './types';
-import { HOMES, JOBS, LEVEL_XP, chance, completeGoal, dailyHooks, gainMoodlet, gainSkill, jobTitle, levelPay, money, tickHooks, weeklyHooks, type GameEvent, type Tone } from './economy';
+import { HOMES, JOBS, LEVEL_XP, chance, completeGoal, dailyHooks, gainMoodlet, gainSkill, careerPerk, jobTitle, levelPay, money, tickHooks, weeklyHooks, type GameEvent, type Tone } from './economy';
 import { addMoodlet, applyFx, effectiveMood, removeMoodlet } from './needs';
 import { worldFeed } from './shared';
 import { DOW_LONG, addDays, isWinter, london, now, type LondonTime } from './time';
@@ -320,7 +320,7 @@ function promote(s: SaveState, out: GameEvent[], bonus: number, extra = ''): Out
   gainMoodlet(s, 'promoted', out);
   completeGoal(s, 'promo', out);
   out.push({ type: 'gossip', key: 'promo' });
-  return { text: `${extra ? extra + ' ' : ''}You’re now ${jobTitle(s)}.${bonus ? ` Signing bonus: ${money(bonus)}.` : ''} Pay ×${levelPay(s).toFixed(2)}. You immediately update LinkedIn.`, tone: 'good' };
+  return { text: `${extra ? extra + ' ' : ''}You’re now ${jobTitle(s)}.${bonus ? ` Signing bonus: ${money(bonus)}.` : ''} Pay ×${levelPay(s).toFixed(2)}. Perk: ${careerPerk(s.jobLevel)}. You immediately update LinkedIn.`, tone: 'good' };
 }
 /** Called after every shift: XP, and a performance review when you've earned one. */
 export function shiftXp(s: SaveState, score: number, out: GameEvent[]) {

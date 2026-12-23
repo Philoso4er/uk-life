@@ -15,6 +15,7 @@ import { businessValue, homePrice } from './tier3';
 import { addDays, london, now } from './time';
 import type { SaveState } from './types';
 import { track } from './analytics';
+import { portfolioValue } from './investments';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 /** Deterministic 0..1 from a string (same trick as people.ts). */
@@ -314,7 +315,7 @@ export function netWorth(s: SaveState): number {
   }
   if (!homes && s.home !== 'sofa') homes = HOME_VALUE[s.home] * (s.ownsHome ? 3 : 1);
   const businesses = (s.tier3?.businesses ?? []).reduce((a, b) => a + businessValue(b), 0);
-  return Math.round(s.money + s.oyster + homes + businesses + s.owned.btl * 6000 + items + (s.owned.allotment ? 200 : 0));
+  return Math.round(s.money + s.oyster + homes + businesses + portfolioValue(s, london().dateKey) + s.owned.btl * 6000 + items + (s.owned.allotment ? 200 : 0));
 }
 const tierFor = (i: number, city: CityDef): LadderTier => ({
   i,

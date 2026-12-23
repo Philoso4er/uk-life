@@ -608,3 +608,52 @@ export function TimingGame({ job, onDone, paused = false }: { job: CareerId; onD
     </div>
   );
 }
+
+// Teacher shell: remember the class list (new shell, depth audit — careers
+// no longer all share triage). Study 4 names+needs, then answer from memory.
+const CLASS_LIST = [
+  ['Amara', 'inhaler in bag'], ['Jayden', 'no pen, again'], ['Priya', 'gifted, bored'], ['Leo', 'allergic to nuts'],
+  ['Sofia', 'new, shy'], ['Kofi', 'football trials Friday'], ['Evie', 'reads ahead'], ['Noah', 'loses every jumper'],
+  ['Zainab', 'class rep'], ['Tommy', 'sit near front'], ['Isla', 'violin at lunch'], ['Reuben', 'needs movement breaks'],
+] as const;
+export function MemoryGame({ onDone, paused = false }: { onDone: (score: number, summary: string) => void; paused?: boolean }) {
+  const [round, setRound] = useState(0);
+  const [phase, setPhase] = useState<'study' | 'ask'>('study');
+  const [set4, setSet4] = useState(() => [...CLASS_LIST].sort(() => Math.random() - 0.5).slice(0, 4));
+  const [ask, setAsk] = useState(0);
+  const [right, setRight] = useState(0);
+  const [msg, setMsg] = useState('Memorise your class…');
+  const rightRef = useRef(0); const totalRef = useRef(0);
+  useEffect(() => {
+    if (phase !== 'study' || paused) return;
+    const id = setTimeout(() => { setPhase('ask'); setAsk(0); setMsg('No peeking. Who needs what?'); }, 5000);
+    return () => clearTimeout(id);
+  }, [phase, round, paused]);
+  const answer = (name: string) => {
+    if (phase !== 'ask' || paused) return;
+    totalRef.current += 1;
+    const ok = name === set4[ask][0];
+    if (ok) { rightRef.current += 1; setRight(rightRef.current); }
+    setMsg(ok ? 'Exactly right. They feel seen.' : `That was ${set4[ask][0]}. Awkward.`);
+    if (ask + 1 < set4.length) { setAsk(ask + 1); return; }
+    if (round + 1 >= 3) {
+      const score = totalRef.current ? rightRef.current / totalRef.current : 0;
+      onDone(score, `${rightRef.current}/${totalRef.current} students remembered. ${score > 0.7 ? 'The class trusts you. Rare air.' : 'Name badges. Consider them.'}`);
+    } else { setRound(round + 1); setSet4([...CLASS_LIST].sort(() => Math.random() - 0.5).slice(0, 4)); setPhase('study'); setMsg('New class. Memorise…'); }
+  };
+  return (
+    <div className="minigame">
+      <div className="mg-head"><h3>🍎 Teacher shift · know your class</h3><div className="mg-pill">{round + 1}/3</div></div>
+      {phase === 'study' ? (
+        <div className="mg-rules">{set4.map(([n, need]) => <span key={n}><b>{n}</b> — {need}</span>)}</div>
+      ) : (
+        <>
+          <div className="mg-email"><div className="mg-email-from">Who…</div><div className="mg-email-subject">{set4[ask][1]}?</div></div>
+          <div className="mg-grid">{set4.map(([n]) => <button key={n} className="mg-btn" onClick={() => answer(n)}>{n}</button>)}</div>
+        </>
+      )}
+      <p className="mg-msg">{msg}</p>
+      <div className="mg-foot">✓ {right}</div>
+    </div>
+  );
+}
