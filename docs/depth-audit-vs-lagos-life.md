@@ -4,13 +4,14 @@ Benchmark (known claims): 188 places, 35 careers, 23 minigames, monthly
 governor elections, stocks/crypto, casino, player businesses, 3D map.
 
 ## UK Life today (counted in repo)
-- 7 cities, ~35–46 buildings each (~300 building instances, shared venue
-  templates), 12 named NPCs/city + venue staff, walk-in interiors.
+- 7 cities, 376 places total but only 41–59/city (Lagos Life: 188 in one
+  city); 235 interiors from 26 templates; London↔Lagos share 45/45 building
+  coordinates — layout cloning is the #1 reskin-feel risk. 12 personas/city.
 - 10 jobs/city (4 hand-written + 6 template careers), 5-level ladders,
   performance reviews, mid-shift dilemma cards (≥2/job).
 - Minigames: barista, rider delivery (in-world), office, bus, triage,
   sequence, timing, memory (new) = 8 shells for 10 jobs.
-- ~194 venue actions, ~41 event/shift cards, needs (5) + moodlets,
+- 215 action defs (37 terrace doorbells), 40 event cards (16 ambient), needs (5) + moodlets,
   skills (4), relationships/favours/streaks, goals + lifetime wishes.
 - Businesses: 5 types, max 3, staff/prices/reputation/Monday P&L.
 - Homes: rent/own/mortgage/showcase/open house. Mayor vote weekly,
