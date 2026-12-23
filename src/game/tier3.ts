@@ -8,7 +8,7 @@
 import type { ActionDef } from './actions';
 import type { CityDef, FurnKind, VenueKind } from './city';
 import { cityById } from './cities';
-import { dailyHooks, gainMoodlet, money, pick, weeklyHooks, type GameEvent } from './economy';
+import { completeGoal, dailyHooks, gainMoodlet, money, pick, weeklyHooks, type GameEvent } from './economy';
 import { applyFx } from './needs';
 import { london, now } from './time';
 import type { BusinessState, BusinessType, HomeId, SaveState } from './types';
@@ -37,20 +37,22 @@ export interface BusinessDef {
   /** weekly gross at standard prices, full staffing, reputation 50, rentScale 1 */
   gross: number;
   staffRole: string;
+  /** fraction of the full weekly wage (a stall hand is part-time pitch help) */
+  wageFactor: number;
   blurb: string;
   names: string[];
 }
 export const BUSINESSES: BusinessDef[] = [
-  { type: 'stall', emoji: '🧺', label: 'Market stall', venues: ['market', 'plaza', 'cornershop'], buy: 900, rent: 70, gross: 430, staffRole: 'stall hand', blurb: 'A pitch, a gazebo, and strong opinions about change for a twenty.', names: ['Dee’s Deals', 'The Good Stall', 'Bargain Basement-ish', 'Two For A Fiver'] },
-  { type: 'cafe', emoji: '☕', label: 'Café lease', venues: ['cafe', 'bakery'], buy: 5000, rent: 240, gross: 960, staffRole: 'barista', blurb: 'Oat milk, laptop people, and a queue that judges your spelling.', names: ['The Daily Grind-ish', 'Flat White Lies', 'Café Ordinary', 'Steam & Regret'] },
-  { type: 'shop', emoji: '🏪', label: 'Corner shop lease', venues: ['cornershop'], buy: 6500, rent: 280, gross: 1120, staffRole: 'shop assistant', blurb: 'Milk, scratchcards, and knowing everyone’s business by Tuesday.', names: ['Kwik-ish Mart', 'The Corner Office', 'Open All Hours-ish', 'Milk & More-ish'] },
-  { type: 'gym', emoji: '🏋️', label: 'Gym lease', venues: ['gym'], buy: 8000, rent: 340, gross: 1320, staffRole: 'trainer', blurb: 'January promises, February ghosts, one man who never racks his weights.', names: ['PureGrind-ish', 'Sweat Equity', 'The January Club', 'Reps & Regret'] },
-  { type: 'pub', emoji: '🍺', label: 'Pub lease', venues: ['pub'], buy: 10000, rent: 420, gross: 1650, staffRole: 'bar staff', blurb: 'Quiz nights, regulars with designated stools, a cellar with opinions.', names: ['The Leaky Brolly Arms', 'The Dog & Dashboard', 'The Last Orders', 'The Crown & Crumpet'] },
+  { type: 'stall', emoji: '🧺', label: 'Market stall', venues: ['market', 'plaza', 'cornershop'], buy: 900, rent: 70, gross: 430, staffRole: 'stall hand', wageFactor: 0.5, blurb: 'A pitch, a gazebo, and strong opinions about change for a twenty.', names: ['Dee’s Deals', 'The Good Stall', 'Bargain Basement-ish', 'Two For A Fiver'] },
+  { type: 'cafe', emoji: '☕', label: 'Café lease', venues: ['cafe', 'bakery'], buy: 5000, rent: 240, gross: 960, staffRole: 'barista', wageFactor: 1, blurb: 'Oat milk, laptop people, and a queue that judges your spelling.', names: ['The Daily Grind-ish', 'Flat White Lies', 'Café Ordinary', 'Steam & Regret'] },
+  { type: 'shop', emoji: '🏪', label: 'Corner shop lease', venues: ['cornershop'], buy: 6500, rent: 280, gross: 1120, staffRole: 'shop assistant', wageFactor: 1, blurb: 'Milk, scratchcards, and knowing everyone’s business by Tuesday.', names: ['Kwik-ish Mart', 'The Corner Office', 'Open All Hours-ish', 'Milk & More-ish'] },
+  { type: 'gym', emoji: '🏋️', label: 'Gym lease', venues: ['gym'], buy: 8000, rent: 340, gross: 1320, staffRole: 'trainer', wageFactor: 1, blurb: 'January promises, February ghosts, one man who never racks his weights.', names: ['PureGrind-ish', 'Sweat Equity', 'The January Club', 'Reps & Regret'] },
+  { type: 'pub', emoji: '🍺', label: 'Pub lease', venues: ['pub'], buy: 10000, rent: 420, gross: 1650, staffRole: 'bar staff', wageFactor: 1, blurb: 'Quiz nights, regulars with designated stools, a cellar with opinions.', names: ['The Leaky Brolly Arms', 'The Dog & Dashboard', 'The Last Orders', 'The Crown & Crumpet'] },
 ];
 export const BUSINESS_BY_TYPE: Record<BusinessType, BusinessDef> = Object.fromEntries(BUSINESSES.map((b) => [b.type, b])) as Record<BusinessType, BusinessDef>;
 export const MAX_BUSINESSES = 3;
 export const MAX_STAFF = 3;
-export const STAFF_WAGE = 110; // per staff member per week
+export const STAFF_WAGE = 110; // full-time wage per staff member per week at rentScale 1
 export const PRICE_TIERS = [
   { label: 'Budget', gross: 0.85, rep: 4 },
   { label: 'Standard', gross: 1, rep: 0 },
@@ -60,6 +62,20 @@ export const PRICE_TIERS = [
 const scale = (city: CityDef) => 0.55 + 0.45 * city.economy.rentScale;
 export const businessBuyPrice = (type: BusinessType, city: CityDef) => Math.round(BUSINESS_BY_TYPE[type].buy * scale(city));
 export const businessRent = (type: BusinessType, city: CityDef) => Math.round(BUSINESS_BY_TYPE[type].rent * scale(city));
+/**
+ * Weekly wage for one staff member: city-scaled like takings/lease (it used
+ * to be a flat £110 everywhere, so a Hartlepool stall hand cost London
+ * money), and part-time for a stall hand. Before this, every stall hire
+ * lost money in every city; now the first hire pays for itself everywhere
+ * and later hires diminish (see empire-careers tests).
+ */
+export const staffWage = (type: BusinessType, city: CityDef) =>
+  Math.round(STAFF_WAGE * scale(city) * BUSINESS_BY_TYPE[type].wageFactor);
+/** The stall-first ladder, priced for this city against the £120 you start with. */
+export function empireLadderCopy(city: CityDef): string {
+  const rungs = BUSINESSES.map((d) => `${d.emoji} ${d.label} ${money(businessBuyPrice(d.type, city))}`).join(' → ');
+  return `You start with £120, so shifts come first — then the ladder in ${city.shortName}: ${rungs}. Stall first: cheapest in, part-time staff, Monday statements.`;
+}
 export const businessValue = (b: BusinessState) => {
   const city = cityById(b.city);
   return Math.round(businessBuyPrice(b.type, city) * (0.45 + b.reputation / 200));
@@ -94,7 +110,7 @@ export function businessForecast(b: BusinessState): BusinessWeek {
   const gross = Math.round(def.gross * scale(city) * PRICE_TIERS[b.priceTier].gross * staffFactor * repFactor);
   const stock = Math.round(gross * 0.35);
   const rent = businessRent(b.type, city);
-  const wages = b.staff * STAFF_WAGE;
+  const wages = b.staff * staffWage(b.type, city);
   return { gross, stock, rent, wages, net: gross - stock - rent - wages };
 }
 
@@ -120,6 +136,7 @@ export function buyBusiness(s: SaveState, type: BusinessType, city: CityDef, out
     weeks: 0,
   };
   t3.businesses.push(b);
+  completeGoal(s, 'empire', out);
   gainMoodlet(s, 'smug', out);
   out.push({ type: 'gossip', key: 'business' });
   out.push({ type: 'phone', from: 'Fleecems Commercial-ish', text: `Congratulations! ${b.name} (${def.label}, ${city.shortName}) is yours for ${money(price)}. Lease ${money(businessRent(type, city))}/week, statement every Monday. Set prices and hire staff in 📱 → Empire.`, tone: 'good' });
@@ -368,6 +385,24 @@ export const TIER3_ACTIONS: ActionDef[] = [
       const b = bizHere(s, c, ['market', 'plaza', 'cafe', 'bakery', 'cornershop', 'gym', 'pub'])!;
       const f = businessForecast(b);
       return `${b.name}: forecast takings ${money(f.gross)}, stock ${money(f.stock)}, lease ${money(f.rent)}, wages ${money(f.wages)} → net about ${money(f.net)}/week. Prices: ${PRICE_TIERS[b.priceTier].label}. Reputation ${Math.round(b.reputation)}/100. Manage it in 📱 → Empire.`;
+    },
+  }),
+  A({
+    id: 'forsale', venue: ['market', 'plaza', 'cafe', 'bakery', 'cornershop', 'gym', 'pub'], emoji: '🏷️', label: 'Spot the “for sale” sign',
+    note: 'This place could be yours. Empire app has the ladder.', mins: 5, cooldown: 12 * 60, fx: { mood: 2 },
+    hidden: (s, c) => {
+      const city = c.city ?? cityById(s.city);
+      return tier3Of(s).businesses.length >= MAX_BUSINESSES || !BUSINESSES.some((d) => !businessesIn(s, city.id).some((b) => b.type === d.type));
+    },
+    lines: [''],
+    run: (s, c) => {
+      const city = c.city ?? cityById(s.city);
+      const next = BUSINESSES.find((d) => !businessesIn(s, city.id).some((b) => b.type === d.type))!;
+      const price = businessBuyPrice(next.type, city);
+      const have = s.money >= price
+        ? `You have ${money(s.money)} — you could buy it today in 📱 → Empire.`
+        : `You have ${money(s.money)}; ${money(price - s.money)} to go. A few good shifts, or a promotion.`;
+      return `🏷️ “Business for sale.” Next rung here: ${next.emoji} ${next.label} for ${money(price)} in ${city.shortName} (lease ${money(businessRent(next.type, city))}/wk, staff ${money(staffWage(next.type, city))}/wk each). ${have} ${empireLadderCopy(city)}`;
     },
   }),
   A({

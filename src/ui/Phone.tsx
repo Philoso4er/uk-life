@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { BTL_DEPOSIT, BTL_RENT, CROP_BY_ID, PLOT_RENT, STATUS_ITEMS, buyStatus, cropLeft } from '../game/owning';
 import { EMERGENCY_CREDIT, UC_SEARCHES, UC_WORK_ALLOWANCE, meterDaily, ucAward } from '../game/events';
 import type { Engine, Snapshot } from '../game/engine';
-import { LEVEL_PAY, careerPerk, goalsFor, completeGoal, jobTitle, levelPay, money, nextLevelXp, shiftAvailability, weeklyBills, writeSave, type GameEvent } from '../game/economy';
+import { JOB_SKILL, LEVEL_PAY, SKILL_LABEL, careerPerk, goalsFor, completeGoal, jobTitle, levelPay, money, nextLevelXp, shiftAvailability, weeklyBills, writeSave, type GameEvent } from '../game/economy';
 import { castVote, rhythmFor, dailyTasksFor, ladderTier, leaderboard, mayorPoll, standForMayor, storyForWeek, streakMult, taskProgress, weekKeyOf } from '../game/retention';
 import { analyticsEnabled, analyticsOptedOut, setAnalyticsOptOut } from '../game/analytics';
 import { checkReminders, notifyOptedIn, notifySupported, pwa, setNotifyOptIn } from '../game/pwa';
@@ -21,7 +21,7 @@ import { Topups } from './Monetisation';
 import { LegalLinks } from './Legal';
 import { cityById } from '../game/cities';
 import { FUNDS, buyFund, fundChange, fundPrice, portfolioValue, sellFund } from '../game/investments';
-import { BUSINESSES, BUSINESS_BY_TYPE, FURNITURE, MAX_BUSINESSES, PRICE_TIERS, STAFF_WAGE, businessBuyPrice, businessForecast, businessRent, businessValue, buyBusiness, buyFurniture, fireStaff, hireStaff, rebrandBusiness, sellBusiness, setPriceTier, showcaseScore, showcaseTitle, staffNames, tier3Of } from '../game/tier3';
+import { BUSINESSES, BUSINESS_BY_TYPE, FURNITURE, MAX_BUSINESSES, PRICE_TIERS, businessBuyPrice, businessForecast, businessRent, businessValue, buyBusiness, buyFurniture, empireLadderCopy, fireStaff, hireStaff, rebrandBusiness, sellBusiness, setPriceTier, showcaseScore, showcaseTitle, staffNames, staffWage, tier3Of } from '../game/tier3';
 
 export type PhoneApp = 'home' | 'today' | 'natter' | 'messages' | 'new' | 'work' | 'bank' | 'goals' | 'me' | 'settings' | 'shop' | 'stuff' | 'empire' | `thread:${string}`;
 
@@ -779,6 +779,7 @@ function Work({ save }: { save: SaveState }) {
         <Row k="Shifts worked" v={String(save.shifts)} />
         <Row k="Career ladder" v={j.titles.join(' → ')} />
         <Row k="Pay ranks" v={LEVEL_PAY.map((p) => `×${p}`).join(' ')} />
+        <Row k="Signature skill" v={`${SKILL_LABEL[JOB_SKILL[j.id]]} — trains every shift`} />
         <Row k="Perk now" v={careerPerk(save.jobLevel)} />
         {save.jobLevel < 5 ? <Row k="Next perk" v={careerPerk(save.jobLevel + 1)} /> : null}
       </div>
@@ -1256,6 +1257,7 @@ function Empire({ engine, onEvents, toast }: { engine: Engine; onEvents: (ev: Ga
   return (
     <div className="app-pad">
       <p className="muted small">Your empire: {t3.businesses.length}/{MAX_BUSINESSES} businesses. Statements land every Monday. Walk into the venue to see your staff on shift under your sign. Balance: <b>{money(save.money)}</b></p>
+      <p className="muted small">🪜 {empireLadderCopy(city)}</p>
       {t3.businesses.map((b) => {
         const def = BUSINESS_BY_TYPE[b.type];
         const f = businessForecast(b);
@@ -1266,7 +1268,8 @@ function Empire({ engine, onEvents, toast }: { engine: Engine; onEvents: (ev: Ga
             <Row k="Reputation" v={`${Math.round(b.reputation)}/100 · ${b.weeks} week${b.weeks === 1 ? '' : 's'} trading`} />
             <Row k="Forecast" v={`takings ${money(f.gross)} − stock ${money(f.stock)} − lease ${money(f.rent)} − wages ${money(f.wages)} = ${money(f.net)}/wk`} />
             <Row k="Last week" v={b.weeks ? money(b.lastNet) : 'first statement Monday'} />
-            <Row k={`Staff (${def.staffRole})`} v={staff.length ? `${staff.join(', ')} · ${money(STAFF_WAGE)}/wk each` : 'Just you'} />
+            <Row k={`Staff (${def.staffRole})`} v={staff.length ? `${staff.join(', ')} · ${money(staffWage(b.type, cityById(b.city)))}/wk each${def.wageFactor < 1 ? ' (part-time)' : ''}` : 'Just you'} />
+            {b.staff < 3 ? <Row k="Hiring one more" v={`${businessForecast({ ...b, staff: b.staff + 1 }).net - f.net >= 0 ? '+' : ''}${money(businessForecast({ ...b, staff: b.staff + 1 }).net - f.net)}/wk forecast`} /> : null}
             <div className="item-fx">
               {PRICE_TIERS.map((pt, i) => (
                 <button key={pt.label} className={'btn ' + (b.priceTier === i ? 'btn-primary' : 'btn-ghost')} onClick={() => act(() => setPriceTier(save, b.id, i as 0 | 1 | 2))}>
@@ -1296,7 +1299,8 @@ function Empire({ engine, onEvents, toast }: { engine: Engine; onEvents: (ev: Ga
                 <div className="item-note">{def.blurb}</div>
                 <div className="item-fx">
                   <span className="fx">Lease {money(businessRent(def.type, city))}/wk</span>
-                  <span className="fx">Staff {money(STAFF_WAGE)}/wk each</span>
+                  <span className="fx">Staff {money(staffWage(def.type, city))}/wk each{def.wageFactor < 1 ? ' (part-time)' : ''}</span>
+                  {def.type === 'stall' ? <span className="fx up">Start here</span> : null}
                 </div>
               </div>
               <button className="btn btn-primary" disabled={owned || save.money < price || t3.businesses.length >= MAX_BUSINESSES} onClick={() => act((out) => buyBusiness(save, def.type, city, out))}>

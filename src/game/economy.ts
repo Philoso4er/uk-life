@@ -37,7 +37,8 @@ export const intercityFare = (fromId: string, toId: string) => (isFlight(fromId,
 export const levelPay = (s: SaveState) => LEVEL_PAY[Math.max(0, Math.min(4, s.jobLevel - 1))];
 export const nextLevelXp = (s: SaveState) => (s.jobLevel >= 5 ? null : LEVEL_XP[s.jobLevel]);
 /** Career depth: each job trains a signature skill; seniority makes shifts cheaper on needs. */
-export const JOB_SKILL: Record<string, import('./types').SkillId> = { barista:'charm', rider:'fitness', temp:'brains', bus:'graft', nurse:'charm', teacher:'brains', dj:'charm', mechanic:'graft', council:'brains', trainer:'fitness' };
+export const JOB_SKILL: Record<JobId, import('./types').SkillId> = { barista:'charm', rider:'fitness', temp:'brains', bus:'graft', nurse:'charm', teacher:'brains', dj:'charm', mechanic:'graft', council:'brains', trainer:'fitness', paramedic:'graft', postie:'fitness', chef:'graft', sparky:'brains', estate:'charm', streamer:'charm' };
+export const SKILL_LABEL: Record<import('./types').SkillId, string> = { fitness: '💪 Fitness', charm: '😏 Charm', brains: '🧠 Brains', graft: '🛠️ Graft' };
 export const careerPerk = (level: number) => level>=5?'Top of ladder: shifts cost 24% less energy/hunger, signature skill trains fast':level>=4?'Senior: shifts cost 18% less energy/hunger':level>=3?'Established: shifts cost 12% less energy/hunger':level>=2?'Settled in: shifts cost 6% less energy/hunger':'New starter: full graft, signature skill trains each shift';
 export const shiftNeedFactor = (level:number)=>1-0.06*Math.max(0,Math.min(4,level-1));
 
@@ -77,6 +78,7 @@ export function goalsFor(city: CityDef = ACTIVE_CITY): { id: GoalId; label: stri
     { id: 'rent', label: `Rent your own place (sorry, ${sofa})` },
     { id: 'quiz', label: 'Win the pub quiz' },
     { id: 'promo', label: 'Get promoted' },
+    { id: 'empire', label: 'Own a business (📱 Empire — market stall first)' },
     { id: 'rentday', label: 'Survive rent day (real Monday, 09:00)' },
   ];
 }

@@ -7,10 +7,11 @@ governor elections, stocks/crypto, casino, player businesses, 3D map.
 - 7 cities, 376 places total but only 41–59/city (Lagos Life: 188 in one
   city); 235 interiors from 26 templates; London↔Lagos share 45/45 building
   coordinates — layout cloning is the #1 reskin-feel risk. 12 personas/city.
-- 10 jobs/city (4 hand-written + 6 template careers), 5-level ladders,
+- 16 jobs/city (4 hand-written + 12 template careers; was 10 at audit), 5-level ladders,
   performance reviews, mid-shift dilemma cards (≥2/job).
 - Minigames: barista, rider delivery (in-world), office, bus, triage,
-  sequence, timing, memory (new) = 8 shells for 10 jobs.
+  sequence, timing, memory, rhythm, haggle = 10 shells for 16 jobs
+  (8 shells/10 jobs at audit).
 - 215 action defs (37 terrace doorbells), 40 event cards (16 ambient), needs (5) + moodlets,
   skills (4), relationships/favours/streaks, goals + lifetime wishes.
 - Businesses: 5 types, max 3, staff/prices/reputation/Monday P&L.
@@ -43,13 +44,24 @@ governor elections, stocks/crypto, casino, player businesses, 3D map.
   net worth/ladder.
 
 ## Prioritised roadmap (next, in order)
-1. Empire signposting: guide step + goal + "for sale" hint at venues;
-   stall-first ladder copy; staff wage city-scaling + stall staffing fix
-   (hiring currently always loses money on a stall).
+1. ✅ DONE (2026-12-23): Empire signposting — guide now ends on an Empire
+   step (stall price vs £120 start, arrow to the market), `empire` goal in
+   📱 Goals completed on first buy, "for sale" hint action at
+   market/café/shop/gym/pub showing the next rung, stall-first ladder copy
+   in the Empire app. Staff wages city-scale like takings/lease and a stall
+   hand is part-time (half wage): hiring on a stall went from −£19…−£45/wk
+   (first hire, every city) to +£22…+£31/wk, second hire +£12…+£16, third
+   ~breakeven (reputation/cover). Empire app shows the forecast delta of
+   hiring one more.
 2. Business-shift minigame reusing shells by type (café→barista etc.),
    score→reputation/till; careers↔business synergy (trainer→gym…).
-3. Careers 10→16 via templates (paramedic, postie, chef, sparky, estate
-   agent, streamer) + 2 more shells (rhythm, haggle) — breadth cheapest here.
+3. ✅ DONE (2026-12-23): Careers 10→16 via templates — paramedic (triage),
+   postie (triage: sort the round), chef (sequence: work the pass), sparky
+   (sequence: isolate & certify), estate agent (new haggle shell: negotiate
+   offers vs hidden ceilings/patience), streamer (new rhythm shell: tap
+   every beat as tempo rises). All 16 in all 7 cities (venue lists end in a
+   kind every city has), 5-rung ladders, signature skills, clock-in spots,
+   ≥2 dilemma cards each. Shells 8→10 for 16 jobs.
 4. Casino-ish floor: slots/roulette-lite at arcade/bookies with hard caps
    and responsible-play copy; keep scratchcard/acca as the UK flavour.
 5. Elections depth: mayor policies that change city prices/events for the

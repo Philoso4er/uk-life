@@ -1,5 +1,5 @@
 
-import { intercityFare, isFlight, jobTitle, levelPay, money, shiftAvailability } from '../game/economy';
+import { JOB_SKILL, SKILL_LABEL, intercityFare, isFlight, jobTitle, levelPay, money, shiftAvailability } from '../game/economy';
 import { ACTIVE_CITY, CITY_OPTIONS } from '../game/cities';
 import { journeyLabel } from '../game/worldmap';
 import type { CityDef } from '../game/city';
@@ -64,6 +64,7 @@ export function JobsList({ save, onTake, city = ACTIVE_CITY }: { save: SaveState
                   <span className="fx up">{j.id === 'rider' ? '£7–12 per drop' : `${money(j.pay)} base / ${j.hours}h shift`}</span>
                   <span className="fx down">⚡ -{j.energy}</span>
                   <span className="fx">📈 up to {j.titles[4]}</span>
+                  <span className="fx">⭐ trains {SKILL_LABEL[JOB_SKILL[j.id]]}</span>
                   {locked ? <span className="fx lock">🔒 Needs {j.unlockShifts} shift{j.unlockShifts > 1 ? 's' : ''} of experience</span> : null}
                 </div>
               </div>
@@ -74,7 +75,7 @@ export function JobsList({ save, onTake, city = ACTIVE_CITY }: { save: SaveState
           );
         })}
       </ul>
-      <p className="muted small">Shifts happen at the employer’s building. Switching jobs starts you at the bottom of the new ladder.</p>
+      <p className="muted small">Shifts happen at the employer’s building (⏰ clock-in spot inside). Switching jobs starts you at the bottom of the new ladder. Sixteen careers in every city — unlock more with shifts worked.</p>
     </>
   );
 }

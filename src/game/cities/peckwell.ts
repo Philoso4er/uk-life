@@ -248,7 +248,7 @@ export const HOMES: Record<HomeId, Home> = {
 };
 
 // ------------------------------------------------------------------ jobs + career ladders
-// Four hand-written jobs; Tier 3 template careers fill this out to ten in cities/index.ts.
+// Four hand-written jobs; Tier 3 template careers fill this out to sixteen in cities/index.ts.
 export const JOBS: Partial<Record<JobId, Job>> = {
   barista: { id: 'barista', title: 'Barista', titles: ['Barista', 'Senior Barista', 'Shift Lead', 'Assistant Manager', 'Store Manager'], employer: 'Prêt-à-Pricey', building: 'pret', pay: 52, hours: 4, unlockShifts: 0, energy: 22, hunger: 16, desc: 'Make oat flat whites for people who are "literally dying". Spell their names wrong.' },
   rider: { id: 'rider', title: 'Delivery Rider', titles: ['Delivery Rider', 'Rider (has a better bike)', 'Top Rider', 'Dispatch Lead', 'Head of Last-Mile Synergy'], employer: 'PFC Fried Chicken', building: 'pfc', pay: 0, hours: 3, unlockShifts: 0, energy: 26, hunger: 18, desc: 'Cycle chicken to doors around Peckwell. Paid per drop, plus tips if the chips are still warm.' },

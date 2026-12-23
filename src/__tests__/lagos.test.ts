@@ -68,7 +68,7 @@ describe('Lagos city def (global expansion)', () => {
     for (const st of H.stations) expect(ids.has(st.id), st.id).toBe(true);
     for (const h of Object.values(H.homes)) expect(ids.has(h.building), h.building).toBe(true);
     for (const j of Object.values(H.jobs)) expect(ids.has(j.building), j.building).toBe(true);
-    expect(Object.keys(H.jobs)).toHaveLength(10);
+    expect(Object.keys(H.jobs)).toHaveLength(16);
     for (const s of H.busStops!) expect(ids.has(s.id), s.id).toBe(true);
     expect(guideStepsFor(H).length).toBeGreaterThan(0);
     expect(H.jobs.rider.building).toBe('chickeez');

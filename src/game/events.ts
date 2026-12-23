@@ -442,6 +442,66 @@ export const SHIFT_CARDS: Record<JobId, EventDef[]> = {
       { label: 'Make an announcement', note: 'Passive-aggressive', apply: () => '“Whoever left the weights…” Nobody moved. The weights remain. You re-racked them anyway.' },
     ] },
   ],
+  paramedic: [
+    { id: 'spara_fine', emoji: '🚑', kicker: 'Mid-shift', title: '“I’m fine, honestly”', text: () => 'A man who has just fallen off a ladder insists he is fine. He is holding his wrist at an angle wrists do not do.', choices: [
+      { label: '“Humour me. Hospital.”', note: 'Kind, firm', apply: (s, _o, m) => { applyFx(s, { social: 6 }); m.mult += 0.05; return 'X-ray: broken. He sent a card. “You were right.” Framed in the crew room. +5% pay.'; } },
+      { label: 'Take his word for it', note: 'Risky', apply: (_s, _o, m) => { if (chance(0.5)) return 'He was, against all odds, fine. The wrist was a party trick.'; m.mult -= 0.1; return { text: 'He rang back an hour later. From A&E. Paperwork ensued. -10% pay.', tone: 'bad' }; } },
+    ] },
+    { id: 'spara_tea', emoji: '🫖', kicker: 'Mid-shift', title: 'The crew room kettle', text: () => 'Twelve hours, nine jobs, and the kettle has finally given up. The station is in mourning.', choices: [
+      { label: 'Emergency kettle run (£15)', note: 'Morale is clinical', apply: (s, _o, m) => { pay(s, 15); applyFx(s, { social: 10, mood: 5 }); m.bonus += 5; return 'You returned with a kettle and biscuits. The crew would follow you anywhere. (+£5 in the whip-round.)'; } },
+      { label: 'Cold squash. Like animals.', note: 'Save the money', apply: (s) => { applyFx(s, { mood: -3 }); return 'You drank cold squash at 3am and questioned every life choice that led here.'; } },
+    ] },
+  ],
+  postie: [
+    { id: 'spost_dog', emoji: '🐕', kicker: 'Mid-shift', title: 'Number 42’s dog', text: () => 'The dog at number 42 has learned the sound of your trolley. It is waiting. It has brought a friend.', choices: [
+      { label: 'Biscuit diplomacy', note: 'You carry treats now', apply: (s, _o, m) => { applyFx(s, { mood: 8, social: 6 }); m.bonus += 2; return 'Two biscuits, two best friends. The owner left a fiver at Christmas. (+£2 of it, early.)'; } },
+      { label: 'Post and leg it', note: 'Cardio', apply: (s) => { gainSkill(s, 'fitness', 0.15); return 'You posted through the flap at a dead sprint. Personal best. The dogs respect the effort.'; } },
+    ] },
+    { id: 'spost_rain', emoji: '🌧️', kicker: 'Mid-shift', title: 'Shorts weather?', text: () => 'It is February. It is raining sideways. The old hands are all in shorts, watching you decide.', choices: [
+      { label: 'Shorts. Obviously.', note: 'Postie law', apply: (s, _o, m) => { applyFx(s, { warmth: -6, mood: 4 }); m.mult += 0.05; return 'Legs numb, honour intact. You finished the round early. +5% pay.'; } },
+      { label: 'Waterproof trousers', note: 'Cowardice (warm)', apply: (s) => { applyFx(s, { warmth: 6 }); return 'Warm, dry, and gently mocked at every gate. “Soft southern postie.” You live here.'; } },
+    ] },
+  ],
+  chef: [
+    { id: 'schef_ticket', emoji: '🧾', kicker: 'Mid-shift', title: 'Table nine, again', text: () => 'Table nine has sent back the risotto. “Too risotto-y.” The head chef is looking at you. The ticket machine is looking at you.', choices: [
+      { label: 'Remake it, extra parmesan', note: 'Professional', apply: (_s, _o, m) => { m.mult += 0.05; return 'They loved it. It was the same risotto with more cheese. It is always more cheese. +5% pay.'; } },
+      { label: 'Send it back out as-is', note: 'Chef’s kiss, chef’s risk', apply: (_s, _o, m) => { if (chance(0.5)) { m.bonus += 4; return '“Perfect now.” Nothing had changed. You say nothing. +£4 tip.'; } m.mult -= 0.1; return { text: 'They knew. They always know. One star: “risotto-y”. -10% pay.', tone: 'bad' }; } },
+    ] },
+    { id: 'schef_staff', emoji: '🍝', kicker: 'Mid-shift', title: 'Staff food o’clock', text: () => 'Service is done. There is leftover pasta, a heel of bread, and a kitchen full of people who have not sat down in six hours.', choices: [
+      { label: 'Cook for the team', note: 'Kitchen family', apply: (s, _o, m) => { applyFx(s, { social: 10, hunger: 20 }); m.bonus += 3; return 'You fed everyone from leftovers like a magician. Someone washed up without being asked. (+£3 whip.)'; } },
+      { label: 'Eat standing up, alone', note: 'Classic chef', apply: (s) => { applyFx(s, { hunger: 25, energy: -4 }); return 'Pasta over the bin, in silence, in ninety seconds. Fine dining.'; } },
+    ] },
+  ],
+  sparky: [
+    { id: 'sspark_quick', emoji: '⚡', kicker: 'Mid-shift', title: '“It’s just a quick job”', text: () => 'The customer said “quick job” four times. Behind the consumer unit is wiring from three different decades, one of them Victorian.', choices: [
+      { label: 'Quote it properly, in writing', note: 'Professional', apply: (s, _o, m) => { gainSkill(s, 'brains', 0.15); m.mult += 0.05; return 'They winced, then signed. “At least you’re honest.” Two days’ work, booked. +5% pay.'; } },
+      { label: '“Yeah, quick job” (lie)', note: 'Regret, scheduled', apply: (s) => { applyFx(s, { energy: -8, mood: -3 }); return 'Six hours later you emerged from the loft covered in dust and history. It was not a quick job.'; } },
+    ] },
+    { id: 'sspark_tea', emoji: '🫖', kicker: 'Mid-shift', title: 'Tea, but make it a test', text: () => 'The customer makes you tea in a mug that says WORLD’S OKAYEST ELECTRICIAN. It has been kept for you. Specially.', choices: [
+      { label: 'Drink it. Honour the mug.', note: 'Diplomacy', apply: (s, _o, m) => { applyFx(s, { social: 8, warmth: 6 }); m.bonus += 5; return 'Best tea on the street, and a fiver “for your trouble” when you left. The mug stays ready for next time.'; } },
+      { label: '“I’m fine, thanks”', note: 'Suspicious', apply: () => 'They looked hurt. The mug went back in the cupboard. Somewhere, a fuse blew in sympathy.' },
+    ] },
+  ],
+  estate: [
+    { id: 'sestate_spacious', emoji: '🏠', kicker: 'Mid-shift', title: '“Deceptively spacious”', text: () => 'The second bedroom fits a bed OR a door opening, not both. The viewer is measuring it with their arms. The vendor is watching you.', choices: [
+      { label: '“Cosy. Very London.”', note: 'Straight face', apply: (_s, _o, m) => { m.bonus += 6; return 'They offered over asking. “Cosy” did a lot of heavy lifting. +£6 commission.'; } },
+      { label: 'Tell the truth about the room', note: 'Radical honesty', apply: (s) => { applyFx(s, { mood: 5, social: 4 }); gainSkill(s, 'charm', 0.1); return '“It’s a box room, love.” They laughed, bought the bigger place down the road — through you.'; } },
+    ] },
+    { id: 'sestate_chain', emoji: '⛓️', kicker: 'Mid-shift', title: 'The chain has collapsed', text: () => 'Four houses, one buyer at the bottom has pulled out, and everyone is ringing you at once. It is 9:04am.', choices: [
+      { label: 'Ring round, rebuild it', note: 'Chain whisperer', apply: (s, _o, m) => { applyFx(s, { energy: -6 }); m.mult += 0.1; return 'By lunch the chain lived again. Four families think you are a wizard. +10% pay.'; } },
+      { label: 'Let it go, relist Monday', note: 'Accept fate', apply: (s) => { applyFx(s, { mood: -4 }); return 'Monday came. The vendor had gone with the agent across the road. The one with the shiny suits.'; } },
+    ] },
+  ],
+  streamer: [
+    { id: 'sstream_raid', emoji: '🎙️', kicker: 'Mid-shift', title: 'A raid is landing', text: () => 'Chat is screaming. A bigger streamer has raided you with 400 people and you are mid-sentence about bins.', choices: [
+      { label: 'Welcome them like family', note: 'Hype it', apply: (s, _o, m) => { applyFx(s, { social: 12, mood: 8 }); m.bonus += 8; return 'Half of them stayed. Someone donated “for the bins content”. +£8. You are, briefly, famous.'; } },
+      { label: 'Panic and end stream', note: 'Protect the peace', apply: (s) => { applyFx(s, { mood: -4 }); return 'You ended the stream to 400 confused raiders. Chat will never let this go. Ever.'; } },
+    ] },
+    { id: 'sstream_dono', emoji: '💸', kicker: 'Mid-shift', title: '“Say my name”', text: () => 'A £20 donation lands with a username you cannot pronounce and a message that is just “say it”. Chat is chanting.', choices: [
+      { label: 'Attempt it, bravely', note: 'Commit', apply: (_s, _o, m) => { m.bonus += 5; return 'You butchered it beautifully. It is now a channel emote. +£5 more in copycat donos.'; } },
+      { label: '“Thanks, legend”', note: 'Safe', apply: (s) => { applyFx(s, { mood: 2 }); return '“Legend” accepted. Chat moved on to arguing about tea. Normal service resumed.'; } },
+    ] },
+  ],
 };
 
 // ------------------------------------------------------------------ resolving

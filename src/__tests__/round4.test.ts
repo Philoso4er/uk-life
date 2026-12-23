@@ -116,7 +116,7 @@ describe('coming back after days away', () => {
 });
 
 describe('first-session guide', () => {
-  it('walks a new player through six goals, then finishes once', () => {
+  it('walks a new player through seven goals (empire last), then finishes once', () => {
     const s = newSave('New', randomAvatar());
     expect(guideStep(s)).toBe(0);
     expect(GUIDE_STEPS[0].place(s)).toBe('crumbs');
@@ -131,6 +131,10 @@ describe('first-session guide', () => {
     s.goals.dm = true;
     expect(GUIDE_STEPS[guideStep(s)].place(s)).toBe('pub');
     s.goals.pint = true;
+    expect(guideStep(s)).toBe(6); // depth audit #1: empire signposted before the guide lets go
+    expect(GUIDE_STEPS[6].text(s)).toMatch(/Empire/);
+    expect(GUIDE_STEPS[6].text(s)).toMatch(/£120/);
+    s.goals.empire = true;
     expect(guideFinished(s)).toBe(true);
     expect(guideFinished(s)).toBe(false);
     expect(guideStep(s)).toBe(-1);

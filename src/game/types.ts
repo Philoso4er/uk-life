@@ -24,9 +24,9 @@ export interface Avatar {
 
 export type Facing = 'down' | 'up' | 'left' | 'right';
 
-export type JobId = 'barista' | 'rider' | 'temp' | 'bus' | 'nurse' | 'teacher' | 'dj' | 'mechanic' | 'council' | 'trainer';
+export type JobId = 'barista' | 'rider' | 'temp' | 'bus' | 'nurse' | 'teacher' | 'dj' | 'mechanic' | 'council' | 'trainer' | 'paramedic' | 'postie' | 'chef' | 'sparky' | 'estate' | 'streamer';
 export type HomeId = 'sofa' | 'flatshare' | 'studio' | 'onebed';
-export type GoalId = 'job' | 'shift' | 'sausage' | 'tube' | 'rent' | 'rentday' | 'pint' | 'chat' | 'ducks' | 'dm' | 'quiz' | 'promo' | 'parmo';
+export type GoalId = 'job' | 'shift' | 'sausage' | 'tube' | 'rent' | 'rentday' | 'pint' | 'chat' | 'ducks' | 'dm' | 'quiz' | 'promo' | 'parmo' | 'empire';
 export type NeedId = 'hunger' | 'energy' | 'social' | 'hygiene' | 'warmth';
 export type SkillId = 'fitness' | 'charm' | 'brains' | 'graft';
 

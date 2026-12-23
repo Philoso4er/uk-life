@@ -1,4 +1,5 @@
-// Tier 3 careers via templates (quality plan #15): six more jobs, 4 -> 10,
+// Careers via templates (quality plan #15, depth audit #3): 4 hand-written
+// jobs -> 16, without hand-writing them into every city def.
 // without hand-writing them into every city def. Each template names the
 // venue kinds it can work from; the employer is the first matching building
 // in that city, pay scales with the city's rent scale. Pure data + resolver:
@@ -6,7 +7,7 @@
 import { venueOf, type CityDef, type Job, type VenueKind } from './city';
 import type { JobId } from './types';
 
-export type CareerId = Extract<JobId, 'nurse' | 'teacher' | 'dj' | 'mechanic' | 'council' | 'trainer'>;
+export type CareerId = Extract<JobId, 'nurse' | 'teacher' | 'dj' | 'mechanic' | 'council' | 'trainer' | 'paramedic' | 'postie' | 'chef' | 'sparky' | 'estate' | 'streamer'>;
 
 export interface CareerTemplate {
   id: CareerId;
@@ -24,7 +25,7 @@ export interface CareerTemplate {
   hunger: number;
   desc: string;
   /** which minigame shell the shift uses */
-  game: 'triage' | 'sequence' | 'timing' | 'memory';
+  game: 'triage' | 'sequence' | 'timing' | 'memory' | 'rhythm' | 'haggle';
   emoji: string;
 }
 
@@ -79,6 +80,54 @@ export const CAREERS: CareerTemplate[] = [
     pay: 60, hours: 4, unlockShifts: 3, energy: 32, hunger: 20,
     desc: 'Count reps out loud, spot the bench, pretend January will last forever.',
   },
+  {
+    id: 'paramedic', title: 'Paramedic', emoji: '🚑', game: 'triage',
+    titles: ['Ambulance Care Assistant', 'Paramedic', 'Senior Paramedic', 'Clinical Team Leader', 'Consultant Paramedic'],
+    venues: ['uni', 'office', 'library'],
+    employer: (_b, city) => `${city.shortName} Ambulance-ish`,
+    pay: 78, hours: 6, unlockShifts: 8, energy: 32, hunger: 20,
+    desc: 'Blues and twos, strong tea, and knowing which “I’m fine” means hospital. Now.',
+  },
+  {
+    id: 'postie', title: 'Postie', emoji: '📮', game: 'triage',
+    titles: ['Casual Postie', 'Postie', 'Round Veteran', 'Delivery Office Lead', 'Postmaster-ish'],
+    venues: ['office', 'cornershop', 'jobcentre'],
+    employer: (_b, city) => `${city.shortName} Sorting Office-ish`,
+    pay: 56, hours: 5, unlockShifts: 2, energy: 30, hunger: 18,
+    desc: 'Shorts in all weathers. Every dog on the round has opinions about you.',
+  },
+  {
+    id: 'chef', title: 'Chef', emoji: '👨‍🍳', game: 'sequence',
+    titles: ['Kitchen Porter', 'Commis Chef', 'Chef de Partie', 'Sous Chef', 'Head Chef'],
+    venues: ['takeaway', 'chicken', 'cafe', 'pub'],
+    employer: (b) => short(b),
+    pay: 64, hours: 6, unlockShifts: 5, energy: 30, hunger: 12,
+    desc: 'Tickets, timers, and “where’s table nine?!” shouted with love. Mostly love.',
+  },
+  {
+    id: 'sparky', title: 'Sparky', emoji: '⚡', game: 'sequence',
+    titles: ['Sparky’s Mate', 'Electrician', 'Approved Electrician', 'Contracts Manager', 'Runs The Firm'],
+    venues: ['office', 'busgarage'],
+    employer: (_b, city) => `${city.shortName} Electrical-ish`,
+    pay: 76, hours: 6, unlockShifts: 7, energy: 28, hunger: 20,
+    desc: '“It’s just a quick job.” It is never just a quick job. Isolate, test, certify.',
+  },
+  {
+    id: 'estate', title: 'Estate Agent', emoji: '🏠', game: 'haggle',
+    titles: ['Viewing Assistant', 'Negotiator', 'Senior Negotiator', 'Branch Manager', 'Area Director-ish'],
+    venues: ['lettings', 'office'],
+    employer: (b) => short(b),
+    pay: 62, hours: 5, unlockShifts: 6, energy: 22, hunger: 16,
+    desc: '“Deceptively spacious.” “In need of modernisation.” You say both with a straight face.',
+  },
+  {
+    id: 'streamer', title: 'Streamer', emoji: '🎙️', game: 'rhythm',
+    titles: ['Zero-Viewer Andy', 'Affiliate-ish', 'Partner-ish', 'Full-Time Streamer', 'Verified Menace'],
+    venues: ['records', 'gig', 'cafe', 'library'],
+    employer: (b, city) => `Live from ${short(b)}, ${city.shortName}`,
+    pay: 52, hours: 4, unlockShifts: 3, energy: 24, hunger: 14,
+    desc: 'Chat is moving, the raid is landing, and somebody just donated a fiver to say “hi”.',
+  },
 ];
 
 export const CAREER_BY_ID: Record<CareerId, CareerTemplate> = Object.fromEntries(CAREERS.map((c) => [c.id, c])) as Record<CareerId, CareerTemplate>;
@@ -106,7 +155,9 @@ export function careerJob(city: CityDef, tpl: CareerTemplate): Job | null {
 }
 
 /**
- * Fill a city def's four hand-written jobs out to ten with the templates.
+ * Fill a city def's four hand-written jobs out to sixteen with the templates.
+ * Every template's venue list ends in a kind every city has (library / cafe /
+ * office / lettings…), so all sixteen careers exist in all seven cities.
  * Returns a new def (the hand-written four keep identity/pay/buildings).
  */
 export function withCareers(city: CityDef): CityDef {

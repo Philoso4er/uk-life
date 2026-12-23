@@ -12,8 +12,8 @@ import { LONDON as LONDON_RAW } from './london';
 import { LAGOS as LAGOS_RAW } from './lagos';
 import { withCareers } from '../careers';
 
-// Tier 3: each def hand-writes four jobs; template careers (nurse, teacher,
-// DJ, mechanic, council, trainer) resolve against local venues to make ten.
+// Each def hand-writes four jobs; template careers (nurse … streamer, see
+// careers.ts) resolve against local venues to make sixteen in every city.
 export const PECKWELL = withCareers(PECKWELL_RAW);
 export const MIDDLESBROUGH = withCareers(MIDDLESBROUGH_RAW);
 export const MANCHESTER = withCareers(MANCHESTER_RAW);

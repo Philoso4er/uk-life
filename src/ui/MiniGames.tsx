@@ -318,9 +318,11 @@ export function BusGame({ onDone, paused = false, city = ACTIVE_CITY }: { onDone
   );
 }
 
-// ------------------------------------------------------------------ Tier 3 career shells
-// Template careers reuse three shells: triage (sort into 3 buckets),
-// sequence (tap steps in order) and timing (stop on the beat/marker).
+// ------------------------------------------------------------------ career shells
+// Template careers reuse shells: triage (sort into 3 buckets), sequence
+// (tap steps in order), timing (stop on the marker), memory, plus rhythm
+// (tap every beat, streamer) and haggle (negotiate offers, estate agent)
+// added with careers 10 -> 16 (depth audit #3).
 import type { CareerId } from '../game/careers';
 
 interface TriageItem { from: string; subject: string; answer: 0 | 1 | 2 }
@@ -380,6 +382,42 @@ const TRIAGE: Partial<Record<CareerId, TriageCfg>> = {
     good: 'Inbox zero-ish. The council tax payers salute you.',
     bad: 'Email 403 has arrived. In all caps.',
   },
+  paramedic: {
+    title: '🚑 Paramedic shift · 999 triage',
+    buckets: ['🚨 Blue lights', '🩹 Treat here', '🫖 Tea & advice'],
+    rules: ['Blue lights: chest pain, stroke signs, can’t breathe', 'Treat here: sprains, cuts, fevers', 'Tea & advice: colds, hiccups, “just checking”'],
+    items: [
+      { from: '999 call', subject: 'Chest pain, grey and sweaty', answer: 0 },
+      { from: '999 call', subject: 'Face drooping, speech slurred', answer: 0 },
+      { from: '999 call', subject: 'Can’t breathe, lips blue', answer: 0 },
+      { from: '999 call', subject: 'Fell off a ladder, wrist bent wrong', answer: 1 },
+      { from: '999 call', subject: 'Cut hand on a tin lid, bleeding slowed', answer: 1 },
+      { from: '999 call', subject: 'Fever and shivering, alert and chatting', answer: 1 },
+      { from: '999 call', subject: 'Hiccups since Tuesday', answer: 2 },
+      { from: '999 call', subject: '“Just checking” (a cold)', answer: 2 },
+      { from: '999 call', subject: 'Splinter. Tiny. Historic.', answer: 2 },
+    ],
+    good: 'Control called you “a safe pair of hands”. Highest honour.',
+    bad: 'Control is doing the voice. The disappointed one.',
+  },
+  postie: {
+    title: '📮 Postie shift · sort the round',
+    buckets: ['🏠 Acacia Ave', '🏘️ Coronation St-ish', '🏢 Station Road'],
+    rules: ['Acacia Ave: numbers 1–40, the dog at 42 is a liar', 'Coronation St-ish: terraces, red doors', 'Station Road: flats, buzzers, parcels'],
+    items: [
+      { from: 'Envelope', subject: '14 Acacia Ave — birthday card, glitter risk', answer: 0 },
+      { from: 'Parcel', subject: '3 Acacia Ave — “fragile” (it rattles)', answer: 0 },
+      { from: 'Envelope', subject: '39 Acacia Ave — brown envelope, sorry', answer: 0 },
+      { from: 'Envelope', subject: '7 Coronation St-ish — red door', answer: 1 },
+      { from: 'Parcel', subject: '22 Coronation St-ish — heavy, books?', answer: 1 },
+      { from: 'Envelope', subject: '1 Coronation St-ish — “do not bend” (bent)', answer: 1 },
+      { from: 'Parcel', subject: 'Flat 4, Station Road — buzzer roulette', answer: 2 },
+      { from: 'Envelope', subject: 'Flat 9, Station Road — takeaway menus', answer: 2 },
+      { from: 'Parcel', subject: 'Flat 2, Station Road — “leave with neighbour”', answer: 2 },
+    ],
+    good: 'Round sorted before the kettle boiled. Old hands nod.',
+    bad: 'Mrs Patel got Mr Patel’s post. Again. Awkward.',
+  },
 };
 
 export function TriageGame({ job, onDone, paused = false }: { job: CareerId; onDone: (score: number, summary: string) => void; paused?: boolean }) {
@@ -438,7 +476,7 @@ export function TriageGame({ job, onDone, paused = false }: { job: CareerId; onD
   );
 }
 
-interface SeqCfg { title: string; parts: { id: string; label: string; icon: string }[]; jobs: { name: string; steps: string[] }[]; done: string }
+interface SeqCfg { title: string; parts: { id: string; label: string; icon: string }[]; jobs: { name: string; steps: string[] }[]; done: string; cheer: string }
 const SEQUENCE: Partial<Record<CareerId, SeqCfg>> = {
   mechanic: {
     title: '🔧 Mechanic shift · workshop',
@@ -459,6 +497,49 @@ const SEQUENCE: Partial<Record<CareerId, SeqCfg>> = {
       { name: 'Oil change', steps: ['lift', 'oil', 'filter', 'tea'] },
     ],
     done: 'cars fixed',
+    cheer: 'Customer: “Feels like a new car.”',
+  },
+  chef: {
+    title: '👨‍🍳 Chef shift · work the pass',
+    parts: [
+      { id: 'pan', label: 'Pan on', icon: '🍳' },
+      { id: 'season', label: 'Season', icon: '🧂' },
+      { id: 'sear', label: 'Sear it', icon: '🔥' },
+      { id: 'sauce', label: 'Sauce', icon: '🥣' },
+      { id: 'plate', label: 'Plate up', icon: '🍽️' },
+      { id: 'garnish', label: 'Garnish', icon: '🌿' },
+      { id: 'wipe', label: 'Wipe rim', icon: '🧽' },
+      { id: 'pass', label: 'To the pass', icon: '🛎️' },
+    ],
+    jobs: [
+      { name: 'Table 9: steak, medium rare', steps: ['pan', 'season', 'sear', 'plate', 'pass'] },
+      { name: 'Table 4: risotto (extra cheese)', steps: ['pan', 'sauce', 'season', 'plate', 'garnish', 'pass'] },
+      { name: 'Table 12: chef’s special', steps: ['season', 'sear', 'sauce', 'plate', 'wipe', 'pass'] },
+      { name: 'Staff food: leftovers, magic', steps: ['pan', 'sauce', 'plate', 'pass'] },
+    ],
+    done: 'tickets cleared',
+    cheer: '“Service!” Nobody sent it back.',
+  },
+  sparky: {
+    title: '⚡ Sparky shift · isolate & certify',
+    parts: [
+      { id: 'isolate', label: 'Isolate', icon: '🔌' },
+      { id: 'test', label: 'Test dead', icon: '🧪' },
+      { id: 'strip', label: 'Strip cable', icon: '✂️' },
+      { id: 'wire', label: 'Wire it', icon: '🔀' },
+      { id: 'earth', label: 'Earth it', icon: '🌍' },
+      { id: 'board', label: 'Consumer unit', icon: '🎛️' },
+      { id: 'cert', label: 'Certify', icon: '📋' },
+      { id: 'tea', label: 'Tea', icon: '🫖' },
+    ],
+    jobs: [
+      { name: 'New socket, kitchen', steps: ['isolate', 'test', 'strip', 'wire', 'earth', 'cert'] },
+      { name: 'Consumer unit swap', steps: ['isolate', 'test', 'board', 'earth', 'cert', 'tea'] },
+      { name: '“Quick job” (not quick)', steps: ['isolate', 'test', 'strip', 'wire', 'cert'] },
+      { name: 'Fault find: tripping RCD', steps: ['test', 'isolate', 'wire', 'board', 'cert'] },
+    ],
+    done: 'jobs certified',
+    cheer: 'Signed off. Tea earned.',
   },
 };
 
@@ -483,7 +564,7 @@ export function SequenceGame({ job, onDone, paused = false }: { job: CareerId; o
       if (progress + 1 >= order.steps.length) {
         servedRef.current += 1;
         setServed(servedRef.current);
-        setMsg(`${order.name} done ✓ Customer: “Feels like a new car.”`);
+        setMsg(`${order.name} done ✓ ${cfg.cheer}`);
         setOrder(cfg.jobs[Math.floor(Math.random() * cfg.jobs.length)]);
         setProgress(0);
       } else setProgress(progress + 1);
@@ -654,6 +735,168 @@ export function MemoryGame({ onDone, paused = false }: { onDone: (score: number,
       )}
       <p className="mg-msg">{msg}</p>
       <div className="mg-foot">✓ {right}</div>
+    </div>
+  );
+}
+
+// Streamer shell (depth audit #3): rhythm — the hype marker sweeps to the
+// beat, faster every round; tap HYPE as it crosses the zone, every beat.
+// Unlike TimingGame's one-shot rounds, the sweep never resets: miss a beat
+// and the next one is already coming, like chat.
+export function RhythmGame({ onDone, paused = false }: { onDone: (score: number, summary: string) => void; paused?: boolean }) {
+  const BEATS = 10;
+  const ZONE = 0.8; // phase the marker should be tapped at
+  const [beat, setBeat] = useState(0);
+  const [pos, setPos] = useState(0);
+  const [msg, setMsg] = useState('Tap 🎙️ HYPE on every beat, as the marker crosses the zone. Chat is watching.');
+  const scores = useRef<number[]>([]);
+  const phaseRef = useRef(0);
+  const tappedRef = useRef(false);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const doneRef = useRef(false);
+  const finish = useCallback(() => {
+    if (doneRef.current) return;
+    doneRef.current = true;
+    const avg = scores.current.reduce((a, b) => a + b, 0) / BEATS;
+    onDone(avg, `${scores.current.filter((x) => x > 0.5).length}/${BEATS} beats nailed. ${avg > 0.75 ? 'Chat clipped it. Twice.' : avg > 0.45 ? 'Chat stayed. Mostly.' : 'Chat has gone to make tea.'}`);
+  }, [onDone]);
+  useEffect(() => {
+    let raf = 0;
+    let last = performance.now();
+    const step = (nowMs: number) => {
+      const dt = pausedRef.current ? 0 : (nowMs - last) / 1000;
+      last = nowMs;
+      const tempo = 0.55 + scores.current.length * 0.06; // beats per second, rising
+      phaseRef.current += tempo * dt;
+      if (phaseRef.current >= 1) {
+        phaseRef.current -= 1;
+        if (!tappedRef.current) {
+          scores.current.push(0);
+          setMsg('Missed that beat — chat noticed. Next one’s coming.');
+          setBeat(scores.current.length);
+          if (scores.current.length >= BEATS) { finish(); return; }
+        }
+        tappedRef.current = false;
+      }
+      setPos(phaseRef.current);
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [finish]);
+  const hit = () => {
+    if (pausedRef.current || tappedRef.current || doneRef.current) return;
+    tappedRef.current = true;
+    const err = Math.abs(phaseRef.current - ZONE);
+    const s = Math.max(0, 1 - err / 0.18);
+    scores.current.push(s);
+    setBeat(scores.current.length);
+    setMsg(s > 0.85 ? 'PERFECT. Chat is feral. 🔥' : s > 0.5 ? 'On beat. Chat approves.' : s > 0 ? 'Off-beat, but committed.' : 'That was not the beat. At all.');
+    if (scores.current.length >= BEATS) finish();
+  };
+  return (
+    <div className="minigame">
+      <div className="mg-head">
+        <h3>🎙️ Streamer shift · ride the hype</h3>
+        <div className="mg-pill">{Math.min(beat + 1, BEATS)}/{BEATS}</div>
+      </div>
+      <div className="mg-road">
+        <div className="mg-stop" style={{ left: `${ZONE * 100}%` }}>
+          <div className="mg-stop-flag"><b>THE BEAT</b></div>
+          <div className="mg-stop-zone" />
+        </div>
+        <div className="mg-bus" style={{ left: `calc(${pos * 100}% - 70px)` }}>
+          <div className="mg-bus-top">🎙️ LIVE</div>
+          <div className="mg-bus-door" />
+        </div>
+      </div>
+      <p className="mg-msg">{msg}</p>
+      <button className="mg-btn stop" onClick={hit}>🎙️ HYPE</button>
+    </div>
+  );
+}
+
+// Estate-agent shell (depth audit #3): haggle — five buyers, each with a
+// hidden ceiling and limited patience. Counter for more, accept to bank it,
+// or push your luck and watch them walk to the agent across the road.
+interface Buyer { name: string; place: string; asking: number; offer: number; ceiling: number; patience: number }
+const BUYER_NAMES: [string, string][] = [
+  ['First-time buyers', 'the cosy two-bed'], ['A landlord', 'the “deceptively spacious” flat'],
+  ['Downsizers', 'the bungalow by the park'], ['A young family', 'the terrace with the yard'],
+  ['An investor-ish type', 'the flat above the shops'], ['Relocating couple', 'the semi near the station'],
+];
+const newBuyer = (used: number[]): Buyer => {
+  let i = Math.floor(Math.random() * BUYER_NAMES.length);
+  while (used.includes(i)) i = (i + 1) % BUYER_NAMES.length;
+  used.push(i);
+  const asking = Math.round((120 + Math.random() * 280)) * 1000;
+  return {
+    name: BUYER_NAMES[i][0], place: BUYER_NAMES[i][1], asking,
+    offer: Math.round(asking * (0.84 + Math.random() * 0.08) / 1000) * 1000,
+    ceiling: asking * (0.94 + Math.random() * 0.09),
+    patience: 3,
+  };
+};
+export function HaggleGame({ onDone, paused = false }: { onDone: (score: number, summary: string) => void; paused?: boolean }) {
+  const TOTAL = 5;
+  const usedRef = useRef<number[]>([]);
+  const [buyer, setBuyer] = useState<Buyer>(() => newBuyer(usedRef.current));
+  const [round, setRound] = useState(0);
+  const [msg, setMsg] = useState('They’ve made an offer. Accept, counter, or hold firm — but patience runs out.');
+  const scores = useRef<number[]>([]);
+  const doneRef = useRef(false);
+  const k = (n: number) => `£${Math.round(n / 1000)}k`;
+  const settle = (score: number, text: string) => {
+    scores.current.push(score);
+    if (scores.current.length >= TOTAL) {
+      if (doneRef.current) return;
+      doneRef.current = true;
+      const avg = scores.current.reduce((a, b) => a + b, 0) / TOTAL;
+      onDone(Math.min(1, avg), `${text} Shift done: ${scores.current.filter((x) => x > 0.8).length}/${TOTAL} sales near asking. ${avg > 0.8 ? 'Branch manager material. Shiny suit pending.' : avg > 0.5 ? 'Solid negotiating. The vendor is “pleased-ish”.' : 'The agent across the road sends their regards.'}`);
+      return;
+    }
+    setRound(scores.current.length);
+    setBuyer(newBuyer(usedRef.current));
+    setMsg(text);
+  };
+  const accept = () => {
+    if (paused) return;
+    settle(Math.min(1.05, buyer.offer / buyer.asking), `SOLD ${buyer.place} for ${k(buyer.offer)} (asking ${k(buyer.asking)}).`);
+  };
+  const counter = (push: number) => {
+    if (paused) return;
+    const ask = Math.round(buyer.offer * (1 + push) / 1000) * 1000;
+    if (ask <= buyer.ceiling) {
+      settle(Math.min(1.05, ask / buyer.asking), `They accepted ${k(ask)} for ${buyer.place}! Handshakes all round.`);
+      return;
+    }
+    const patience = buyer.patience - 1;
+    if (patience <= 0) {
+      settle(0.25, `They walked. ${buyer.place} is back on the market and the vendor is ringing you.`);
+      return;
+    }
+    const raised = Math.round((buyer.offer + (buyer.ceiling - buyer.offer) * 0.5) / 1000) * 1000;
+    setBuyer({ ...buyer, offer: Math.max(raised, buyer.offer + 1000), patience });
+    setMsg(`“${k(ask)}? Bit steep…” They’ve come up to ${k(Math.max(raised, buyer.offer + 1000))}. Patience: ${'😐'.repeat(patience)}`);
+  };
+  return (
+    <div className="minigame">
+      <div className="mg-head">
+        <h3>🏠 Estate agent shift · negotiate</h3>
+        <div className="mg-pill">{round + 1}/{TOTAL}</div>
+      </div>
+      <div className="mg-email">
+        <div className="mg-email-from">{buyer.name} · {buyer.place}</div>
+        <div className="mg-email-subject">Asking {k(buyer.asking)} · their offer {k(buyer.offer)} · patience {'😐'.repeat(buyer.patience)}</div>
+      </div>
+      <p className="mg-msg">{msg}</p>
+      <div className="mg-row">
+        <button className="mg-btn wide" onClick={accept}>🤝 Accept {k(buyer.offer)}</button>
+        <button className="mg-btn wide" onClick={() => counter(0.03)}>Counter +3%</button>
+        <button className="mg-btn wide" onClick={() => counter(0.07)}>Hold firm +7%</button>
+      </div>
+      <div className="mg-foot">Push too far and they walk. Bank it and move on.</div>
     </div>
   );
 }

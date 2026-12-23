@@ -16,11 +16,11 @@ import { sanitizePlayer } from '../net/types';
 const fresh = () => newSave('Tier3', randomAvatar());
 const out: GameEvent[] = [];
 
-describe('template careers 4 -> 10', () => {
-  it('every city has ten jobs pointing at real buildings', () => {
+describe('template careers 4 -> 16', () => {
+  it('every city has sixteen jobs pointing at real buildings', () => {
     for (const city of CITIES) {
       const jobs = Object.values(city.jobs);
-      expect(jobs, city.id).toHaveLength(10);
+      expect(jobs, city.id).toHaveLength(16);
       const ids = new Set(city.buildings.map((b) => b.id));
       for (const j of jobs) {
         expect(ids.has(j.building), `${city.id} ${j.id} -> ${j.building}`).toBe(true);

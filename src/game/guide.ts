@@ -1,6 +1,7 @@
 // First-session guide: walks a brand-new player through the first three goals, then gets out of the way.
-import type { CityDef } from './city';
+import { venueOf, type CityDef } from './city';
 import { ACTIVE_CITY, cityById } from './cities';
+import { businessBuyPrice } from './tier3';
 import type { GoalId, SaveState } from './types';
 
 export interface GuideStep {
@@ -51,6 +52,15 @@ export function guideStepsFor(city: CityDef = ACTIVE_CITY): GuideStep[] {
     title: 'First evening',
     text: () => `End day one properly: a pint at ${pubName} (£${city.economy.pint.toFixed(2)} — local prices). Skint? Skip — the guide forgives.`,
     place: () => pub,
+  },
+  {
+    // The long game, signposted before the guide lets go: Empire used to be
+    // phone-only with no pointer from the world. Skipping is fine — the
+    // goal stays in 📱 Goals until you actually buy in.
+    goal: 'empire',
+    title: 'Build your empire 🏪',
+    text: () => `Long game: own the place. Open 📱 Empire — a market stall in ${city.shortName} is £${businessBuyPrice('stall', city)} and you started with £120, so shifts first, stall next, café/pub after. “For sale” signs at the market, café and pub show the ladder in-world. Skip the guide whenever; this goal waits in 📱 Goals.`,
+    place: () => city.buildings.find((b) => ['market', 'plaza', 'cornershop'].includes(venueOf(b)))?.id ?? pub,
   },
   ];
 }

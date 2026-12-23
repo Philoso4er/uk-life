@@ -235,7 +235,7 @@ export const HOMES: Record<HomeId, Home> = {
 };
 
 // ------------------------------------------------------------------ jobs (Boro pay scale ~0.8 of Peckwell)
-// Four hand-written jobs; Tier 3 template careers fill this out to ten in cities/index.ts.
+// Four hand-written jobs; Tier 3 template careers fill this out to sixteen in cities/index.ts.
 export const JOBS: Partial<Record<JobId, Job>> = {
   barista: { id: 'barista', title: 'Barista', titles: ['Barista', 'Senior Barista', 'Shift Lead', 'Assistant Manager', 'Store Manager'], employer: 'Prêt-à-Pricey (Boro)', building: 'pret-boro', pay: 42, hours: 4, unlockShifts: 0, energy: 22, hunger: 16, desc: 'Make oat flat whites for students who are “literally dying”. Spell their names wrong.' },
   rider: { id: 'rider', title: 'Parmo Rider', titles: ['Parmo Rider', 'Rider (has a better bike)', 'Top Rider', 'Dispatch Lead', 'Head of Garlic Logistics'], employer: 'Parmo Palace', building: 'parmo-palace', pay: 0, hours: 3, unlockShifts: 0, energy: 26, hunger: 18, desc: 'Cycle parmos to doors around Boro. Paid per drop, plus tips if the cheese is still molten.' },

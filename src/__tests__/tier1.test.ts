@@ -29,6 +29,6 @@ describe('tier1 billboards', () => {
 });
 describe('tier1 onboarding', () => {
   it('guide runs past first shift to social + evening, all any-hour', () => {
-    expect(GUIDE_STEPS.map((g) => g.goal)).toEqual(['sausage', 'job', 'shift', 'chat', 'dm', 'pint']);
+    expect(GUIDE_STEPS.map((g) => g.goal)).toEqual(['sausage', 'job', 'shift', 'chat', 'dm', 'pint', 'empire']);
   });
 });
