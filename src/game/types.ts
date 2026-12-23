@@ -150,6 +150,14 @@ export interface RetentionState {
     lastWinner: string;
     /** week key that winner won */
     lastTerm: string;
+    /** policy id you're standing on ('' = not chosen yet; see mayor.ts) */
+    platform: string;
+    /** campaign votes banked this term, by candidate id ('you' or NPC name) */
+    campaignBoosts: Record<string, number>;
+    /** campaign action id -> "dateKey:count" for its daily cap */
+    campaignDone: Record<string, string>;
+    /** the winning policy now in force, and the week/city it applies to */
+    activePolicy: { id: string; city: string; term: string; mayor: string } | null;
   };
   /** appear on other players' leaderboards (broadcasts net worth + tier) */
   ladderOptIn: boolean;
@@ -238,4 +246,21 @@ export interface SaveState {
   tier3: Tier3State;
   /** fund holdings (depth audit); optional for older saves */
   investments?: Record<string, { units: number; cost: number }>;
+  /** casino floor responsible-play state (see casino.ts); optional for older saves */
+  casino?: {
+    /** London date the counters belong to */
+    day: string;
+    /** total staked today across ALL gambling (slots/roulette/scratch/horses/acca) */
+    staked: number;
+    /** total returned today */
+    returned: number;
+    /** gambling plays today */
+    plays: number;
+    /** consecutive losses (a breather kicks in at 3) */
+    lossStreak: number;
+    /** real ms when the between-plays / breather cooldown ends */
+    cooldownUntil: number;
+    /** real ms until which the player has locked themselves out */
+    selfExcludedUntil: number;
+  };
 }

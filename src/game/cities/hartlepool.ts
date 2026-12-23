@@ -438,6 +438,13 @@ export const HARTLEPOOL: CityDef = {
     { dayIdx: 5, emoji: '⚽', label: 'Matchday & market', hint: 'Saturday crowds on Church Street. Choose your scarf carefully.' },
     { dayIdx: 6, emoji: '🍖', label: 'Sunday roast & prom', hint: 'Roast, then a prom walk at Seaton. Lemon top for pudding.' },
   ],
+  divergence: {
+    priceMods: { food: 0.8, drink: 0.85, essentials: 0.85, leisure: 0.8 },
+    eventWeights: { pigeon: 2, heatwave: 1.5, fox: 0.4 },
+    signature: { emoji: '🍋', label: 'Lemon tops & sea fret', blurb: 'The cheapest leisure on the coast: arcades, lemon tops, and gulls with a chip-based agenda.' },
+    npcLines: ['Sea fret’s in. Lemon top weather anyway. Obviously.', 'Kevin the gull has a new spot by the chippy. Stay vigilant.', 'Penny falls jackpot at Seaton? Alfie is insufferable today.'],
+    casinoName: 'the Seaton amusements floor',
+  },
   actionFlavour: {
     pint: { cost: 3.2, note: '£3.20. In this economy. Hartlepool stays winning.', lines: ['£3.20 a pint. You mention it to everyone back home. Twice.', 'Crisp, cold, £3.20. The Marina Arms at golden hour is unbeatable.', 'You do the maths on London prices and laugh out loud.'] },
     justone: { cost: 9.6, lines: ['“Just one” becomes three. At £3.20 each, your wallet barely notices. Your head will.', 'Three pints, one tide argument, zero regrets. Classic Hartlepool evening.'] },

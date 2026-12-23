@@ -16,6 +16,7 @@ import { addDays, london, now } from './time';
 import type { SaveState } from './types';
 import { track } from './analytics';
 import { portfolioValue } from './investments';
+import { campaignBoostFor, enactPolicy, platformOf, policyForCandidate, resetCampaign, type MayorPolicy } from './mayor';
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 /** Deterministic 0..1 from a string (same trick as people.ts). */
@@ -203,6 +204,7 @@ export function ensureWeek(s: SaveState, out: GameEvent[], today: string) {
   s.retention.mayor.term = key;
   s.retention.mayor.vote = '';
   s.retention.mayor.standing = false;
+  resetCampaign(s); // fresh ballot: last term's boosts/platform don't carry over
   if (first) {
     // don't celebrate a ladder tier an existing save already had before Tier 2
     s.retention.ladderSeen = ladderTier(s).i;
@@ -221,6 +223,8 @@ export interface MayorCandidate {
   bio: string;
   votes: number;
   you?: boolean;
+  /** the policy they'll enact for the following week if they win */
+  policy: MayorPolicy;
 }
 
 /** Three locals stand each week (deterministic rotation). */
@@ -232,12 +236,13 @@ const matesCount = (s: SaveState) => Object.values(s.rel ?? {}).filter((r) => le
 /** Live polling for a term: seeded NPC votes, your support scales with mates + streak. */
 export function mayorPoll(s: SaveState, term: string, city: CityDef = cityById(s.city)): MayorCandidate[] {
   const m = s.retention.mayor;
-  const list: MayorCandidate[] = mayorCandidates(term, city).map((p) => ({
+  const list: MayorCandidate[] = mayorCandidates(term, city).map((p, i) => ({
     id: p.name,
     name: p.name,
     colour: p.colour,
     bio: p.bio,
-    votes: 40 + Math.floor(seed(`${term}|votes|${p.name}`) * 140) + (m.term === term && m.vote === p.name ? 1 : 0),
+    votes: 40 + Math.floor(seed(`${term}|votes|${p.name}`) * 140) + (m.term === term && m.vote === p.name ? 1 : 0) + (m.term === term ? campaignBoostFor(s, p.name) : 0),
+    policy: policyForCandidate(term, city.id, p.name, i),
   }));
   if (m.term === term && m.standing) {
     list.push({
@@ -245,8 +250,9 @@ export function mayorPoll(s: SaveState, term: string, city: CityDef = cityById(s
       name: s.name,
       colour: '#ffd23f',
       bio: 'That’s you. Sash pending.',
-      votes: 15 + matesCount(s) * 12 + s.streak.count * 2 + Math.floor(seed(`${term}|votes|you|${s.id}`) * 30) + (m.vote === 'you' ? 1 : 0),
+      votes: 15 + matesCount(s) * 12 + s.streak.count * 2 + Math.floor(seed(`${term}|votes|you|${s.id}`) * 30) + (m.vote === 'you' ? 1 : 0) + campaignBoostFor(s, 'you'),
       you: true,
+      policy: platformOf(s),
     });
   }
   return list.sort((a, b) => b.votes - a.votes);
@@ -258,6 +264,7 @@ export function castVote(s: SaveState, candidateId: string) {
 }
 export function standForMayor(s: SaveState, on: boolean) {
   s.retention.mayor.standing = on;
+  if (on && !s.retention.mayor.platform) s.retention.mayor.platform = platformOf(s).id;
   if (on) s.retention.mayor.vote = 'you';
   else if (s.retention.mayor.vote === 'you') s.retention.mayor.vote = '';
   track('mayor_stand', { on });
@@ -275,13 +282,16 @@ export function resolveMayor(s: SaveState, out: GameEvent[]) {
   const winner = poll[0];
   m.lastWinner = winner.you ? s.name : winner.name;
   m.lastTerm = term;
+  // the winner's policy is real for the following week in this city:
+  // prices, the Monday bill, fares and event cards all read it (mayor.ts)
+  enactPolicy(s, winner.policy.id, city.id, term, m.lastWinner);
   if (winner.you) {
     s.money = r2(s.money + MAYOR_ALLOWANCE);
     gainMoodlet(s, 'mayor', out, 7 * 1440);
-    out.push({ type: 'phone', from: council, text: `🎉 You are the new Mayor of ${city.shortName}! ${winner.votes} votes, one sash, and a ${money(MAYOR_ALLOWANCE)} mayoral allowance. Your first duty: opening something. Your second: bins.`, tone: 'good', lines: [{ label: 'Mayoral allowance', amount: -MAYOR_ALLOWANCE }] });
+    out.push({ type: 'phone', from: council, text: `🎉 You are the new Mayor of ${city.shortName}! ${winner.votes} votes, one sash, and a ${money(MAYOR_ALLOWANCE)} mayoral allowance. Your policy — ${winner.policy.emoji} ${winner.policy.label} — is in force in ${city.shortName} all this week: ${winner.policy.effect} Your first duty: opening something. Your second: bins.`, tone: 'good', lines: [{ label: 'Mayoral allowance', amount: -MAYOR_ALLOWANCE }] });
     track('mayor_win', { votes: winner.votes });
   } else {
-    out.push({ type: 'phone', from: council, text: `🗳️ ${winner.name} is the new Mayor of ${city.shortName} (${winner.votes} votes). ${winner.you ? '' : 'The sash has been handed over. Bins remain bin day, whatever that is now.'}`, tone: 'info', quiet: true });
+    out.push({ type: 'phone', from: council, text: `🗳️ ${winner.name} is the new Mayor of ${city.shortName} (${winner.votes} votes). Their policy — ${winner.policy.emoji} ${winner.policy.label} — is in force in ${city.shortName} all this week: ${winner.policy.effect}`, tone: 'info', quiet: true });
   }
 }
 

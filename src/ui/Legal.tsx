@@ -33,6 +33,8 @@ export function LegalContent({ page }: { page: LegalPage }) {
       <p>UK Life is a fictional life sim. Peckwell is invented; real place names are used for flavour and businesses are parodies. Nothing here is financial, benefits or legal advice.</p>
       <h3>Game money & top-ups</h3>
       <p>In-game pounds have no cash value, cannot be withdrawn, transferred for real money, or refunded once credited and spent, except where consumer law says otherwise. Top-ups (when live) are credited only after verified payment.</p>
+      <h3>Casino floor & betting</h3>
+      <p>Casino-style games (slots, roulette-lite, scratchcards, betting) use in-game money only: stakes cannot be bought with real money for gambling, winnings have no cash value and cannot be withdrawn. Hard daily caps, cooldowns and a self-exclusion lock apply in-game. If gambling stops being fun in real life, visit BeGambleAware.org or call the National Gambling Helpline on 0808 8020 133.</p>
       <h3>Billboard advertising</h3>
       <p>Booked billboards are labelled as advertising in-world. Creative must be lawful, not misleading, and suitable for a general audience; we may reject or remove ads and refund unused weeks. Footfall figures are estimates, not guarantees.</p>
       <h3>Behaviour</h3>

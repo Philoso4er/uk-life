@@ -342,6 +342,24 @@ export interface FakeAd {
   fg: string;
 }
 
+/**
+ * Per-city divergence: what stops a city feeling like a reskin. Price
+ * multipliers apply to shared venue-template action costs by category
+ * (city-priced things like the pint already carry their own flavour cost and
+ * are excluded), eventWeights bias the shared event deck, signature is the
+ * one-line identity shown in the phone, npcLines join the generic feed pool,
+ * and casinoName labels the slots corner. Peckwell is the 1.0 baseline.
+ */
+export type PriceCategory = 'food' | 'drink' | 'essentials' | 'leisure';
+export interface CityDivergence {
+  priceMods: Record<PriceCategory, number>;
+  /** shared event id -> weight multiplier in this city (signature events are city-gated in events.ts) */
+  eventWeights: Record<string, number>;
+  signature: { emoji: string; label: string; blurb: string };
+  npcLines: string[];
+  casinoName: string;
+}
+
 export interface CityDef {
   id: string; // 'peckwell' | 'middlesbrough' | …
   name: string; // 'Peckwell, London'
@@ -420,6 +438,8 @@ export interface CityDef {
   actionFlavour?: Record<string, ActionFlavour>;
   /** Per-building interior overrides over the venue template, keyed by building id. */
   interiorFlavour?: Record<string, InteriorFlavour>;
+  /** prices/events/NPC flavour that make this city itself (see CityDivergence) */
+  divergence?: CityDivergence;
 }
 
 // ------------------------------------------------------------ generic helpers

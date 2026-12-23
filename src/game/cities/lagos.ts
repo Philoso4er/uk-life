@@ -441,6 +441,13 @@ export const LAGOS: CityDef = {
     { dayIdx: 5, emoji: '🎉', label: 'Owambe Saturday', hint: 'Saturday parties and market crowds. Choose your aso-ebi carefully.' },
     { dayIdx: 6, emoji: '🍛', label: 'Jollof Sunday', hint: 'Smoky jollof, then a walk in the park. Ducks optional (not optional).' },
   ],
+  divergence: {
+    priceMods: { food: 0.7, drink: 0.75, essentials: 0.8, leisure: 0.9 },
+    eventWeights: { party: 1.8, heatwave: 1.6, birthday: 1.5, fox: 0.2, bins: 0.3 },
+    signature: { emoji: '🎉', label: 'Owambe, suya & go-slow', blurb: 'Food and drink are the cheapest anywhere; the traffic charges you in time instead.' },
+    npcLines: ['Owambe Saturday: aso-ebi ready, small chops strategy set.', 'Enter with your change. The danfo waits for nobody.', 'Suya Friday queue. Ibrahim nodded at someone. History.'],
+    casinoName: 'the LadBroke slots corner (Lagos flavour, same caps)',
+  },
   actionFlavour: {
     pint: { cost: 2.6, note: '£2.60 game money for a cold one. Lagos stays winning.', lines: ['Cold stout, suya smoke in the air. The Eko Parlour-ish at golden hour is unbeatable.', 'You do the maths on London prices and laugh until it hurts.'] },
     justone: { cost: 7.8, lines: ['“Just one” becomes three. Your wallet notices. Your head will too.', 'Three drinks, one market argument, zero regrets. Classic Lagos-ish evening.'] },

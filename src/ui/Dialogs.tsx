@@ -142,17 +142,20 @@ export function TravelList({
   city = ACTIVE_CITY,
   onTravelCity,
   onOpenWorldMap,
+  fare: fareProp,
 }: {
   from: string;
   snap: Snapshot;
   onTravel: (id: string) => void;
   city?: CityDef;
+  /** local fare after any mayor cheap-travel policy (defaults to city fare) */
+  fare?: number;
   /** intercity train to another playable city (station menu, stage 3) */
   onTravelCity?: (cityId: string) => void;
   onOpenWorldMap?: () => void;
 }) {
   const here = city.stations.find((s) => s.id === from)!;
-  const fare = city.travelFare;
+  const fare = fareProp ?? city.travelFare;
   const elsewhere = CITY_OPTIONS.filter((c) => c.id !== city.id);
   return (
     <>
@@ -210,7 +213,7 @@ export const BUS_STOPS: { id: string; name: string; note: string }[] = [
   { id: 'allotments', name: 'Inkerman Allotments', note: 'Nan’s turf. Mind the marrows.' },
   { id: 'common', name: 'Peckwell Common station', note: 'The far end of the park.' },
 ];
-export function BusList({ snap, onRide, city = ACTIVE_CITY }: { snap: Snapshot; onRide: (id: string) => void; city?: CityDef }) {
+export function BusList({ snap, onRide, city = ACTIVE_CITY, fare = BUS_FARE }: { snap: Snapshot; onRide: (id: string) => void; city?: CityDef; fare?: number }) {
   return (
     <>
       <div className="oyster">
@@ -218,7 +221,7 @@ export function BusList({ snap, onRide, city = ACTIVE_CITY }: { snap: Snapshot; 
           <span>{city.economy.currencyLabel.toUpperCase()}-ISH</span>
           <b>{money(snap.oyster)}</b>
         </div>
-        <span className="muted small">Hopper fare: {money(BUS_FARE)} wherever you go. Upstairs, front seat, obviously.</span>
+        <span className="muted small">Hopper fare: {money(fare)} wherever you go. Upstairs, front seat, obviously.</span>
       </div>
       <ul className="item-list">
         {(city.busStops ?? BUS_STOPS).map((s) => (
@@ -227,8 +230,8 @@ export function BusList({ snap, onRide, city = ACTIVE_CITY }: { snap: Snapshot; 
               <div className="item-name">🚌 {city.strings.busRoute} to {s.name}</div>
               <div className="item-note">{s.note}</div>
             </div>
-            <button className="btn btn-primary" disabled={snap.oyster < BUS_FARE} onClick={() => onRide(s.id)}>
-              Ride · {money(BUS_FARE)}
+            <button className="btn btn-primary" disabled={snap.oyster < fare} onClick={() => onRide(s.id)}>
+              Ride · {money(fare)}
             </button>
           </li>
         ))}

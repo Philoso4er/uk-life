@@ -9,6 +9,7 @@ import type { SaveState } from '../game/types';
 import type { Building } from '../game/world';
 import { Modal } from './Dialogs';
 import { sfx } from '../game/audio';
+import { CASINO_DAILY_LOSS_CAP, CASINO_DAILY_PLAYS_CAP, CASINO_DAILY_STAKE_CAP, casinoNet, casinoOf, isSelfExcluded } from '../game/casino';
 
 export interface PlaceTab {
   id: string;
@@ -134,6 +135,19 @@ export function PlaceDialog({
             {top}
             {closed ?? (only && !list.length ? <p className="muted small">Nothing to do at this spot right now.</p> : null)}
             {closed ? null : (
+              <>
+              {list.some((a) => a.id === 'slots' || a.id === 'scratch') ? (() => {
+                const c = casinoOf(save);
+                const net = casinoNet(save);
+                return (
+                  <p className="muted small" data-testid="casino-caps">
+                    🎰 Casino floor — in-game money only, nothing cashes out. Hard caps across all betting today:{' '}
+                    staked {money(c.staked)}/{money(CASINO_DAILY_STAKE_CAP)} · plays {c.plays}/{CASINO_DAILY_PLAYS_CAP} ·{' '}
+                    {net >= 0 ? `up ${money(net)}` : `down ${money(-net)}`} (loss cap {money(CASINO_DAILY_LOSS_CAP)})
+                    {isSelfExcluded(save) ? ' · 🔒 self-excluded' : ''}. When the fun stops, stop.
+                  </p>
+                );
+              })() : null}
               <ul className="item-list action-list">
                 {list
                   .filter((a) => !isHidden(save, a, ctx))
@@ -141,6 +155,7 @@ export function PlaceDialog({
                     <ActionRow key={a.id} a={a} save={save} ctx={ctx} onGo={() => start(a)} />
                   ))}
               </ul>
+              </>
             )}
           </>
         )}

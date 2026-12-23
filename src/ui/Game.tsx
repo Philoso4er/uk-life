@@ -12,6 +12,7 @@ import { createTransport } from '../net';
 import { BUS_FARE, BUS_STOPS, BillboardDialog, BusList, EventCard, HomesList, JobsList, Modal, ShiftBanner, TravelList, type CardChoice } from './Dialogs';
 import { BaristaGame, BusGame, MemoryGame, OfficeGame, SequenceGame, TimingGame, TriageGame, RhythmGame, HaggleGame } from './MiniGames';
 import { CAREER_BY_ID, type CareerId } from '../game/careers';
+import { policyFare } from '../game/mayor';
 import { buyHome, sellHome } from '../game/tier3';
 import { EVENT_BY_ID, SHIFT_CARDS, eventDebug, choiceBlocked, resolveChoice, shiftXp, titleOf, type ShiftMods } from '../game/events';
 import { Hud } from './Hud';
@@ -557,8 +558,9 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
     }, 1600);
   };
   const travelTo = (id: string) => {
-    if (s.oyster < city.travelFare) return;
-    s.oyster = Math.round((s.oyster - city.travelFare) * 100) / 100;
+    const fare = policyFare(s, city.travelFare, city.id); // mayor cheap-travel week halves it
+    if (s.oyster < fare) return;
+    s.oyster = Math.round((s.oyster - fare) * 100) / 100;
     s.stats.tubeTrips++;
     const out: GameEvent[] = [];
     completeGoal(s, 'tube', out);
@@ -581,8 +583,9 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
     });
   };
   const rideBus = (id: string) => {
-    if (s.oyster < BUS_FARE) return;
-    s.oyster = Math.round((s.oyster - BUS_FARE) * 100) / 100;
+    const fare = policyFare(s, BUS_FARE, city.id);
+    if (s.oyster < fare) return;
+    s.oyster = Math.round((s.oyster - fare) * 100) / 100;
     passTime(s, 15, { raining: false, outdoors: false });
     const stop = (city.busStops ?? BUS_STOPS).find((x) => x.id === id)!;
     journey('🚌', pickOne(BUS_LINES), buildingById(id), () => toast(`The ${city.strings.busRoute} drops you at ${stop.name}.`, 'info'));
@@ -698,7 +701,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
                   </ul>
                 </>
               ) : (
-                <TravelList from={b.tube!} snap={snap} onTravel={travelTo} city={city} onTravelCity={travelCity} onOpenWorldMap={() => setWorldMapOpen(true)} />
+                <TravelList from={b.tube!} snap={snap} onTravel={travelTo} city={city} fare={policyFare(s, city.travelFare, city.id)} onTravelCity={travelCity} onOpenWorldMap={() => setWorldMapOpen(true)} />
               ),
             }
           ))}
@@ -706,7 +709,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
         />
       );
     }
-    else if (b.id === 'busstop') content = <PlaceDialog {...common} tabs={[{ id: 'ride', label: `Ride the ${city.strings.busRoute}`, node: <BusList snap={snap} onRide={rideBus} city={city} /> }]} defaultTab="ride" />;
+    else if (b.id === 'busstop') content = <PlaceDialog {...common} tabs={[{ id: 'ride', label: `Ride the ${city.strings.busRoute}`, node: <BusList snap={snap} onRide={rideBus} city={city} fare={policyFare(s, BUS_FARE, city.id)} /> }]} defaultTab="ride" />;
     else if (b.kind === 'home') {
       const mine = b.homeId === s.home;
       const h = city.homes[b.homeId!];

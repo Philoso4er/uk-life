@@ -4,6 +4,7 @@ import { ACTIVE_CITY, CITIES, cityById, isKnownCity } from './cities';
 import { sanitizeAvatar } from './avatar';
 import { addDays, london, now, rentKey } from './time';
 import { addMoodlet, applyFx, clamp, passTime } from './needs';
+import { policyCouncilTaxMult, policyRentMult } from './mayor';
 
 export { clamp };
 
@@ -238,11 +239,12 @@ export function newSave(name: string, avatar: Avatar, cityId: string = ACTIVE_CI
     retention: {
       daily: { day: '', base: {}, done: [], bonus: false },
       week: { key: '', baseEarned: 0, payday: false },
-      mayor: { term: '', vote: '', standing: false, lastWinner: '', lastTerm: '' },
+      mayor: { term: '', vote: '', standing: false, lastWinner: '', lastTerm: '', platform: '', campaignBoosts: {}, campaignDone: {}, activePolicy: null },
       ladderOptIn: true,
       ladderSeen: 0,
     },
     tier3: { businesses: [], showcase: { open: false, furniture: [], visits: 0, likes: 0 } },
+    casino: { day: '', staked: 0, returned: 0, plays: 0, lossStreak: 0, cooldownUntil: 0, selfExcludedUntil: 0 },
   };
 }
 
@@ -482,8 +484,10 @@ export function weeklyBills(s: SaveState, cities: readonly CityDef[] = CITIES): 
     if (!life || life.home === 'sofa') continue;
     const home = city.homes[life.home];
     if (!home) continue;
-    const rentDue = life.ownsHome ? 0 : life.rent;
-    const councilTax = s.flags.ctDiscount ? Math.round(home.councilTax * 0.75 * 100) / 100 : home.councilTax;
+    // the mayor's policy in force for this city (rent freeze / council-tax
+    // holiday) moves this Monday's bill; other cities bill as normal
+    const rentDue = life.ownsHome ? 0 : Math.round(life.rent * policyRentMult(s, city.id) * 100) / 100;
+    const councilTax = Math.round(home.councilTax * (s.flags.ctDiscount ? 0.75 : 1) * policyCouncilTaxMult(s, city.id) * 100) / 100;
     const mortgageDue = life.ownsHome && (life.mortgageBalance ?? 0) > 0 ? Math.min(life.mortgageWeekly ?? 0, life.mortgageBalance) : 0;
     bills.push({ city, life, rentDue, councilTax, mortgageDue, total: Math.round((rentDue + councilTax + mortgageDue) * 100) / 100 });
   }
