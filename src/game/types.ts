@@ -111,6 +111,11 @@ export interface Tier3State {
     furniture: string[];
     visits: number;
     likes: number;
+    /** room-view wall colour id (see room.ts WALLS); absent = magnolia */
+    wall?: string;
+    /** room-view arrangement: furniture id -> grid spot; absent = defaults,
+     *  present-but-missing a piece = that piece is in storage */
+    layout?: Record<string, { x: number; y: number; rot?: boolean }>;
   };
 }
 

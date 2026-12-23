@@ -16,6 +16,7 @@ import { audioSettings, sfx } from '../game/audio';
 import { MAX_DM, MAX_POST } from '../net/filter';
 import { avatarUrl } from './avatarUrl';
 import { LifeCard } from './LifeCard';
+import { RoomView } from './RoomView';
 import { IdentityEditor } from './Identity';
 import { AccountPanel } from './Account';
 import { levelOf, wishesFor } from '../game/people';
@@ -1255,6 +1256,13 @@ function Stuff({ engine, onEvents, toast }: { engine: Engine; onEvents: (ev: Gam
             {sc.open ? 'Close showcase' : 'Open showcase for drop-ins'}
           </button>
         ) : null}
+        <RoomView
+          save={save}
+          homeName={engine.city.homes[save.home].name}
+          cityName={engine.city.shortName}
+          toast={toast}
+          persist={() => { writeSave(save); engine.touch(); force((n) => n + 1); }}
+        />
         {FURNITURE.map((f) => {
           const got = sc.furniture.includes(f.id);
           return (
@@ -1279,7 +1287,7 @@ function Stuff({ engine, onEvents, toast }: { engine: Engine; onEvents: (ev: Gam
             </div>
           );
         })}
-        <p className="muted small">Furniture appears in your home interior. Host an open house at home to farm likes.</p>
+        <p className="muted small">Arrange pieces in the room above — anything in storage can be tapped, then tapped into place. Your arrangement and wall colour show in your home interior too. Host an open house at home to farm likes.</p>
       </div>
       <div className="stats">
         <div className="uc-head">✨ Nice things</div>

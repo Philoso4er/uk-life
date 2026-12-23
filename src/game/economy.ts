@@ -369,6 +369,22 @@ export function migrate(raw: unknown): SaveState | null {
   s.tier3.showcase.furniture = Array.isArray(s.tier3.showcase.furniture) ? [...new Set(s.tier3.showcase.furniture.filter((x) => typeof x === 'string'))] : [];
   s.tier3.showcase.visits = Math.max(0, Math.round(Number(s.tier3.showcase.visits) || 0));
   s.tier3.showcase.likes = Math.max(0, Math.round(Number(s.tier3.showcase.likes) || 0));
+  // room view (wall/layout): shape-check here, room.ts validates ids/bounds/overlap
+  if (typeof s.tier3.showcase.wall !== 'string' || !s.tier3.showcase.wall) delete s.tier3.showcase.wall;
+  else s.tier3.showcase.wall = s.tier3.showcase.wall.slice(0, 24);
+  if (s.tier3.showcase.layout !== undefined) {
+    const rawLayout: unknown = s.tier3.showcase.layout;
+    if (!isObj(rawLayout)) delete s.tier3.showcase.layout;
+    else {
+      const clean: Record<string, { x: number; y: number; rot?: boolean }> = {};
+      for (const [id, p] of Object.entries(rawLayout).slice(0, 32)) {
+        if (isObj(p) && Number.isFinite(p.x) && Number.isFinite(p.y)) {
+          clean[id.slice(0, 32)] = { x: Math.round(Number(p.x)), y: Math.round(Number(p.y)), ...(p.rot === true ? { rot: true } : {}) };
+        }
+      }
+      s.tier3.showcase.layout = clean;
+    }
+  }
   if (!Number.isFinite(s.mortgageBalance)) s.mortgageBalance = 0;
   if (!Number.isFinite(s.mortgageWeekly)) s.mortgageWeekly = 0;
   // v3: per-city life. v1/v2 saves were all Peckwell; their pos/home/job
