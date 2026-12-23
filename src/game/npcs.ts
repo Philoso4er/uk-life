@@ -174,6 +174,7 @@ const GOSSIP: Record<string, string[]> = {
   gym: ['{me} posted a gym selfie. The lighting in PureGrind is unkind to us all.', 'Saw {me} at PureGrind. {They} said it was leg day. With {them} it is always leg day.'],
   bookies_win: ['{me} won at LadBroke and now won’t stop talking about horses.'],
   bookies_lose: ['Heard someone at LadBroke lost on the last leg. Every time. Every single time.'],
+  casino_win: ['{me} hit three sevens on the slots?! The machine played a fanfare. Pam applauded, once.', 'Green zero came in for {me}. The mug’s bet, apparently. We all owe {them} a pint.'],
   justone: ['{me} said “just the one” at 6pm. It is now 11. Classic.', '“Just the one” update: it was not just the one. {me}’s coat is still on {their} stool.'],
   five: ['Five-a-side by the bandstand today. {me} scored a worldie then pulled something.'],
   busk: ['Someone was busking “Wonderwall” again. Tez says it was a duet.', '{me} busking in the ticket hall. Honestly? Not bad.'],
@@ -330,7 +331,9 @@ export class NpcBrain {
     const ctxLines = CONTEXT.filter((c) => c.when(ctx)).flatMap((c) => this.city.npcs?.context?.[c.key as keyof NonNullable<CityDef['npcs']>['context']] ?? c.lines);
     for (let tries = 0; tries < 6; tries++) {
       const r = Math.random();
-      const text = ctxLines.length && r < 0.3 ? pickOf(ctxLines) : r < 0.72 ? pickOf(p.posts) : pickOf(this.city.npcs?.lines ?? GENERIC);
+      // per-city divergence lines join the generic pool so locals sound local
+      const generic = [...(this.city.npcs?.lines ?? GENERIC), ...(this.city.divergence?.npcLines ?? [])];
+      const text = ctxLines.length && r < 0.3 ? pickOf(ctxLines) : r < 0.72 ? pickOf(p.posts) : pickOf(generic);
       if (!this.recent.includes(text)) {
         this.recent = [...this.recent.slice(-40), text];
         return text;

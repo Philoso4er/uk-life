@@ -9,7 +9,9 @@ import { london, now, type LondonTime } from './time';
 import { OWNING_ACTIONS } from './owning';
 import { TIER3_ACTIONS } from './tier3';
 import { EMERGENCY_CREDIT, UC_SEARCHES, hasPower, ucAward, ucFns } from './events';
-import { venueOf, type Building, type CityDef, type VenueKind } from './city';
+import { venueOf, type Building, type CityDef, type PriceCategory, type VenueKind } from './city';
+import { RESPONSIBLE_COPY, ROULETTE_COLOUR_STAKE, ROULETTE_GREEN_STAKE, SLOTS_STAKE, gamblingBlock, isSelfExcluded, recordBet, selfExclude, spinRoulette, spinSlots } from './casino';
+import { policyPriceMult } from './mayor';
 import { ACTIVE_CITY } from './cities';
 
 export interface ActionCtx {
@@ -63,6 +65,8 @@ export interface RunInfo {
   tone: Tone;
   refund: boolean;
   extraPay: number;
+  /** gambling returns: money back, but not "earnings" for stats/UC/dailies */
+  notEarned?: boolean;
 }
 
 const A = (d: ActionDef) => d;
@@ -85,10 +89,6 @@ export function placeOpen(placeId: string, t: LondonTime, city: CityDef = ACTIVE
   return !ph || (ph.days.includes(t.dayIdx) && openNow(ph.hours, t));
 }
 const member = (s: SaveState) => s.owned.items.includes('gym');
-const todayCount = (s: SaveState, key: string) => {
-  const k = `${key}:${london().dateKey}`;
-  return Number(s.flags[k] ?? 0);
-};
 const bumpToday = (s: SaveState, key: string) => {
   const k = `${key}:${london().dateKey}`;
   s.flags[k] = Number(s.flags[k] ?? 0) + 1;
@@ -113,6 +113,25 @@ const HEADLINES_BY_CITY: Record<string, string[]> = {
   manchester: ['“RAIN EXPECTED. EXPERTS: ‘IT’S MANCHESTER’”', '“TRAM DELAYED BY ‘OPERATIONAL REASONS’, CITY NODS”', '“RED AND BLUE FANS AGREE ON ONE THING: THE WEATHER”', '“142 BUS SEEN EMPTY, SCIENTISTS BAFFLED”', '“RICE AND THREE NAMED FIFTH FOOD GROUP”'],
 };
 
+function rouletteRun(s: SaveState, bet: 'red' | 'black' | 'green', out: GameEvent[], r: RunInfo): string {
+  const stake = bet === 'green' ? ROULETTE_GREEN_STAKE : ROULETTE_COLOUR_STAKE;
+  const res = spinRoulette(bet);
+  r.extraPay = res.payout;
+  r.notEarned = true;
+  const ball = res.colour === 'green' ? '🟢 0' : res.colour === 'red' ? `🔴 ${res.pocket}` : `⚫ ${res.pocket}`;
+  const tail = recordBet(s, stake, res.payout);
+  if (res.payout > 0) {
+    r.tone = 'good';
+    gainMoodlet(s, 'winner', out);
+    if (bet === 'green') out.push({ type: 'gossip', key: 'casino_win' });
+    return `${ball} — ${bet} comes in! ${money(res.payout)} back. The wheel, briefly, is your friend. It is not your friend.` + tail;
+  }
+  r.tone = 'bad';
+  return res.colour === 'green'
+    ? `${ball} — green zero. Red and black both lose; the house collects with a straight face.` + tail
+    : `${ball} — ${res.colour}. Not your colour. The ball has no memory and no mercy.` + tail;
+}
+
 export const ACTIONS: ActionDef[] = [
   // ------------------------------------------------------------ Crumbs & Co. (bakery)
   A({ id: 'sroll', venue: 'bakery', emoji: '🥐', label: 'Sausage roll', note: 'Flaky. Iconic. Gets everywhere.', mins: 10, cost: 1.35, fx: { hunger: 28, mood: 3 }, moodlet: 'had_crumbs', goal: 'sausage', gossip: 'sausage', progress: ['Joining the queue…', '“Next please!”', 'Pastry incoming…'], lines: ['You ate it on the walk out. Pastry on your coat until Thursday.', '“Warm one, love?” It is perfect. You are perfect.', 'Gone in four bites. You considered a second. You are only human.'], run: (s) => { s.stats.sausageRolls++; } }),
@@ -129,7 +148,7 @@ export const ACTIONS: ActionDef[] = [
   A({ id: 'teabags', venue: 'cornershop', emoji: '🫖', label: 'Teabags (80)', note: '+20 cuppas at home. Basic human right.', mins: 4, cost: 2.2, lines: ['Stocked up. Crisis averted.'], run: (s) => { s.inv.teabags += 20; } }),
   A({ id: 'crisps', venue: 'cornershop', emoji: '🥔', label: 'Prawn cocktail crisps', note: 'Correct flavour. Fight me.', mins: 4, cost: 0.9, fx: { hunger: 8, mood: 3 }, lines: ['Pink dust on your fingers. Worth it.'] }),
   A({ id: 'brolly', venue: 'cornershop', emoji: '☂️', label: 'Umbrella', note: 'Keeps you dry. Lost within 3 days. It’s the law.', mins: 4, cost: 8, hidden: (s) => s.umbrellaUntil > s.life, lines: ['Brolly acquired. Rain-proof for about 3 days, until you leave it on a bus.'], run: (s) => { s.umbrellaUntil = s.life + 3 * 1440; removeMoodlet(s, 'soaked'); } }),
-  A({ id: 'scratch', venue: 'cornershop', emoji: '🎟️', label: 'Scratchcard', note: 'Could win £500! (Will not win £500.)', mins: 4, cost: 2, cooldown: 5, lines: [''], run: (_s, _c, _o, r) => { const win = pick([0, 0, 0, 0, 0, 0, 1, 2, 2, 5, 10, 50]); r.extraPay = win; r.tone = win ? 'good' : 'bad'; return win ? `You won ${money(win)}! Don’t spend it all at once. (You will spend it on scratchcards.)` : 'Nothing. Two matching symbols and then a picture of a fish. Shocking.'; } }),
+  A({ id: 'scratch', venue: 'cornershop', emoji: '🎟️', label: 'Scratchcard', note: 'Could win £500! (Will not win £500.) Counts towards the £20/day betting cap.', mins: 4, cost: 2, cooldown: 5, req: (s) => gamblingBlock(s, 2), lines: [''], run: (s, _c, _o, r) => { const win = pick([0, 0, 0, 0, 0, 0, 1, 2, 2, 5, 10, 50]); r.extraPay = win; r.notEarned = true; r.tone = win ? 'good' : 'bad'; const tail = recordBet(s, 2, win); return (win ? `You won ${money(win)}! Don’t spend it all at once.` : 'Nothing. Two matching symbols and then a picture of a fish. Shocking.') + tail; } }),
   A({ id: 'oystertop', venue: ['cornershop', 'tube', 'tramstop'], emoji: '💳', label: 'Travel card top-up £10', note: 'For buses and trains.', mins: 4, cost: 10, lines: ['Topped up. The machine took your card, thought about it, and gave it back.'], run: (s) => { s.oyster = Math.round((s.oyster + 10) * 100) / 100; } }),
   A({ id: 'meter10', venue: 'cornershop', emoji: '🔌', label: 'Top up the electric key (£10)', note: 'Pays back emergency credit first.', mins: 4, cost: 10, hidden: (s) => s.home === 'sofa', lines: ['The PayPoint-ish machine beeped, thought about it, and printed a receipt the length of your arm. Topped up.'], run: (s) => { s.meter = Math.round((s.meter + 10) * 100) / 100; } }),
   A({ id: 'meter20', venue: 'cornershop', emoji: '🔋', label: 'Top up the electric key (£20)', note: 'For the heating-on lifestyle.', mins: 4, cost: 20, hidden: (s) => s.home === 'sofa', lines: ['£20 on the key. You feel like an oligarch.'], run: (s) => { s.meter = Math.round((s.meter + 20) * 100) / 100; } }),
@@ -194,10 +213,20 @@ export const ACTIONS: ActionDef[] = [
   A({ id: 'cancelgym', venue: 'gym', emoji: '✂️', label: 'Try to cancel your membership', note: 'Good luck.', mins: 30, hidden: (s) => !member(s), lines: [''], run: (s, _c, _o, r) => { if (chance(0.5)) { s.owned.items = s.owned.items.filter((x) => x !== 'gym'); return 'After 30 minutes and two forms, it is done. You feel lighter. Not from exercise.'; } r.tone = 'bad'; return '“You need to cancel in writing, with 30 days’ notice, on a Tuesday.” Still a member.'; } }),
 
   // ------------------------------------------------------------ LadBroke Bookmakers
-  A({ id: 'horse', venue: 'bookies', emoji: '🐎', label: '£2 on a horse', note: 'The 3:40 at Kempton-ish.', mins: 10, cost: 2, cooldown: 5, req: (s) => (s.money < 20 ? 'The cashier’s own advice: “You’re nearly skint, love. Come back when you’re not.”' : todayCount(s, 'bets') >= 6 ? 'Six bets today. The cashier has cut you off “for your own good”. Fair.' : null), progress: ['They’re under starter’s orders…', 'And they’re off!', 'Coming round the final bend…'], lines: [''], run: (s, _c, out, r) => { bumpToday(s, 'bets'); const h = pick(HORSES); if (chance((1 / (h.odds + 1)) * 0.85)) { const win = 2 * (h.odds + 1); r.extraPay = win; r.tone = 'good'; gainMoodlet(s, 'winner', out); out.push({ type: 'gossip', key: 'bookies_win' }); return `${h.name} (${h.odds}/1) WON! You collect ${money(win)}. You are now unbearable.`; } r.tone = 'bad'; return `${h.name} (${h.odds}/1) came ${pick(['fourth', 'last', 'second, by a nostril', 'in eventually, after the others went home'])}. The house always wins.`; } }),
-  A({ id: 'acca', venue: 'bookies', emoji: '⚽', label: '£5 five-fold accumulator', note: 'Pays £80. Will not pay £80.', mins: 20, cost: 5, cooldown: 30, req: (s) => (s.money < 20 ? 'The cashier: “Rent first, love.” You know she’s right.' : null), lines: [''], run: (s, _c, out, r) => { bumpToday(s, 'bets'); if (chance(0.04)) { r.extraPay = 80; r.tone = 'good'; gainMoodlet(s, 'winner', out); out.push({ type: 'gossip', key: 'bookies_win' }); return 'ALL FIVE CAME IN. £80! You screamed. The man next to you did not look up.'; } r.tone = 'bad'; if (chance(0.6)) { gainMoodlet(s, 'last_leg', out); out.push({ type: 'gossip', key: 'bookies_lose' }); return 'Four came in. The fifth was the “banker”. Lost to a penalty in the 94th minute.'; } return 'First leg lost in the 3rd minute. Quickest £5 you’ve ever spent.'; } }),
+  A({ id: 'horse', venue: 'bookies', emoji: '🐎', label: '£2 on a horse', note: 'The 3:40 at Kempton-ish.', mins: 10, cost: 2, cooldown: 5, req: (s) => gamblingBlock(s, 2), progress: ['They’re under starter’s orders…', 'And they’re off!', 'Coming round the final bend…'], lines: [''], run: (s, _c, out, r) => { const h = pick(HORSES); r.notEarned = true; if (chance((1 / (h.odds + 1)) * 0.85)) { const win = 2 * (h.odds + 1); r.extraPay = win; r.tone = 'good'; gainMoodlet(s, 'winner', out); out.push({ type: 'gossip', key: 'bookies_win' }); return `${h.name} (${h.odds}/1) WON! You collect ${money(win)}. You are now unbearable.` + recordBet(s, 2, win); } r.tone = 'bad'; return `${h.name} (${h.odds}/1) came ${pick(['fourth', 'last', 'second, by a nostril', 'in eventually, after the others went home'])}. The house always wins.` + recordBet(s, 2, 0); } }),
+  A({ id: 'acca', venue: 'bookies', emoji: '⚽', label: '£5 five-fold accumulator', note: 'Pays £80. Will not pay £80. Counts towards the £20/day betting cap.', mins: 20, cost: 5, cooldown: 30, req: (s) => gamblingBlock(s, 5), lines: [''], run: (s, _c, out, r) => { r.notEarned = true; if (chance(0.04)) { r.extraPay = 80; r.tone = 'good'; gainMoodlet(s, 'winner', out); out.push({ type: 'gossip', key: 'bookies_win' }); return 'ALL FIVE CAME IN. £80! You screamed. The man next to you did not look up.' + recordBet(s, 5, 80); } r.tone = 'bad'; const tail = recordBet(s, 5, 0); if (chance(0.6)) { gainMoodlet(s, 'last_leg', out); out.push({ type: 'gossip', key: 'bookies_lose' }); return 'Four came in. The fifth was the “banker”. Lost to a penalty in the 94th minute.' + tail; } return 'First leg lost in the 3rd minute. Quickest £5 you’ve ever spent.' + tail; } }),
   A({ id: 'dogs', venue: 'bookies', emoji: '🐕', label: 'Watch the virtual greyhounds', note: 'Free. Weirdly gripping.', mins: 15, fx: { mood: 2, social: 4 }, lines: ['None of the dogs are real. The emotion is.'] }),
   A({ id: 'tactics', venue: 'bookies', emoji: '🗣️', label: 'Talk tactics with the regulars', note: 'Free. Opinions guaranteed.', mins: 20, fx: { social: 14 }, skill: ['charm', 0.1], lines: ['A man in a flat cap explained the offside rule using salt and vinegar packets.'] }),
+
+  // ------------------------------------------------------------ casino floor (arcade + bookies)
+  // In-game money only, hard daily caps across ALL betting, cooldowns and a
+  // self-exclusion lock — see casino.ts. Stakes are never price-modded.
+  A({ id: 'slots', venue: ['arcade', 'bookies'], emoji: '🎰', label: 'Slots (£1 a spin)', note: 'Three 7️⃣ pays £25, any pair returns your £1. Pays back ~76p in the £1 over time — the house edge is the point. £20/day betting cap.', mins: 6, cost: SLOTS_STAKE, cooldown: 2, req: (s) => gamblingBlock(s, SLOTS_STAKE), progress: ['Reels spinning…', 'Cherry… lemon…', 'Nearly…'], lines: [''], run: (s, c, out, r) => { const res = spinSlots(); r.extraPay = res.payout; r.notEarned = true; const reels = res.reels.map((x) => x.emoji).join(' '); const tail = recordBet(s, SLOTS_STAKE, res.payout); if (res.kind === 'jackpot') { r.tone = 'good'; gainMoodlet(s, 'winner', out); out.push({ type: 'gossip', key: 'casino_win' }); return `${reels} — THREE SEVENS at ${(c.city ?? ACTIVE_CITY).divergence?.casinoName ?? 'the slots corner'}! ${money(res.payout)}. The machine plays a little fanfare. Pam applauds, once.` + tail; } if (res.kind === 'three') { r.tone = 'good'; gainMoodlet(s, 'winner', out); return `${reels} — three of a kind, ${money(res.payout)} back. Lovely. The machine remains richer than you overall.` + tail; } if (res.kind === 'pair') return `${reels} — a pair. Your £1 back. The machine calls this a win. It is not a win.` + tail; r.tone = 'bad'; return `${reels} — nothing. The reels settle like they never cared. (They didn’t.)` + tail; } }),
+  A({ id: 'roulette-red', venue: ['arcade', 'bookies'], emoji: '🔴', label: 'Roulette-lite: £2 on red', note: 'Pays £4. 18 reds, 18 blacks, one green zero that ruins everyone’s day equally.', mins: 8, cost: ROULETTE_COLOUR_STAKE, cooldown: 2, req: (s) => gamblingBlock(s, ROULETTE_COLOUR_STAKE), progress: ['No more bets…', 'Ball rattling round…', 'Slowing… slowing…'], lines: [''], run: (s, _c, out, r) => rouletteRun(s, 'red', out, r) }),
+  A({ id: 'roulette-black', venue: ['arcade', 'bookies'], emoji: '⚫', label: 'Roulette-lite: £2 on black', note: 'Pays £4. Same wheel, same zero, different superstition.', mins: 8, cost: ROULETTE_COLOUR_STAKE, cooldown: 2, req: (s) => gamblingBlock(s, ROULETTE_COLOUR_STAKE), progress: ['No more bets…', 'Ball rattling round…', 'Slowing… slowing…'], lines: [''], run: (s, _c, out, r) => rouletteRun(s, 'black', out, r) }),
+  A({ id: 'roulette-green', venue: ['arcade', 'bookies'], emoji: '🟢', label: 'Roulette-lite: £1 on green zero', note: 'Pays £14. 1 pocket in 37. The mug’s bet, and the sign says so.', mins: 8, cost: ROULETTE_GREEN_STAKE, cooldown: 2, req: (s) => gamblingBlock(s, ROULETTE_GREEN_STAKE), progress: ['No more bets…', 'Ball rattling round…', 'Slowing… slowing…'], lines: [''], run: (s, _c, out, r) => rouletteRun(s, 'green', out, r) }),
+  A({ id: 'casino-info', venue: ['arcade', 'bookies'], emoji: '🛑', label: 'Read the responsible-play sign', note: 'Free. Worth the minute.', mins: 4, cooldown: 60, lines: [RESPONSIBLE_COPY] }),
+  A({ id: 'casino-lock', venue: ['arcade', 'bookies'], emoji: '🔒', label: 'Lock me out for 7 days', note: 'Free. Every bet in the game, locked. No undo — that’s the point.', mins: 4, hidden: (s) => isSelfExcluded(s), lines: [''], run: (s) => selfExclude(s) }),
 
   // ------------------------------------------------------------ Jobcentre Minus
   A({ id: 'ucclaim', venue: 'jobcentre', emoji: '📝', label: 'Start a Universal Credit-ish claim', anytime: true, note: `Online, any time. About £92/wk + help with rent. 55% taper on earnings over £100/wk. Weekly work coach appointments, ${UC_SEARCHES} job searches a week.`, mins: 60, hidden: (s) => s.uc.claiming, progress: ['Creating an account…', 'Verifying your identity (a photo of your passport, your face, and your soul)…', 'Answering “have you ever been a goat farmer?”…', 'Submitted!'], lines: [''], run: (s, _c, out) => { ucFns.claim(s); out.push({ type: 'phone', from: 'Universal Credit-ish journal', text: `Welcome to your journal. Your first work coach appointment is ${s.uc.appt} at Jobcentre Minus (any time between 9am and 5pm). Commitments: ${UC_SEARCHES} job searches a week (library Wi-Fi or the job board). Payments land on Mondays.`, tone: 'info', quiet: true }); return `Claim made. Your work coach is Sandra. First appointment: ${s.uc.appt}. Don’t miss it, or it’s a sanction.`; } }),
@@ -410,7 +439,39 @@ export function actionsFor(place: Building | string, kind?: string, city: CityDe
     return f ? { ...a, ...f } : a;
   });
 }
-export const actionCost = (s: SaveState, a: ActionDef, c: ActionCtx) => (a.costFn ? a.costFn(s, c) : a.cost ?? 0);
+/** Which price category an action belongs to (for city divergence + mayor policies). */
+const VENUE_CATEGORY: Partial<Record<VenueKind, PriceCategory>> = {
+  bakery: 'food', cafe: 'food', chicken: 'food', takeaway: 'food', kebab: 'food', chippy: 'food', market: 'food',
+  pub: 'drink', gig: 'drink',
+  cornershop: 'essentials', launderette: 'essentials', barber: 'essentials', charity: 'essentials', pawn: 'essentials', home: 'essentials', library: 'essentials',
+  gym: 'leisure', arcade: 'leisure', gallery: 'leisure', records: 'leisure', bookies: 'leisure',
+};
+const ACTION_CATEGORY: Record<string, PriceCategory> = { roast: 'food', quiz: 'leisure', quizmachine: 'leisure', pool: 'leisure' };
+/** Already city-priced via actionFlavour (the pint!): divergence must not double-count. Mayor policy still applies. */
+const CITY_PRICED = new Set(['pint', 'round', 'justone', 'gig-pint']);
+/** Stakes and cash conversions are never price-modded: a £1 stake is a £1 stake in every city. */
+const NEVER_MODDED = new Set(['slots', 'roulette-red', 'roulette-black', 'roulette-green', 'scratch', 'horse', 'acca', 'oystertop', 'meter10', 'meter20', 'joingym']);
+export function priceCategoryOf(a: ActionDef): PriceCategory | null {
+  if (NEVER_MODDED.has(a.id)) return null;
+  if (ACTION_CATEGORY[a.id]) return ACTION_CATEGORY[a.id];
+  for (const v of [a.venue].flat()) if (VENUE_CATEGORY[v]) return VENUE_CATEGORY[v];
+  return null;
+}
+/**
+ * What an action costs here, now: base (or city flavour) price × this city's
+ * divergence for its category × the mayor's policy in force. This is where
+ * "Hartlepool food is cheaper" and "cheap-pints week" become real numbers.
+ */
+export function actionCost(s: SaveState, a: ActionDef, c: ActionCtx): number {
+  const base = a.costFn ? a.costFn(s, c) : a.cost ?? 0;
+  if (base <= 0) return base;
+  const cat = priceCategoryOf(a);
+  if (!cat) return base;
+  const city = c.city ?? ACTIVE_CITY;
+  let mult = policyPriceMult(s, cat, city.id);
+  if (!CITY_PRICED.has(a.id)) mult *= city.divergence?.priceMods[cat] ?? 1;
+  return Math.round(base * mult * 100) / 100;
+}
 
 /** Why you can't do it right now (or null if you can). */
 export function blockReason(s: SaveState, a: ActionDef, c: ActionCtx, t = now()): string | null {
@@ -449,8 +510,10 @@ export function completeAction(s: SaveState, a: ActionDef, c: ActionCtx, out: Ga
   if (a.gig) pay += Math.round((a.gig[0] + Math.random() * (a.gig[1] - a.gig[0])) * 100) / 100;
   if (pay) {
     s.money = Math.round((s.money + pay) * 100) / 100;
-    s.stats.earned += pay;
-    s.uc.weekEarned += pay;
+    if (!r.notEarned) {
+      s.stats.earned += pay;
+      s.uc.weekEarned += pay;
+    }
   }
   if (a.cooldown && !r.refund) s.cooldowns[a.id] = now() + a.cooldown * 60000;
   if (a.goal && !r.refund) completeGoal(s, a.goal, out);

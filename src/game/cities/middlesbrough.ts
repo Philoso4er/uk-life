@@ -443,6 +443,13 @@ export const MIDDLESBROUGH: CityDef = {
     { id: 'deadline', emoji: '📚', title: 'Deadline Week', blurb: 'Every deadline in Boro is this week, somehow. The uni library is a war zone of plug sockets. Life plans pay extra.', bonusCat: 'life', bonus: 3 },
     { id: 'orange-pip', emoji: '🍊', title: 'Centre Square Market', blurb: 'Market day in Centre Square: street food, local makers, fountains on. Social plans pay extra.', bonusCat: 'social', bonus: 3 },
   ],
+  divergence: {
+    priceMods: { food: 0.85, drink: 0.9, essentials: 0.9, leisure: 0.95 },
+    eventWeights: { parcel: 1.4, birthday: 1.3, fox: 0.5 },
+    signature: { emoji: '🧀', label: 'Parmo country', blurb: 'Food is cheaper, garlic sauce is law, and the Transporter Bridge is still “closed for maintenance”.' },
+    npcLines: ['Half parmo or full? There is no wrong answer, only garlic sauce.', 'Transporter still closed. We nod. We move on. We have parmo.', 'Centre Square fountains in the sun. Boro is basically the Med.'],
+    casinoName: 'the Boro slots corner',
+  },
   actionFlavour: {
     pint: { cost: 3.5, note: '£3.50. In this economy. Boro stays winning.', lines: ['£3.50 a pint. You mention it to everyone back home. Twice.', 'Crisp, cold, £3.50. The SU terrace at golden hour is unbeatable.', 'You do the maths on London prices and laugh out loud.'] },
     justone: { cost: 10.5, lines: ['“Just one” becomes three. At £3.50 each, your wallet barely notices. Your head will.', 'Three pints, one quiz argument, zero regrets. Classic Boro evening.'] },

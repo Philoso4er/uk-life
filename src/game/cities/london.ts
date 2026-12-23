@@ -441,6 +441,13 @@ export const LONDON: CityDef = {
     { dayIdx: 5, emoji: '🍌', label: 'Market Saturday', hint: 'Saturday crowds on Rye Lane and at the market. Choose your plantain carefully.' },
     { dayIdx: 6, emoji: '🍖', label: 'Sunday roast & Rye', hint: 'Roast, then a walk on Peckham Rye-ish. Ducks optional (not optional).' },
   ],
+  divergence: {
+    priceMods: { food: 1.15, drink: 1.1, essentials: 1.1, leisure: 1.15 },
+    eventWeights: { strike: 1.6, scamtext: 1.5, party: 1.3 },
+    signature: { emoji: '🍗', label: 'Rye Lane prices', blurb: 'Everything costs more and the market still feeds you best. £7.20 pints are just the start.' },
+    npcLines: ['Rye Lane on a Saturday. Elbows out, plantain secured.', 'Night bus home or walk it? The eternal south London question.', 'Chicken shop queue at midnight is a community event.'],
+    casinoName: 'the LadBroke slots corner (London prices, same caps)',
+  },
   actionFlavour: {
     pint: { cost: 7.2, note: '£7.20. In this economy. London stays winning (your wallet does not).', lines: ['£7.20 a pint. You mention it to everyone back home. Twice.', 'Crisp, cold, £7.20. The Rye Arms-ish at golden hour is unbeatable.', 'You do the maths on Hartlepool prices and laugh until it hurts.'] },
     justone: { cost: 21.6, lines: ['“Just one” becomes three. At £7.20 each, your wallet notices. Your head will too.', 'Three pints, one market argument, zero regrets. Classic south London-ish evening.'] },

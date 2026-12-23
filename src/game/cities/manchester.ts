@@ -467,6 +467,13 @@ export const MANCHESTER: CityDef = {
     { dayIdx: 5, emoji: '🛍️', label: 'Market & derby day', hint: 'Saturday stalls in the Gardens. Red or blue — choose carefully.' },
     { dayIdx: 6, emoji: '🍖', label: 'Sunday roast', hint: 'Yorkshire pudding the size of your head. Canal walk after.' },
   ],
+  divergence: {
+    priceMods: { food: 0.95, drink: 1, essentials: 1, leisure: 0.85 },
+    eventWeights: { party: 1.6, stag: 1.4, strike: 1.3 },
+    signature: { emoji: '🌧️', label: 'Rain, trams & rice and three', blurb: 'Leisure is cheap because the gigs never stop; the rain is horizontal and the trams are “operational”.' },
+    npcLines: ['Tram delayed for operational reasons. The reasons remain operational.', 'Rice and three weather. Which is all weather, to be fair.', 'Red or blue, we all agree the 142 is a rumour.'],
+    casinoName: 'the Northern Quarter slots corner',
+  },
   actionFlavour: {
     pint: { cost: 4.5, note: '£4.50. In this economy. Manchester stays winning.', lines: ['£4.50 a pint. You mention it to everyone back home. Twice.', 'Crisp, cold, £4.50. The SU bar at golden hour is unbeatable.', 'You do the maths on London prices and laugh out loud.'] },
     justone: { cost: 13.5, lines: ['“Just one” becomes three. At £4.50 each, your wallet barely notices. Your head will.', 'Three pints, one derby argument, zero regrets. Classic Manchester evening.'] },

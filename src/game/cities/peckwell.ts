@@ -341,6 +341,13 @@ export const PECKWELL: CityDef = {
   ],
   guide: { bakery: 'crumbs', jobcentre: 'jobcentre', pub: 'pub', bakeryName: 'Crumbs & Co.', pubName: 'The Leaky Brolly' },
   // Peckwell's local layer over the shared venue templates.
+  divergence: {
+    priceMods: { food: 1, drink: 1, essentials: 1, leisure: 1 },
+    eventWeights: { fox: 2, bins: 1.5, party: 1.2 },
+    signature: { emoji: '🦊', label: 'Foxes, bins & the 436', blurb: 'Baseline Peckwell: £7.20 pints, a fox in every bin, and a bus that exists philosophically.' },
+    npcLines: ['Fox took a chicken bone again. Iconic behaviour, honestly.', 'Bin day moved. Nobody told Auntie Bev. Pray for the council.', '436 said 2 minutes. It has said 2 minutes since Tuesday.'],
+    casinoName: 'the LadBroke slots corner',
+  },
   actionFlavour: {
     pint: { note: '£7.20. Nobody knows why.', cost: 7.2, lines: ['Cold, fizzy, slightly overpriced. Perfect.', 'Big Tel nodded at you from across the bar. You’re in.'] },
     justone: { cost: 21.6 },

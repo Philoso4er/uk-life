@@ -50,10 +50,16 @@ governor elections, stocks/crypto, casino, player businesses, 3D map.
    score→reputation/till; careers↔business synergy (trainer→gym…).
 3. Careers 10→16 via templates (paramedic, postie, chef, sparky, estate
    agent, streamer) + 2 more shells (rhythm, haggle) — breadth cheapest here.
-4. Casino-ish floor: slots/roulette-lite at arcade/bookies with hard caps
-   and responsible-play copy; keep scratchcard/acca as the UK flavour.
-5. Elections depth: mayor policies that change city prices/events for the
-   term; campaign actions. (Already weekly vs their monthly.)
+4. ~~Casino-ish floor~~ DONE (roadmap-casino): slots/roulette-lite at
+   arcade/bookies, in-game money only, ONE hard daily cap across all
+   betting (£20 staked / 10 plays / £15 net loss incl. scratch/horses/acca),
+   2-min cooldown, 30-min losing-run breather, 7-day self-exclusion,
+   responsible-play copy with real signposting. Scratchcard/acca kept.
+5. ~~Elections depth~~ DONE (roadmap-casino): 6 mayor policies, winner's
+   policy in force the following week in that city (action prices, Monday
+   rent/council tax, local fare, event odds); campaign actions bank votes
+   with daily caps. Per-city divergence in the same pass: price profiles,
+   event-deck bias, one signature event per city, local NPC lines.
 6. Server-authoritative economy/market + player-to-player business
    footfall — the real multiplayer gap; needs backend design, not a patch.
 7. Per-property furniture/wall customisation; real players entering homes.

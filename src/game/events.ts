@@ -6,6 +6,8 @@ import { HOMES, JOBS, LEVEL_XP, chance, completeGoal, dailyHooks, gainMoodlet, g
 import { addMoodlet, applyFx, effectiveMood, removeMoodlet } from './needs';
 import { worldFeed } from './shared';
 import { DOW_LONG, addDays, isWinter, london, now, type LondonTime } from './time';
+import { cityById } from './cities';
+import { policyEventMult } from './mayor';
 
 export interface ShiftMods {
   bonus: number;
@@ -33,6 +35,8 @@ export interface EventDef {
   when?: (s: SaveState, t: LondonTime) => boolean;
   /** real days before it can come round again */
   cooldownDays?: number;
+  /** signature events: only in these cities (per-city divergence) */
+  cities?: string[];
   choices: EventChoice[];
 }
 
@@ -286,6 +290,73 @@ export const EVENTS: EventDef[] = [
       { label: 'Sign it and pass it on', note: 'Free. Slightly shifty.', apply: (s) => { applyFx(s, { social: -4 }); return 'You signed it and passed it on quickly. Someone counted the money. Someone always counts the money.'; } },
     ],
   },
+  // -------------------------------------------------- city signature events
+  // One card that can only happen in one city, so travelling changes what
+  // life throws at you, not just the shop signs. Shared-deck bias lives in
+  // each city's divergence.eventWeights; mayor policies bias it further.
+  {
+    id: 'sig-peckwell-436', emoji: '🚌', kicker: 'Peckwell only', title: 'Three 436s at once',
+    text: () => 'Nothing for 25 minutes, then three 436s arrive in convoy, all saying PECKWELL, all full. The driver of the third one mouths “sorry” through the glass.',
+    weight: 3, cooldownDays: 4, cities: ['peckwell'],
+    choices: [
+      { label: 'Squeeze on the third one', note: '💬 +, 🫧 -', apply: (s) => { applyFx(s, { social: 10, hygiene: -6 }); return 'You are now part of a human Tetris. Someone’s shopping bag is your hat. You made it.'; } },
+      { label: 'Walk it, smugly', note: '⚡ -, mood +', apply: (s) => { applyFx(s, { energy: -8, mood: 6 }); return 'You walked past all three at the next stop. They were still loading. Victory, of a sort.'; } },
+    ],
+  },
+  {
+    id: 'sig-boro-transporter', emoji: '🌉', kicker: 'Middlesbrough only', title: 'The Transporter moved?!',
+    text: () => 'Word spreads at the speed of gossip: the Transporter Bridge gondola has MOVED. Half of Boro is heading to the river with phones out. The other half says it’s a crane.',
+    weight: 3, cooldownDays: 4, cities: ['middlesbrough'],
+    choices: [
+      { label: 'Go and see', note: '💬 +, mood +', apply: (s, out) => { applyFx(s, { social: 12, mood: 8 }); out.push({ type: 'gossip', key: 'photo' }); return 'It was a crane. Nobody cares. You got a cracking photo, a parmo on the way back, and a story.'; } },
+      { label: 'Stay put', note: 'Free. FOMO.', apply: (s) => { applyFx(s, { mood: -3 }); return 'It was a crane. You knew it was a crane. You still feel left out, somehow.'; } },
+    ],
+  },
+  {
+    id: 'sig-manc-tram', emoji: '🚊', kicker: 'Manchester only', title: '“Operational reasons”',
+    text: () => 'Every tram board in the city says the same thing: DELAYED — OPERATIONAL REASONS. It is raining sideways. A man in a bucket hat is laughing like this is a holiday.',
+    weight: 3, cooldownDays: 4, cities: ['manchester'],
+    choices: [
+      { label: 'Walk it in the rain', note: '🧣 -, mood +', apply: (s) => { applyFx(s, { warmth: -12, mood: 5 }); return 'Soaked, obviously. But you beat the tram by nine minutes and told everyone.'; } },
+      { label: 'Shelter in a rice-and-three place', note: '£7.50. 🍔 ++', req: afford(7.5), apply: (s) => { pay(s, 7.5); applyFx(s, { hunger: 40, warmth: 10, mood: 8 }); return 'Lamb, chicken, dhal, dry socks by the radiator. The operational reasons can wait.'; } },
+    ],
+  },
+  {
+    id: 'sig-pool-fret', emoji: '🌫️', kicker: 'Hartlepool only', title: 'Sea fret, full send',
+    text: () => 'The fret has rolled in off the North Sea and eaten the marina. You can hear gulls. You cannot see gulls. Somewhere in the grey, a lemon top van is doing brisk business.',
+    weight: 3, cooldownDays: 4, cities: ['hartlepool'],
+    choices: [
+      { label: 'Lemon top in the fret (£3)', note: 'Mood +. Seaside law.', req: afford(3), apply: (s) => { pay(s, 3); applyFx(s, { mood: 10, hunger: 12 }); return 'Ice cream in fog, eaten like a holiday person. Kevin the gull materialised, judged, vanished.'; } },
+      { label: 'Hide in the arcade', note: '🧣 +, mood +', apply: (s) => { applyFx(s, { warmth: 14, mood: 6 }); return 'Penny falls, warm air, candyfloss smell. The fret can have the prom.'; } },
+    ],
+  },
+  {
+    id: 'sig-sun-dip', emoji: '🌭', kicker: 'Sunderland only', title: 'Saveloy dip shortage (rumour)',
+    text: () => 'A rumour — unconfirmed, devastating — that the chippy is out of saveloys. A queue has formed anyway, just in case. Someone brought a flask. This is now an event.',
+    weight: 3, cooldownDays: 4, cities: ['sunderland'],
+    choices: [
+      { label: 'Join the queue', note: '💬 +, 🍔 +', apply: (s) => { applyFx(s, { social: 12, hunger: 20 }); return 'False alarm. Dips for everyone, dipped properly. The queue applauded the chippy, then itself.'; } },
+      { label: 'Pink slice instead (£2.80)', note: 'Mood +', req: afford(2.8), apply: (s) => { pay(s, 2.8); applyFx(s, { mood: 9, hunger: 14 }); return 'Pink slice on the prom while the queue debates stuffing. A fine consolation.'; } },
+    ],
+  },
+  {
+    id: 'sig-ldn-market', emoji: '🍌', kicker: 'London only', title: 'Rye Lane at full crush',
+    text: () => 'Saturday on Rye Lane-ish: plantain, fabric, gold, phone cases, and a man selling incense from a suitcase. The crowd moves like a river. You are a leaf.',
+    weight: 3, cooldownDays: 4, cities: ['london'],
+    choices: [
+      { label: 'Ride the river', note: '💬 +, ⚡ -', apply: (s) => { applyFx(s, { social: 14, energy: -8 }); return 'You emerge with plantain, a phone case you didn’t need, and three new acquaintances. London.'; } },
+      { label: 'Duck into a chicken shop', note: '£5.50. 🍔 ++', req: afford(5.5), apply: (s) => { pay(s, 5.5); applyFx(s, { hunger: 45, mood: 8 }); return 'Box meal, window seat, market theatre. Best seat in south London.'; } },
+    ],
+  },
+  {
+    id: 'sig-lagos-goslow', emoji: '🚌', kicker: 'Lagos only', title: 'Go-slow, danfo edition',
+    text: () => 'Third Mainland-ish is a car park with a view. Your danfo has moved four car lengths in twenty minutes. The conductor is selling pure water and optimism through the window.',
+    weight: 3, cooldownDays: 4, cities: ['lagos'],
+    choices: [
+      { label: 'Buy suya at the window (£6.50)', note: '🍔 ++, mood +', req: afford(6.5), apply: (s) => { pay(s, 6.5); applyFx(s, { hunger: 45, mood: 10 }); return 'Pepper, onions, newspaper wrap, eaten in traffic like a local. The go-slow lost.'; } },
+      { label: 'Get out and walk', note: '⚡ -, 💬 +', apply: (s) => { applyFx(s, { energy: -10, social: 10 }); return 'You walked past your own danfo. The conductor waved. You waved back. Lagos.'; } },
+    ],
+  },
   {
     id: 'meterlow',
     emoji: '🔌',
@@ -459,13 +530,20 @@ export function resolveChoice(s: SaveState, e: EventDef, idx: number, out: GameE
 }
 
 /** Pick a random eligible event from the deck (or null). */
+/** Effective deck weight here, now: base × city divergence × mayor policy. */
+export function eventWeight(s: SaveState, e: EventDef): number {
+  if (!e.weight) return 0;
+  if (e.cities && !e.cities.includes(s.city)) return 0;
+  const city = cityById(s.city);
+  return e.weight * (city.divergence?.eventWeights[e.id] ?? 1) * policyEventMult(s, e.id, city.id);
+}
 export function rollEvent(s: SaveState, t = now()): EventDef | null {
   const lt = london(t);
-  const pool = EVENTS.filter((e) => e.weight && (!e.when || e.when(s, lt)) && t - (s.eventLog[e.id] ?? 0) > (e.cooldownDays ?? 3) * 86400000);
-  const total = pool.reduce((a, e) => a + (e.weight ?? 0), 0);
+  const pool = EVENTS.filter((e) => eventWeight(s, e) > 0 && (!e.when || e.when(s, lt)) && t - (s.eventLog[e.id] ?? 0) > (e.cooldownDays ?? 3) * 86400000);
+  const total = pool.reduce((a, e) => a + eventWeight(s, e), 0);
   let r = Math.random() * total;
   for (const e of pool) {
-    r -= e.weight ?? 0;
+    r -= eventWeight(s, e);
     if (r <= 0) return e;
   }
   return null;

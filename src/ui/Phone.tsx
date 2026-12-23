@@ -4,6 +4,7 @@ import { EMERGENCY_CREDIT, UC_SEARCHES, UC_WORK_ALLOWANCE, meterDaily, ucAward }
 import type { Engine, Snapshot } from '../game/engine';
 import { LEVEL_PAY, careerPerk, goalsFor, completeGoal, jobTitle, levelPay, money, nextLevelXp, shiftAvailability, weeklyBills, writeSave, type GameEvent } from '../game/economy';
 import { castVote, rhythmFor, dailyTasksFor, ladderTier, leaderboard, mayorPoll, standForMayor, storyForWeek, streakMult, taskProgress, weekKeyOf } from '../game/retention';
+import { CAMPAIGN_ACTIONS, MAYOR_POLICIES, activePolicy, campaignBlock, campaignBoostFor, campaignTarget, doCampaign, platformOf, setPlatform } from '../game/mayor';
 import { analyticsEnabled, analyticsOptedOut, setAnalyticsOptOut } from '../game/analytics';
 import { checkReminders, notifyOptedIn, notifySupported, pwa, setNotifyOptIn } from '../game/pwa';
 import { NEEDS, moodPayMult } from '../game/needs';
@@ -203,6 +204,8 @@ function Today({ engine, snap, toast }: { engine: Engine; snap: Snapshot; toast:
   const mult = streakMult(save);
   const mayor = save.retention.mayor;
   const poll = mayorPoll(save, weekKey, city);
+  const inForce = activePolicy(save, city.id, t.dateKey);
+  const campTarget = campaignTarget(save);
   const pollTotal = Math.max(1, poll.reduce((a, c) => a + c.votes, 0));
   const tier = ladderTier(save, city);
   const board = leaderboard(save, engine.ladderPlayers(), weekKey, city);
@@ -247,6 +250,7 @@ function Today({ engine, snap, toast }: { engine: Engine; snap: Snapshot; toast:
 
       <div className="section-label">{story.emoji} {story.title} · this week in {city.shortName}</div>
       <p className="muted small">{story.blurb}</p>
+      {city.divergence ? <p className="muted small">{city.divergence.signature.emoji} <b>{city.divergence.signature.label}</b> — {city.divergence.signature.blurb}</p> : null}
       <ul className="goals">
         {rhythmFor(city).map((r) => (
           <li key={r.dayIdx} className={t.dayIdx === r.dayIdx ? 'today-row' : ''}>
@@ -262,12 +266,15 @@ function Today({ engine, snap, toast }: { engine: Engine; snap: Snapshot; toast:
 
       <div className="section-label">🗳️ Mayor of {city.shortName} · weekly vote, result Monday</div>
       {mayor.lastWinner ? <p className="muted small">Current mayor: <b>{mayor.lastWinner}</b>{mayor.lastWinner === save.name ? ' (you! 🎖️)' : ''}</p> : null}
+      {inForce ? <p className="muted small">📜 In force this week in {city.shortName}: <b>{inForce.policy.emoji} {inForce.policy.label}</b> ({inForce.mayor}) — {inForce.policy.effect}</p> : null}
+      <p className="muted small">Every candidate stands on a policy. The winner’s policy is real for the following week: prices, bills, fares and event cards all move.</p>
       <ul className="wishes">
         {poll.map((c) => (
           <li key={c.id} className={mayor.vote === c.id ? 'done' : ''}>
             <span className="wish-emoji">{c.you ? '🪧' : '🎩'}</span>
             <span className="wish-main">
               <b>{c.name}{c.you ? ' (you)' : ''}</b>
+              <span className="muted small">{c.policy.emoji} <b>{c.policy.label}</b> — {c.policy.pledge}</span>
               <span className="muted small">{c.bio}</span>
               <span className="rel-track">
                 <span className="rel-fill" style={{ width: `${Math.round((c.votes / pollTotal) * 100)}%` }} />
@@ -285,7 +292,48 @@ function Today({ engine, snap, toast }: { engine: Engine; snap: Snapshot; toast:
       <button className="btn btn-ghost" onClick={() => act(() => { standForMayor(save, !mayor.standing); toast(mayor.standing ? '🪧 You’re standing for Mayor! Mates = votes.' : 'Stood down. The sash dream dies.', 'info'); })}>
         {mayor.standing ? 'Withdraw candidacy' : '🪧 Stand for Mayor yourself'}
       </button>
-      <p className="muted small">Winner gets the sash{mayor.standing ? ' and a £50 allowance if it’s you' : ''}. Your support grows with mates and streak.</p>
+      {mayor.standing ? (
+        <>
+          <div className="section-label">📜 Your platform (in force next week if you win)</div>
+          <ul className="wishes">
+            {MAYOR_POLICIES.map((pol) => (
+              <li key={pol.id} className={platformOf(save).id === pol.id ? 'done' : ''}>
+                <span className="wish-emoji">{pol.emoji}</span>
+                <span className="wish-main">
+                  <b>{pol.label}</b>
+                  <span className="muted small">{pol.effect}</span>
+                </span>
+                <button className="btn btn-ghost btn-small" disabled={platformOf(save).id === pol.id} onClick={() => act(() => { setPlatform(save, pol.id); toast(`📜 Platform: ${pol.label}`, 'good'); })}>
+                  {platformOf(save).id === pol.id ? 'Standing on it ✓' : 'Pick'}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : null}
+      <div className="section-label">🪧 Campaign{campTarget ? ` for ${campTarget === 'you' ? 'yourself' : campTarget} · +${campaignBoostFor(save, campTarget)} votes banked` : ''}</div>
+      {campTarget ? (
+        <ul className="wishes">
+          {CAMPAIGN_ACTIONS.map((a) => {
+            const why = campaignBlock(save, a.id, t.dateKey);
+            return (
+              <li key={a.id} className={why ? '' : ''}>
+                <span className="wish-emoji">{a.emoji}</span>
+                <span className="wish-main">
+                  <b>{a.label}</b>
+                  <span className="muted small">{why ?? `${a.note} +${a.votes}${a.charmScaled ? '+Charm' : ''} votes, ${a.perDay}×/day.`}</span>
+                </span>
+                <button className="btn btn-ghost btn-small" disabled={!!why} onClick={() => act(() => toast(doCampaign(save, a.id, t.dateKey), 'good'))}>
+                  {a.cost ? `Do it · ${money(a.cost)}` : 'Do it · Free'}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="muted small">Stand yourself or vote for someone, then campaign for them: leaflets, hustings, posters and door-knocking all bank real votes.</p>
+      )}
+      <p className="muted small">Winner gets the sash{mayor.standing ? ' and a £50 allowance if it’s you' : ''}, and their policy runs {city.shortName} for a week. Your support grows with mates, streak and campaigning.</p>
 
       <div className="section-label">{tier.emoji} The {city.shortName} Ladder · you’re #{myRank}</div>
       <div className="stats">

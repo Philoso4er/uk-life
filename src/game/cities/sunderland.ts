@@ -441,6 +441,13 @@ export const SUNDERLAND: CityDef = {
     { dayIdx: 5, emoji: '🏟️', label: 'Matchday & market', hint: 'Saturday crowds over the bridge and at the market. Choose your scarf carefully.' },
     { dayIdx: 6, emoji: '🍖', label: 'Sunday roast & prom', hint: 'Roast, then a prom walk at Roker. Pink slice for pudding.' },
   ],
+  divergence: {
+    priceMods: { food: 0.82, drink: 0.88, essentials: 0.88, leisure: 0.85 },
+    eventWeights: { pigeon: 1.8, heatwave: 1.3, party: 1.2 },
+    signature: { emoji: '🌭', label: 'Saveloy dips & pink slices', blurb: 'Wearside value: dipped saveloys, pink slices on the prom, and Roker lights when the fret lifts.' },
+    npcLines: ['Saveloy dip, dipped properly. Gravy to the elbows or it doesn’t count.', 'Pink slice on the prom. Kevin the gull got nothing. Victory.', 'Roker lights in the fret. Basically a film set.'],
+    casinoName: 'the Roker amusements floor',
+  },
   actionFlavour: {
     pint: { cost: 3.4, note: '£3.40. In this economy. Wearside stays winning.', lines: ['£3.40 a pint. You mention it to everyone back home. Twice.', 'Crisp, cold, £3.40. The Keel Arms at golden hour is unbeatable.', 'You do the maths on London prices and laugh out loud.'] },
     justone: { cost: 10.2, lines: ['“Just one” becomes three. At £3.40 each, your wallet barely notices. Your head will.', 'Three pints, one match argument, zero regrets. Classic Wearside evening.'] },
