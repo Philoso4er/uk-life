@@ -7,6 +7,7 @@ import { weeklyHooks, actionSecs, chance, completeGoal, gainMoodlet, gainSkill, 
 import { MOODLETS, applyFx, effectiveMood, hasMoodlet, passTime, removeMoodlet } from './needs';
 import { london, now, type LondonTime } from './time';
 import { OWNING_ACTIONS } from './owning';
+import { CAR_ACTIONS } from './cars';
 import { TIER3_ACTIONS } from './tier3';
 import { EMERGENCY_CREDIT, UC_SEARCHES, hasPower, ucAward, ucFns } from './events';
 import { venueOf, type Building, type CityDef, type PriceCategory, type VenueKind } from './city';
@@ -400,6 +401,7 @@ export const ACTIONS: ActionDef[] = [
   A({ id: 'checkmeter', venue: 'home', emoji: '🔌', label: 'Check the meter', note: 'Squint at a tiny screen in a cupboard.', mins: 4, hidden: (s) => s.home === 'sofa', lines: [''], run: (s) => (s.meter > 0 ? `£${s.meter.toFixed(2)} credit. That’s about ${Math.max(1, Math.floor(s.meter / 2.2))} day(s) of lights and fridge, or ${Math.floor(s.meter / 1.2)} goes of the heating. Damp: ${Math.round(s.damp)}%.` : s.meter > -EMERGENCY_CREDIT ? `EMERGENCY CREDIT: £${(s.meter + EMERGENCY_CREDIT).toFixed(2)} left. It’s flashing at you. Top up at Kwik Mart.` : 'The screen says “OFF”. So is your electric. Kwik Mart, now.') }),
   A({ id: 'beans', venue: 'home', emoji: '🥫', label: 'Beans on toast', note: '80p from the cupboard.', mins: 15, cost: 0.8, fx: { hunger: 30, mood: 3, warmth: 4 }, lines: ['Cheese on top. You are a gourmet.', 'Beans on toast. The national dish of “I can’t be bothered”.'] }),
   ...OWNING_ACTIONS,
+  ...CAR_ACTIONS,
   ...TIER3_ACTIONS,
   A({ id: 'doomscroll', venue: 'home', emoji: '📱', label: 'Doomscroll in bed', note: 'Social-ish. Mood-ish.', mins: 60, fx: { social: 8, mood: -4, energy: -2 }, lines: ['You watched 40 videos of people pressure-washing patios. No regrets. Some regrets.'] }),
 ];

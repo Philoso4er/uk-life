@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Engine, type Snapshot } from '../game/engine';
-import { intercityFare, isFlight, goalsFor, SAVE_KEY, completeGoal, finishShift, gainMoodlet, levelPay, money, shiftAvailability, shiftPay, writeSave, type GameEvent } from '../game/economy';
+import { isFlight, goalsFor, SAVE_KEY, completeGoal, finishShift, gainMoodlet, levelPay, money, shiftAvailability, shiftPay, writeSave, type GameEvent } from '../game/economy';
+import { carOf, driveFare, drivePetrol, driveTrip, travelFare } from '../game/cars';
 import { buildingIn, doorFrontOf, type Billboard, type Building } from '../game/city';
 import { cityById } from '../game/cities';
 import { MOODLETS, effectiveMood, moodPayMult, passTime } from '../game/needs';
@@ -611,17 +612,24 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
   };
   const travelCity = (destId: string) => {
     const dest = cityById(destId);
-    const fare = intercityFare(city.id, dest.id);
+    const fare = travelFare(s, city.id, dest.id); // petrol if you're driving yourself, else the fare
     if (dest.id === city.id || s.money < fare || !onTravelCity || snap.delivery) return;
     setWorldMapOpen(false);
     s.money = Math.round((s.money - fare) * 100) / 100;
     const flight = isFlight(city.id, dest.id);
-    passTime(s, flight ? 390 : 170, { raining: false, outdoors: false }); // compressed journey
+    const driving = !flight && driveFare(s, city.id, dest.id) !== null;
+    passTime(s, flight ? 390 : driving ? carOf(s)!.def.driveMins : 170, { raining: false, outdoors: false }); // compressed journey
+    if (driving) {
+      const wear = driveTrip(s);
+      if (wear) setTimeout(() => toast(wear, 'info'), 1800);
+    }
     sfx.chime();
     setDialog(null);
     setTravel(flight
       ? { icon: '✈️', text: `The flight to ${dest.name}. A tiny pretzel, a warm white wine, and somebody's phone on speaker…` }
-      : { icon: '🚆', text: `The train to ${dest.name}. A trolley, a warm white wine, and somebody's phone on speaker…` });
+      : driving
+        ? { icon: '🚗', text: `Driving to ${dest.name} in your ${carOf(s)!.def.name}. Services coffee, a playlist, and one (1) wrong turn…` }
+        : { icon: '🚆', text: `The train to ${dest.name}. A trolley, a warm white wine, and somebody's phone on speaker…` });
     writeSave(s);
     setTimeout(() => onTravelCity(dest.id), 1600); // App switches the save + remounts Game there
   };
@@ -720,7 +728,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
                   </ul>
                 </>
               ) : (
-                <TravelList from={b.tube!} snap={snap} onTravel={travelTo} city={city} fare={policyFare(s, city.travelFare, city.id)} onTravelCity={travelCity} onOpenWorldMap={() => setWorldMapOpen(true)} />
+                <TravelList from={b.tube!} snap={snap} onTravel={travelTo} city={city} fare={policyFare(s, city.travelFare, city.id)} onTravelCity={travelCity} onOpenWorldMap={() => setWorldMapOpen(true)} drivePetrol={drivePetrol(s)} />
               ),
             }
           ))}
@@ -893,6 +901,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
           netStatus={snap.netStatus}
           playerPos={s.pos}
           travelBlocked={snap.delivery ? 'Finish or end your delivery shift before travelling.' : undefined}
+          drivePetrol={drivePetrol(s)}
           onTravel={travelCity}
           onClose={() => setWorldMapOpen(false)}
         />

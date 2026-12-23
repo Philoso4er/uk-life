@@ -188,6 +188,9 @@ const GOSSIP: Record<string, string[]> = {
   homeowner: ['{me} BOUGHT a place. Outright-ish. Nigel is furious for some reason.', 'Homeowner {me}. {They} will be talking about interest rates at parties now.'],
   showcase: ['{me} had an open house. The rug really ties the room together, apparently.', 'Went round {me}’s gaff. Genuinely nice. Suspiciously tidy.'],
   sofa: ['Dave says his sofa guest is “basically family now”. The cat disagrees.', '{me} has been on Dave’s sofa so long {theyre} basically a cushion. Dave says {they} {isnt} any trouble.'],
+  car: ['{me} has got a car?! Saw {them} doing a three-point turn. Took four points. Still, wheels!', 'Heard {me} bought a motor off AutoFlogger. “Runner”, apparently. We shall see.'],
+  car_fancy: ['{me} pulled up in THAT. The whole street went quiet. Someone’s doing well.', 'Saw {me}’s new car. I have questions and none of them are “is it insured”.'],
+  car_gone: ['{me}’s car is gone. Clampers? Sold? Either way, back on the bus with the rest of us.', 'Heard {me} is car-less again. The bus stop welcomes {them} home.'],
 };
 
 /** What NPCs say back when you post. */

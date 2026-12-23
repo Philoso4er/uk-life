@@ -100,6 +100,7 @@ export function WorldMap({
   netStatus,
   playerPos,
   travelBlocked,
+  drivePetrol = null,
   onTravel,
   onClose,
 }: {
@@ -110,6 +111,8 @@ export function WorldMap({
   netStatus: string;
   playerPos: Point;
   travelBlocked?: string;
+  /** petrol price if the player can drive themselves (UK trips only), else null */
+  drivePetrol?: number | null;
   onTravel: (cityId: string) => void;
   onClose: () => void;
 }) {
@@ -127,8 +130,9 @@ export function WorldMap({
     return 'Offline';
   };
   const currentDistrict = districtFor(currentCityId, playerPos);
-  const fare = intercityFare(currentCityId, selected.id);
   const flight = isFlight(currentCityId, selected.id);
+  const driving = !flight && drivePetrol !== null;
+  const fare = driving ? drivePetrol : intercityFare(currentCityId, selected.id);
   const canTravel = selected.available && !here && balance >= fare && !travelBlocked;
   const visibleNodes = view === 'uk' ? WORLD_NODES.filter((n) => n.scope === 'uk') : WORLD_NODES;
   const posOf = (n: WorldNode) => (view === 'uk' ? n.map : n.world);
@@ -234,10 +238,10 @@ export function WorldMap({
         {!here && selected.available ? (
           <>
             <button className="btn btn-primary wide" disabled={!canTravel} onClick={() => onTravel(selected.id)}>
-              {flight ? '✈️ Fly' : '🚆 Travel'} to {selected.shortName} · {money(fare)} · {journeyLabel(currentCityId, selected.id)}
+              {flight ? '✈️ Fly' : driving ? '🚗 Drive' : '🚆 Travel'} to {selected.shortName} · {money(fare)}{driving ? ' petrol' : ''} · {journeyLabel(currentCityId, selected.id)}
             </button>
             {travelBlocked ? <p className="warn">{travelBlocked}</p> : null}
-            {!travelBlocked && balance < fare ? <p className="warn">{flight ? 'Flight' : 'Advance single'} is {money(fare)}. The ticket machine is judging your balance.</p> : null}
+            {!travelBlocked && balance < fare ? <p className="warn">{flight ? 'Flight' : driving ? 'Petrol' : 'Advance single'} is {money(fare)}. The ticket machine is judging your balance.</p> : null}
             <p className="muted small">Your home, job and exact spot in {worldNode(currentCityId).shortName} will be waiting when you come back. Rent still bills every city on Monday.</p>
           </>
         ) : null}

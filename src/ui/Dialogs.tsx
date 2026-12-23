@@ -143,6 +143,7 @@ export function TravelList({
   onTravelCity,
   onOpenWorldMap,
   fare: fareProp,
+  drivePetrol = null,
 }: {
   from: string;
   snap: Snapshot;
@@ -153,7 +154,10 @@ export function TravelList({
   /** intercity train to another playable city (station menu, stage 3) */
   onTravelCity?: (cityId: string) => void;
   onOpenWorldMap?: () => void;
+  /** petrol price if the player can drive themselves (UK trips only), else null */
+  drivePetrol?: number | null;
 }) {
+  const fareTo = (id: string) => (!isFlight(city.id, id) && drivePetrol !== null ? drivePetrol : intercityFare(city.id, id));
   const here = city.stations.find((s) => s.id === from)!;
   const fare = fareProp ?? city.travelFare;
   const elsewhere = CITY_OPTIONS.filter((c) => c.id !== city.id);
@@ -195,13 +199,13 @@ export function TravelList({
               <div className="item-name">{c.name}</div>
               <div className="item-note">{c.available ? `${c.tagline} ${journeyLabel(city.id, c.id)} · ${snap.worldCounts[c.id] ?? 0} online there now. One character, free travel — your home and job here will be waiting when you get back.` : `${c.tagline} Trains aren't running yet (engineering works, obviously).`}</div>
             </div>
-            <button className="btn btn-primary" disabled={!c.available || snap.money < intercityFare(city.id, c.id)} onClick={() => onTravelCity?.(c.id)}>
-              {c.available ? `${isFlight(city.id, c.id) ? '✈️ Flight' : 'Train'} · ${money(intercityFare(city.id, c.id))}` : 'Coming soon'}
+            <button className="btn btn-primary" disabled={!c.available || snap.money < fareTo(c.id)} onClick={() => onTravelCity?.(c.id)}>
+              {c.available ? `${isFlight(city.id, c.id) ? '✈️ Flight' : drivePetrol !== null ? '🚗 Drive' : 'Train'} · ${money(fareTo(c.id))}` : 'Coming soon'}
             </button>
           </li>
         ))}
       </ul>
-      {elsewhere.some((c) => c.available && snap.money < intercityFare(city.id, c.id)) ? <p className="warn">Some fares are out of reach right now. The ticket machine is judging your balance.</p> : null}
+      {elsewhere.some((c) => c.available && snap.money < fareTo(c.id)) ? <p className="warn">Some fares are out of reach right now. The ticket machine is judging your balance.</p> : null}
     </>
   );
 }

@@ -11,6 +11,7 @@ import type { CityDef } from './city';
 import { ACTIVE_CITY, cityById } from './cities';
 import { levelOf } from './people';
 import { STATUS_ITEMS } from './owning';
+import { carResale } from './cars';
 import { businessValue, homePrice } from './tier3';
 import { addDays, london, now } from './time';
 import type { SaveState } from './types';
@@ -325,7 +326,7 @@ export function netWorth(s: SaveState): number {
   }
   if (!homes && s.home !== 'sofa') homes = HOME_VALUE[s.home] * (s.ownsHome ? 3 : 1);
   const businesses = (s.tier3?.businesses ?? []).reduce((a, b) => a + businessValue(b), 0);
-  return Math.round(s.money + s.oyster + homes + businesses + portfolioValue(s, london().dateKey) + s.owned.btl * 6000 + items + (s.owned.allotment ? 200 : 0));
+  return Math.round(s.money + s.oyster + homes + businesses + portfolioValue(s, london().dateKey) + s.owned.btl * 6000 + items + (s.owned.allotment ? 200 : 0) + carResale(s));
 }
 const tierFor = (i: number, city: CityDef): LadderTier => ({
   i,

@@ -25,6 +25,7 @@ import { LegalLinks } from './Legal';
 import { cityById } from '../game/cities';
 import { FUNDS, buyFund, fundChange, fundPrice, portfolioValue, sellFund } from '../game/investments';
 import { BUSINESSES, BUSINESS_BY_TYPE, FURNITURE, MAX_BUSINESSES, PRICE_TIERS, businessBuyPrice, businessForecast, businessRent, businessValue, buyBusiness, buyFurniture, empireLadderCopy, fireStaff, hireStaff, rebrandBusiness, sellBusiness, setPriceTier, showcaseScore, showcaseTitle, staffNames, staffWage, tier3Of } from '../game/tier3';
+import { CarShop } from './CarShop';
 
 export type PhoneApp = 'home' | 'today' | 'natter' | 'messages' | 'new' | 'work' | 'bank' | 'goals' | 'me' | 'settings' | 'shop' | 'stuff' | 'empire' | `thread:${string}`;
 
@@ -1200,6 +1201,7 @@ function Shop({ engine, onEvents, toast }: { engine: Engine; onEvents: (ev: Game
           );
         })}
       </ul>
+      <CarShop engine={engine} onEvents={onEvents} toast={toast} />
       <p className="muted small">Pretend money only. Nothing here costs real money, ever.</p>
     </div>
   );

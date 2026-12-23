@@ -12,6 +12,7 @@ import { WALL_MOUNTED, atExit, drawFurn, gridOf, interiorFor, interiorsForCity, 
 import { RateLimiter, checkWishes, chatterLine, npcKey, playerKey, staffAvatar, staffKey, wantedPlace, type PersonRef } from './people';
 import { placeOpen } from './actions';
 import { ladderTier } from './retention'; // also registers the Tier 2 retention tick hook
+import { carSpeedMult, carStatus } from './cars'; // also registers the car Monday-bills hook
 import { showcaseScore } from './tier3';
 import { newId } from './social';
 import { cleanMessage } from '../net/filter';
@@ -1094,7 +1095,9 @@ export class Engine {
     if (len > 0) {
       const jogging = this.keys.has('shift') || (this.jogPath && p.path.length > 0);
       const tired = this.save.hunger < 8 || this.save.energy < 8;
-      const target = PLAYER_SPEED * (this.delivery ? 1.7 : jogging && !tired ? JOG_MULT : 1) * (tired ? 0.7 : 1);
+      // your own car: outdoors you're driving (faster than a jog, tired or not); indoors it's parked outside
+      const driving = this.scene ? 1 : carSpeedMult(this.save);
+      const target = PLAYER_SPEED * (this.delivery ? 1.7 : Math.max(jogging && !tired ? JOG_MULT : 1, driving)) * (tired && driving <= 1 ? 0.7 : 1);
       const remaining = p.path.length ? p.path.reduce((a, pt, i) => a + Math.hypot(pt.x - (i ? p.path[i - 1].x : p.x), pt.y - (i ? p.path[i - 1].y : p.y)), 0) : 99;
       p.spd = approachSpeed(p.spd, Math.min(target, Math.max(1.6, remaining * 3)), dt);
       const step = Math.min(p.spd * dt, p.path.length ? Math.hypot(p.path[0].x - p.x, p.path[0].y - p.y) : 99);
@@ -1292,7 +1295,7 @@ export class Engine {
       bike: !!this.delivery,
       room: this.scene?.b.id,
       mood: Math.round(effectiveMood(s, this.raining)),
-      status: s.job ? `${this.city.jobs[s.job].title}${s.jobLevel > 1 ? ` (level ${s.jobLevel})` : ''}` : 'Looking for work',
+      status: (s.job ? `${this.city.jobs[s.job].title}${s.jobLevel > 1 ? ` (level ${s.jobLevel})` : ''}` : 'Looking for work') + carStatus(s),
       // leaderboard presence: only broadcast if the player opted in
       ...(s.retention.ladderOptIn ? { worth: ladderTier(s).worth, tier: ladderTier(s).name } : {}),
       // home showcase: only broadcast while open for drop-ins
