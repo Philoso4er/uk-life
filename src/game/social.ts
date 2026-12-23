@@ -274,6 +274,7 @@ export class SocialStore {
     t.typing = 0;
   }
   dm(peerId: string, raw: string): string | null {
+    if (peerId === this.me.id) return 'That’s you. Talking to yourself is free, though.';
     const peer = this.authors[peerId];
     if (!peer) return 'They’ve gone. Like a fox into a bin.';
     if (this.muted.has(peerId)) return 'You’ve muted them. Unmute in Settings first.';

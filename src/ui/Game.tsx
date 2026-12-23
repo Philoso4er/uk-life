@@ -31,7 +31,8 @@ import { dailyTasksFor } from '../game/retention';
 import { COMPLIMENTS, shortName, touchRel, type PersonRef } from '../game/people';
 import { WorldMap } from './WorldMap';
 import { districtFor } from '../game/worldmap';
-import { CLAIM_RETRY_DELAYS_MS, pollEntitlementClaims } from '../game/entitlementClaim';
+import { CLAIM_RETRY_DELAYS_MS, pendingReviewMessage, pollEntitlementClaims } from '../game/entitlementClaim';
+import { pushToast, toastDurationMs } from './toast';
 import { loadClaimableReservations } from '../game/monetisation';
 import { queuedPopupLabel, shouldShowPopup } from '../game/popupQueue';
 import { calmFirstMinute, firstTen } from '../game/firstTen';
@@ -43,6 +44,8 @@ interface Toast {
   text: string;
   tone: 'good' | 'bad' | 'info';
   onTap?: () => void;
+  /** payment messages: readable floor, never evicted by routine toasts */
+  important?: boolean;
 }
 export interface Card {
   id: number;
@@ -89,11 +92,12 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
   const phoneRef = useRef(phone);
   phoneRef.current = phone;
 
-  const toast = useCallback((text: string, tone: Toast['tone'] = 'info', onTap?: () => void) => {
+  const toast = useCallback((text: string, tone: Toast['tone'] = 'info', onTap?: () => void, opts?: { important?: boolean }) => {
     const id = toastId++;
-    // Two at a time, max — a stack of three covered the action button.
-    setToasts((t) => [...t.slice(-1), { id, text, tone, onTap }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), onTap ? 5200 : 3800);
+    // Duration scales with length; important (payment) toasts stay long
+    // enough to actually read and can't be pushed out by routine ones.
+    setToasts((t) => pushToast(t, { id, text, tone, onTap, important: opts?.important }));
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), toastDurationMs(text, { important: opts?.important, tappable: !!onTap }));
   }, []);
   const card = useCallback((c: Omit<Card, 'id'>) => {
     // No pop yet: the card may queue until the player stops moving.
@@ -363,7 +367,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
     const announce = (key: string, text: string, tone: Toast['tone']) => {
       if (announced.has(key)) return;
       announced.add(key);
-      toast(text, tone);
+      toast(text, tone, undefined, { important: true });
     };
     const poll = async (attempt: number) => {
       if (!alive) return;
@@ -371,6 +375,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
       if (!alive) return;
       let changed = false;
       let stillPending = false;
+      const otherCredited = outcomes.some((o) => o.state === 'credited' || o.state === 'billboard-activated');
       for (const o of outcomes) {
         if (o.state === 'credited') {
           changed = true;
@@ -381,7 +386,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
           announce(`bb:${o.receipt.entitlementId}`, `🪧 Billboard booking confirmed: ${o.reservation.label}. Creative check next, then it goes live.`, 'good');
           track('billboard_activated', {});
         } else if (o.state === 'pending_review' && checkoutReturn === 'pending-verification') {
-          announce(`review:${o.reservation.reference}`, 'Payment received but the amount didn’t match the reservation, so it’s in manual review — nothing credited yet. Keep your reference: ' + o.reservation.reference, 'bad');
+          announce(`review:${o.reservation.reference}`, pendingReviewMessage(o.reservation, { otherCredited }), 'bad');
         } else if (o.state === 'revoked' && checkoutReturn === 'pending-verification') {
           announce(`revoked:${o.reservation.reference}`, 'That payment was refunded/disputed, so the entitlement was revoked.', 'bad');
         } else if (o.state === 'error' && /not configured|not migrated/.test(o.detail || '')) {
@@ -842,7 +847,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
       <div className="toasts" aria-live="polite">
         {queuedLabel ? <div className="toast queued-pill" role="status">{queuedLabel}</div> : null}
         {toasts.map((t) => (
-          <div key={t.id} className={'toast ' + t.tone + (t.onTap ? ' tappable' : '')} onClick={() => t.onTap && (t.onTap(), setToasts((q) => q.filter((x) => x.id !== t.id)))}>
+          <div key={t.id} className={'toast tappable ' + t.tone} title="Tap to dismiss" onClick={() => { t.onTap?.(); setToasts((q) => q.filter((x) => x.id !== t.id)); }}>
             {t.text}
           </div>
         ))}

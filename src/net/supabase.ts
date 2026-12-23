@@ -1,7 +1,7 @@
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import { ACTIVE_CITY } from '../game/cities';
 import { getSupabaseClient } from './client';
-import { sanitizePlayer, sanitizeSocial, type NetHandlers, type PlayerState, type SocialWire, type Transport } from './types';
+import { isSelfState, presencePeers, sanitizePlayer, sanitizeSocial, type NetHandlers, type PlayerState, type SocialWire, type Transport } from './types';
 
 /**
  * Real multiplayer via Supabase Realtime: Presence (who's online + count) and
@@ -27,20 +27,23 @@ export class SupabaseTransport implements Transport {
     });
     this.ch = ch;
     ch.on('presence', { event: 'sync' }, () => {
-      const state = ch.presenceState<{ p: PlayerState }>();
-      h.onCount(Math.max(1, Object.keys(state).length));
-      for (const [key, metas] of Object.entries(state)) {
-        if (key === this.me.id) continue;
-        const p = sanitizePlayer(metas[metas.length - 1]?.p);
-        if (p) h.onState(p);
-      }
+      // Dedupe by person, not socket: my checkout-return tab (and any
+      // reconnect ghost) shares my save id, so it must not appear as a
+      // second player or inflate the online count.
+      const { count, peers } = presencePeers(ch.presenceState<{ p: PlayerState; at?: number }>(), this.me);
+      h.onCount(count);
+      for (const p of peers) h.onState(p);
     });
-    ch.on('presence', { event: 'leave' }, ({ key }) => {
-      if (key && key !== this.me.id) h.onLeave(key);
+    ch.on('presence', { event: 'leave' }, ({ key, leftPresences }) => {
+      if (!key || key === this.me.id) return;
+      // My other tab closing is not a peer leaving.
+      const left = (leftPresences ?? []).map((m) => sanitizePlayer((m as { p?: unknown })?.p)).filter(Boolean) as PlayerState[];
+      if (left.length && left.every((p) => isSelfState(this.me, p))) return;
+      h.onLeave(key);
     });
     ch.on('broadcast', { event: 'pos' }, ({ payload }) => {
       const p = sanitizePlayer(payload);
-      if (p && p.id !== this.me.id) h.onState(p);
+      if (p && !isSelfState(this.me, p)) h.onState(p);
     });
     ch.on('broadcast', { event: 'social' }, ({ payload }) => {
       const m = sanitizeSocial(payload);

@@ -1,5 +1,5 @@
 import { countByCity } from '../game/worldmap';
-import type { NetHandlers, PlayerState, SocialWire, Transport } from './types';
+import { isSelfState, personKeyOf, type NetHandlers, type PlayerState, type SocialWire, type Transport } from './types';
 
 /**
  * Two channels, one Transport:
@@ -17,7 +17,7 @@ import type { NetHandlers, PlayerState, SocialWire, Transport } from './types';
 export class CompositeTransport implements Transport {
   readonly mode: Transport['mode'];
   private me: PlayerState | null = null;
-  private world = new Map<string, string>(); // network id -> city id
+  private world = new Map<string, { person: string; city: string }>(); // network id -> person + city
   private handlers: NetHandlers | null = null;
   private lastGlobalRetrack = 0;
 
@@ -30,7 +30,11 @@ export class CompositeTransport implements Transport {
 
   private emitWorldCounts() {
     if (!this.me || !this.handlers?.onWorldCounts) return;
-    const states = [{ city: this.me.city }, ...[...this.world.values()].map((city) => ({ city }))];
+    // One head per person: duplicate tabs/reconnect ghosts of a save (mine
+    // included) collapse, and my current tab's city wins for me.
+    const byPerson = new Map<string, string>();
+    for (const x of this.world.values()) if (x.person !== personKeyOf(this.me)) byPerson.set(x.person, x.city);
+    const states = [{ city: this.me.city }, ...[...byPerson.values()].map((city) => ({ city }))];
     this.handlers.onWorldCounts(countByCity(states));
   }
 
@@ -43,8 +47,8 @@ export class CompositeTransport implements Transport {
       this.cityT.start(me, h),
       this.globalT.start(me, {
         onState: (p) => {
-          if (p.id === this.me?.id) return;
-          this.world.set(p.id, p.city ?? 'peckwell');
+          if (isSelfState(this.me, p)) return; // my other tab / reconnect ghost
+          this.world.set(p.id, { person: personKeyOf(p), city: p.city ?? 'peckwell' });
           this.emitWorldCounts();
         },
         onLeave: (id) => {

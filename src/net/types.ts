@@ -74,6 +74,56 @@ export interface Transport {
   stop(): void;
 }
 
+/** One person, however many tabs/sockets they have open: the stable save id
+ *  when present, else the per-tab network id. */
+export const personKeyOf = (p: Pick<PlayerState, 'id' | 'pid'>): string => p.pid ?? p.id;
+
+/**
+ * Is this state *me* — including my other tab? Checkout opens a fresh tab
+ * (new per-tab network id, same save id) while the game tab stays alive, and
+ * a reconnect/remount can leave a stale presence entry behind; filtering on
+ * network id alone showed the player a duplicate of themselves they could
+ * message and interact with. The network id is `${saveId}.${rand}`, so the
+ * prefix check also catches pre-pid clients.
+ */
+export function isSelfState(
+  me: Pick<PlayerState, 'id' | 'pid'> | null | undefined,
+  p: Pick<PlayerState, 'id' | 'pid'>,
+): boolean {
+  if (!me) return false;
+  if (p.id === me.id) return true;
+  if (me.pid && (p.pid === me.pid || p.id.startsWith(me.pid + '.'))) return true;
+  if (p.pid && me.id.startsWith(p.pid + '.')) return true;
+  return false;
+}
+
+/**
+ * Reduce a Supabase presence state to a headcount + peer list with each
+ * person counted once: duplicate tabs/reconnect ghosts of the same save
+ * collapse to one, and my own other tab is neither counted twice nor
+ * handed back to me as a peer. Freshest meta per person wins.
+ */
+export function presencePeers(
+  state: Record<string, { p?: unknown; at?: number }[]>,
+  me: Pick<PlayerState, 'id' | 'pid'>,
+): { count: number; peers: PlayerState[] } {
+  const people = new Map<string, { p: PlayerState; at: number }>();
+  for (const metas of Object.values(state)) {
+    for (const meta of metas) {
+      const p = sanitizePlayer(meta?.p);
+      if (!p) continue;
+      const key = personKeyOf(p);
+      const at = typeof meta?.at === 'number' ? meta.at : 0;
+      const prev = people.get(key);
+      if (!prev || at >= prev.at) people.set(key, { p, at });
+    }
+  }
+  const peers = [...people.values()].map((x) => x.p).filter((p) => !isSelfState(me, p));
+  // +1 for me: my own presence entry may not have synced back yet, and my
+  // duplicate tabs must not inflate the count beyond one.
+  return { count: peers.length + 1, peers };
+}
+
 const FACINGS: Facing[] = ['down', 'up', 'left', 'right'];
 const okId = (v: unknown, max = 48): v is string => typeof v === 'string' && v.length > 0 && v.length <= max && /^[\w.:-]+$/.test(v);
 

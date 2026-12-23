@@ -17,7 +17,7 @@ import { showcaseScore } from './tier3';
 import { newId } from './social';
 import { cleanMessage } from '../net/filter';
 import { CHUNK_MARGIN, CHUNK_TILES, FONT, billboardAt, chunkRangeForView, drawBillboard, drawPigeon, drawTrain, drawVehicle, makeGlow, prerenderChunk, staticScaleFor } from './render';
-import type { Facing, JobId, SaveState, HomeId, GoalId } from './types';
+import type { Avatar, Facing, JobId, SaveState, HomeId, GoalId } from './types';
 import { T, TILE, buildingIn, doorFrontOf, inParkOf, isSolidIn, type Billboard, type Building, type CityDef } from './city';
 import { ACTIVE_CITY } from './cities';
 import { MAX_SAY, type NetMode, type PlayerState, type SocialWire, type Transport } from '../net/types';
@@ -240,7 +240,8 @@ export class Engine {
   private nearby: Building | null = null;
   private bubble: { text: string; until: number } | null = null;
   private disposed = false;
-  /** per-tab network id so the same save open in two tabs shows as two people */
+  /** per-tab network id; identity for dedupe is the save id (pid), so the
+   *  same save open in two tabs is still one person, never a duplicate self */
   readonly netId: string;
   // ---- interiors & people
   private scene: Scene | null = null;
@@ -319,8 +320,17 @@ export class Engine {
     try {
       await transport.start(this.playerState(), {
         onState: (p) => {
+          if (p.id === this.netId || p.pid === this.save.id) {
+            // Me in another tab (checkout return) or a reconnect ghost:
+            // never render/interact with myself, and purge any copy that
+            // slipped in before this guard existed.
+            for (const [id, r] of this.remotes) if (r.p.pid === this.save.id) this.remotes.delete(id);
+            return;
+          }
           if ((p.city ?? 'peckwell') !== this.city.id) return; // another city's player, not a ghost here
           if (p.pid) this.social.upsertAuthor({ id: p.pid, name: p.name, handle: '@' + p.name.replace(/[^\w]/g, '').slice(0, 14), kind: 'player', avatar: p.avatar });
+          // Same person, new tab/socket: one body, freshest state wins.
+          if (p.pid) for (const [id, old] of this.remotes) if (id !== p.id && old.p.pid === p.pid) this.remotes.delete(id);
           const r = this.remotes.get(p.id);
           if (r) {
             if ((r.room ?? '') !== (p.room ?? '')) {
@@ -668,6 +678,7 @@ export class Engine {
   }
   /** Send a canned action to another player. Returns an error, or null when sent. */
   sendAct(who: PersonRef, kind: ActWire['kind'], extra: { n?: number; place?: string } = {}): string | null {
+    if (who.pid === this.save.id || who.netId === this.netId) return 'That’s you.';
     if (!who.netId) return 'They’ve gone.';
     if (!this.transport) return 'Not connected.';
     if (!this.actOut.ok('all')) return 'Easy, tiger. Give it a few seconds.';
@@ -864,11 +875,17 @@ export class Engine {
   }
   /** Real players currently in Peckwell (for starting DMs). */
   onlinePlayers() {
-    return [...this.remotes.values()].filter((r) => r.p.pid).map((r) => ({ pid: r.p.pid!, name: r.p.name, avatar: r.p.avatar }));
+    const byPid = new Map<string, { pid: string; name: string; avatar: Avatar }>();
+    for (const r of this.remotes.values())
+      if (r.p.pid && r.p.pid !== this.save.id) byPid.set(r.p.pid, { pid: r.p.pid, name: r.p.name, avatar: r.p.avatar });
+    return [...byPid.values()];
   }
   /** Online players who opted into the ladder (net worth shared via presence). */
   ladderPlayers() {
-    return [...this.remotes.values()].filter((r) => r.p.worth != null).map((r) => ({ name: r.p.name, worth: r.p.worth }));
+    const byPerson = new Map<string, { name: string; worth: number }>();
+    for (const r of this.remotes.values())
+      if (r.p.worth != null && r.p.pid !== this.save.id) byPerson.set(r.p.pid ?? r.p.id, { name: r.p.name, worth: r.p.worth });
+    return [...byPerson.values()];
   }
   npcCtx() {
     const t = london();

@@ -30,6 +30,23 @@ export type ClaimOutcome =
 
 type FetchFn = typeof fetch;
 
+/**
+ * Plain-English manual-review explanation. A bare "didn't match" flashing
+ * past left the buyer unsure whether their (successful) top-up had failed:
+ * name the reservation it belongs to, say nothing extra credited for *this*
+ * one, and — when another reservation just credited in the same poll — say
+ * so, because that mismatch is a separate earlier attempt, not the top-up
+ * that just landed.
+ */
+export function pendingReviewMessage(r: Reservation, opts: { otherCredited?: boolean } = {}): string {
+  const total = `£${r.totalGbp.toFixed(2).replace(/\.00$/, '')}`;
+  const what = r.kind === 'billboard' ? `billboard booking (${r.label})` : `top-up (${r.label})`;
+  const separate = opts.otherCredited
+    ? ' Your other payment credited fine — this is a separate earlier attempt.'
+    : '';
+  return `⚠️ Manual review: the payment for your reserved ${total} ${what} didn't match that reserved total, so nothing extra has credited for it yet.${separate} It stays claimable if approved — keep your reference: ${r.reference} (tap to dismiss)`;
+}
+
 const slug = (item: string) => item.replace(/[^A-Za-z0-9_-]+/g, '_').slice(0, 160);
 
 /** A receipt is only honoured if it is for this reservation, this kind and
