@@ -170,6 +170,52 @@ export interface RetentionState {
   ladderSeen: number;
 }
 
+/** One match on the phone's dating/friends app (see dating.ts). */
+export interface DatingMatch {
+  name: string;
+  /** city id whose cast they belong to */
+  city: string;
+  /** how you matched; a friends match can later shoot its shot */
+  kind: 'dating' | 'friends';
+  stage: 'matched' | 'chatting' | 'dating' | 'partner' | 'ex' | 'mates';
+  /** 0-100 romance meter (friendship lives in SaveState.rel, as ever) */
+  romance: number;
+  chats: number;
+  dates: number;
+  /** London date of the chat counter below */
+  chatDay: string;
+  chatsToday: number;
+  /** London date of the last date/hangout with them */
+  dateDay: string;
+  /** London date you last asked them to be your partner */
+  askDay: string;
+  /** London date you last interacted with them at all */
+  lastDay: string;
+  log: { from: 'me' | 'them' | 'sys'; text: string; ts: number }[];
+}
+
+/** Dating/friends app state (see dating.ts). Dates are London date keys. */
+export interface DatingState {
+  mode: 'dating' | 'friends';
+  /** `${mode}:${city}:${name}` -> what you swiped */
+  swiped: Record<string, 'like' | 'pass' | 'super'>;
+  /** `${city}:${name}` -> match */
+  matches: Record<string, DatingMatch>;
+  /** match key of your partner, or null */
+  partner: string | null;
+  partnerSince: string;
+  /** London date the daily super-like was spent */
+  superDay: string;
+  /** London date neglect/decay was last applied */
+  lastTickDay: string;
+  /** London date you last spent quality time with your partner */
+  timeDay: string;
+  /** London date your partner last did you a favour */
+  favourDay: string;
+  /** lifetime likes sent (drives the pity match) */
+  likes: number;
+}
+
 export interface SaveState {
   version: 3;
   /** city id you're currently in ('peckwell' | 'middlesbrough' | …) */
@@ -251,6 +297,8 @@ export interface SaveState {
   tier3: Tier3State;
   /** fund holdings (depth audit); optional for older saves */
   investments?: Record<string, { units: number; cost: number }>;
+  /** dating/friends app + partner (see dating.ts); optional for older saves */
+  dating?: DatingState;
   /** casino floor responsible-play state (see casino.ts); optional for older saves */
   casino?: {
     /** London date the counters belong to */

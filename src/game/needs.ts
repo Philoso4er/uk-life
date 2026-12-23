@@ -83,6 +83,8 @@ export const MOODLETS: Record<string, MoodletDef> = Object.fromEntries(
     M('chippy_coma', '🐟', 'Chippy Coma', 7, 150, 'Cod, chips, scraps, zero regrets. Horizontal in spirit. Fullness holds; energy does not.', { hunger: 0.5, energy: 1.3 }),
     M('seaside_glow', '🍋', 'Seaside Glow', 8, 180, 'Sea air, lemon top, penny falls. You are briefly a holiday person.'),
     M('gig_high', '🎸', 'Gig High', 10, 180, 'Ears ringing, voice gone, best night in ages. You will tell everyone about the encore.'),
+    M('new_partner', '💞', 'Officially Together', 14, 1440, 'They said yes. You keep smiling at your phone like a wally.', { social: 0.6 }),
+    M('heartbroken', '💔', 'Heartbroken', -12, 1440, 'Sad playlist on repeat. Social drains faster; ice cream helps.', { social: 1.4 }),
   ].map((m) => [m.id, m]),
 );
 
@@ -105,6 +107,9 @@ export function dynamicMoodlets(s: SaveState, raining = false): MoodletDef[] {
   if (t.dayIdx === 0 && t.hh < 12) out.push(M('monday', '📅', 'Monday Morning', -4, 0, 'It’s Monday. That’s it, that’s the moodlet.'));
   if (t.dayIdx === 4 && t.hh >= 16) out.push(M('friday', '🥳', 'Friday Feeling', 6, 0, 'It’s Friday after 4pm. Legally the weekend.'));
   if (raining && s.umbrellaUntil > s.life) out.push(M('brolly', '☂️', 'Brolly Smug', 2, 0, 'You have an umbrella and it’s raining. Victory.'));
+  const partnerKey = s.dating?.partner;
+  const partner = partnerKey ? s.dating?.matches?.[partnerKey] : null;
+  if (partner) out.push(M('partnered', '💞', `With ${partner.name.replace(/ \(.*\)| & dog/g, '')}`, 6, 0, 'In a relationship. Someone texts you back. Social drains slower.'));
   return out;
 }
 
@@ -144,6 +149,8 @@ export function decayMult(s: SaveState, need: NeedId) {
   for (const m of s.moodlets) if (m.until > s.life) k *= MOODLETS[m.id]?.decay?.[need] ?? 1;
   // fitter people tire slower
   if (need === 'energy') k *= 1 - Math.min(0.2, s.skills.fitness * 0.02);
+  // having a partner keeps the social battery topped up
+  if (need === 'social' && s.dating?.partner) k *= 0.7;
   return k;
 }
 

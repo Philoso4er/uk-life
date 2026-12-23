@@ -3174,3 +3174,29 @@ kbd {
 .room-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
 .room-swatch { width: 34px; height: 34px; border-radius: 50%; border: 3px solid; padding: 0; cursor: pointer; }
 .room-swatch.selected { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+
+/* ---- Spark: dating/friends app ---- */
+.dating-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.dating-logo { font: 800 1.25rem var(--display); background: linear-gradient(90deg, #ff416c, #ff9f1c); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.dating-modes { margin-bottom: 10px; flex-wrap: wrap; }
+.dating-card { display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 18px; background: linear-gradient(160deg, rgba(255,65,108,.14), rgba(255,255,255,.04)); border: 1px solid rgba(255,65,108,.35); margin-bottom: 10px; }
+.dating-card p { margin: 0; }
+.dating-card-small { align-items: stretch; }
+.dating-photo { border-radius: 16px; align-self: center; }
+.dating-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.dating-tag { font-size: .78rem; padding: 3px 9px; border-radius: 999px; background: rgba(255,255,255,.08); border: 1px solid var(--line); }
+.dating-prompt { display: flex; flex-direction: column; gap: 2px; padding: 10px; border-radius: 12px; background: rgba(0,0,0,.18); }
+.dating-swipe { display: flex; gap: 8px; }
+.dating-swipe .btn { flex: 1; min-height: 48px; font-size: 1rem; }
+.dating-like { background: linear-gradient(135deg, #ff416c, #ff4b2b); }
+.dating-fill { background: linear-gradient(90deg, #ff416c, #ff9f1c); }
+.dating-meter { margin-top: 4px; }
+.dating-log { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.dating-log .msg { max-width: 88%; }
+.dating-log .msg.out { align-self: flex-end; }
+.dating-log .msg.in { align-self: flex-start; }
+.dating-sys { align-self: center; text-align: center; color: var(--muted); font-size: .82rem; background: none !important; }
+.dating-choices { display: grid; gap: 6px; margin-bottom: 6px; }
+.dating-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 9px 11px; }
+.dating-venues { display: flex; flex-wrap: wrap; gap: 6px; }
+.dating-unmatch { margin-top: 14px; opacity: .75; }

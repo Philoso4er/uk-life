@@ -245,6 +245,7 @@ export function newSave(name: string, avatar: Avatar, cityId: string = ACTIVE_CI
     },
     tier3: { businesses: [], showcase: { open: false, furniture: [], visits: 0, likes: 0 } },
     casino: { day: '', staked: 0, returned: 0, plays: 0, lossStreak: 0, cooldownUntil: 0, selfExcludedUntil: 0 },
+    dating: { mode: 'dating', swiped: {}, matches: {}, partner: null, partnerSince: '', superDay: '', lastTickDay: '', timeDay: '', favourDay: '', likes: 0 },
   };
 }
 

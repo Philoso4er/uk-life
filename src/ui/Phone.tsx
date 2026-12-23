@@ -21,13 +21,14 @@ import { IdentityEditor } from './Identity';
 import { AccountPanel } from './Account';
 import { levelOf, wishesFor } from '../game/people';
 import { Topups } from './Monetisation';
+import { Dating } from './Dating';
 import { LegalLinks } from './Legal';
 import { cityById } from '../game/cities';
 import { FUNDS, buyFund, fundChange, fundPrice, portfolioValue, sellFund } from '../game/investments';
 import { BUSINESSES, BUSINESS_BY_TYPE, FURNITURE, MAX_BUSINESSES, PRICE_TIERS, businessBuyPrice, businessForecast, businessRent, businessValue, buyBusiness, buyFurniture, empireLadderCopy, fireStaff, hireStaff, rebrandBusiness, sellBusiness, setPriceTier, showcaseScore, showcaseTitle, staffNames, staffWage, tier3Of } from '../game/tier3';
 import { CarShop } from './CarShop';
 
-export type PhoneApp = 'home' | 'today' | 'natter' | 'messages' | 'new' | 'work' | 'bank' | 'goals' | 'me' | 'settings' | 'shop' | 'stuff' | 'empire' | `thread:${string}`;
+export type PhoneApp = 'home' | 'today' | 'natter' | 'messages' | 'new' | 'work' | 'bank' | 'goals' | 'me' | 'settings' | 'shop' | 'stuff' | 'empire' | 'dating' | `thread:${string}`;
 
 const ago = (ts: number) => {
   const s = Math.max(0, (Date.now() - ts) / 1000);
@@ -73,7 +74,7 @@ export function Phone({
   const social = useSyncExternalStore(engine.social.subscribe, engine.social.getSnapshot);
   const t = london(snap.now);
   const back = () => setApp(app.startsWith('thread:') ? 'messages' : app === 'new' ? 'messages' : 'home');
-  const title: Record<string, string> = { today: 'Today', natter: 'Natter', messages: 'Messages', new: 'New message', work: 'Work', bank: 'Bank', goals: 'Goals', me: 'Me', settings: 'Settings', shop: 'Amazin’', stuff: 'My Stuff', empire: 'Empire' };
+  const title: Record<string, string> = { today: 'Today', natter: 'Natter', messages: 'Messages', new: 'New message', work: 'Work', bank: 'Bank', goals: 'Goals', me: 'Me', settings: 'Settings', shop: 'Amazin’', stuff: 'My Stuff', empire: 'Empire', dating: 'Spark' };
   const peer = app.startsWith('thread:') ? social.authors[app.slice(7)] ?? engine.social.author(app.slice(7)) : null;
 
   return (
@@ -126,6 +127,8 @@ export function Phone({
             <Stuff engine={engine} onEvents={onEvents} toast={toast} />
           ) : app === 'empire' ? (
             <Empire engine={engine} onEvents={onEvents} toast={toast} />
+          ) : app === 'dating' ? (
+            <Dating engine={engine} toast={toast} onEvents={onEvents} />
           ) : app === 'settings' ? (
             <Settings engine={engine} social={social} onQuit={onQuit} onReset={onReset} />
           ) : null}
@@ -153,6 +156,7 @@ function Home({ engine, snap, social, setApp, onClose }: { engine: Engine; snap:
     { id: 'shop', icon: '📦', label: 'Amazin’', bg: 'linear-gradient(135deg,#232f3e,#ff9900)' },
     { id: 'stuff', icon: '🏡', label: 'My Stuff', bg: 'linear-gradient(135deg,#56ab2f,#a8e063)' },
     { id: 'empire', icon: '🏪', label: 'Empire', badge: engine.save.tier3?.businesses.length || undefined, bg: 'linear-gradient(135deg,#f7971e,#ff416c)' },
+    { id: 'dating', icon: '⚡', label: 'Spark', badge: Object.keys(engine.save.dating?.matches ?? {}).length || undefined, bg: 'linear-gradient(135deg,#ff416c,#ff4b2b)' },
     { id: 'settings', icon: '⚙️', label: 'Settings', bg: 'linear-gradient(135deg,#636e72,#2d3436)' },
   ];
   return (
@@ -939,6 +943,7 @@ function Goals({ snap, save }: { snap: Snapshot; save: SaveState }) {
                   <b>{r.name ?? k.replace(/^\w+:/, '')}</b>
                   <span className="muted small">
                     {lv.name}
+                    {save.dating?.partner && save.dating.matches[save.dating.partner]?.name === r.name ? ' · 💞 Partner' : ''}
                     {r.streak > 1 ? ` · 🔥 ${r.streak}-day streak` : ''}
                   </span>
                 </span>
