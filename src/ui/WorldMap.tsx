@@ -15,7 +15,8 @@ const NI_PATH = 'M12 34 L20 31 L24 36 L21 43 L14 44 L10 39 Z';
 const EUROPE_PATH = 'M30 22 L42 14 L58 12 L70 18 L74 28 L64 34 L54 32 L48 38 L40 34 L30 32 Z';
 const AFRICA_PATH = 'M34 44 L52 40 L66 46 L70 58 L62 76 L52 90 L44 82 L38 66 L32 54 Z';
 
-function CityMinimap({ city, playerPos, showPlayer }: { city: CityDef; playerPos: Point; showPlayer: boolean }) {
+export interface MapHome { cityId: string; door: Point; label: string; }
+function CityMinimap({ city, playerPos, showPlayer, home }: { city: CityDef; playerPos: Point; showPlayer: boolean; home?: MapHome }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const canvas = ref.current;
@@ -73,6 +74,22 @@ function CityMinimap({ city, playerPos, showPlayer }: { city: CityDef; playerPos
       ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);
       ctx.fill();
     }
+    if (home) {
+      const x = home.door.x * scale;
+      const y = home.door.y * scale;
+      ctx.fillStyle = 'rgba(255,210,63,.4)';
+      ctx.beginPath(); ctx.arc(x, y, 16, 0, Math.PI * 2); ctx.fill();
+      ctx.font = '17px system-ui, sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText('🏠', x, y - 2);
+      ctx.font = '800 8px Rubik, system-ui, sans-serif';
+      const label = 'YOUR HOME';
+      const w = ctx.measureText(label).width + 8;
+      ctx.fillStyle = '#ffd23f';
+      ctx.beginPath(); ctx.roundRect(x - w / 2, y + 9, w, 12, 6); ctx.fill();
+      ctx.fillStyle = '#1b1b1b';
+      ctx.fillText(label, x, y + 15.5);
+    }
     if (showPlayer) {
       const x = playerPos.x * scale;
       const y = playerPos.y * scale;
@@ -88,8 +105,8 @@ function CityMinimap({ city, playerPos, showPlayer }: { city: CityDef; playerPos
       ctx.fill();
       ctx.stroke();
     }
-  }, [city, playerPos.x, playerPos.y, showPlayer]);
-  return <canvas ref={ref} className="city-minimap" role="img" aria-label={`Map of ${city.name}: ${city.size.w} by ${city.size.h} tiles`} />;
+  }, [city, playerPos.x, playerPos.y, showPlayer, home]);
+  return <canvas ref={ref} className="city-minimap" role="img" aria-label={`Map of ${city.name}: ${city.size.w} by ${city.size.h} tiles${home ? `. Your home is marked: ${home.label}` : ''}`}  />;
 }
 
 export function WorldMap({
@@ -101,6 +118,7 @@ export function WorldMap({
   playerPos,
   travelBlocked,
   drivePetrol = null,
+  homes = [],
   onTravel,
   onClose,
 }: {
@@ -113,6 +131,8 @@ export function WorldMap({
   travelBlocked?: string;
   /** petrol price if the player can drive themselves (UK trips only), else null */
   drivePetrol?: number | null;
+  /** your homes (current city + any rented/owned elsewhere), pinned on the map */
+  homes?: MapHome[];
   onTravel: (cityId: string) => void;
   onClose: () => void;
 }) {
@@ -201,7 +221,7 @@ export function WorldMap({
             aria-pressed={n.id === selectedId}
             aria-label={`${n.name}, ${countLabel(n)}${n.id === currentCityId ? ', you are here' : ''}`}
           >
-            <span className="world-node-dot" aria-hidden>{n.id === currentCityId ? '📍' : n.available ? '●' : '○'}</span>
+            <span className="world-node-dot" aria-hidden>{homes.some((h) => h.cityId === n.id) ? '🏠' : n.id === currentCityId ? '📍' : n.available ? '●' : '○'}</span>
             <span className="world-node-label">
               {n.shortName}
               <small>{countLabel(n)}</small>
@@ -226,10 +246,11 @@ export function WorldMap({
         </div>
         {city ? (
           <>
-            <CityMinimap city={city} playerPos={playerPos} showPlayer={here} />
+            <CityMinimap city={city} playerPos={playerPos} showPlayer={here} home={homes.find((h) => h.cityId === city.id)} />
             <p className="muted small">
               {city.size.w}×{city.size.h} tiles · {city.buildings.length} buildings · {city.stations.length} stations
               {here && currentDistrict ? ` · you are in ${currentDistrict.name}` : ''}
+              {homes.find((h) => h.cityId === city.id) ? ` · 🏠 ${homes.find((h) => h.cityId === city.id)!.label}` : ''}
             </p>
           </>
         ) : (

@@ -15,6 +15,8 @@ import { placeOpen } from './actions';
 import { ladderTier } from './retention'; // also registers the Tier 2 retention tick hook
 import { carSpeedMult, carStatus } from './cars'; // also registers the car Monday-bills hook
 import { showcaseScore } from './tier3';
+import { currentHome, edgeArrow, homeDistance } from './homeNav';
+import { gradeFor, loadGraphicsQuality, qualityScale, saveGraphicsQuality, smoothZoom, sunState, worldFromScreen, type GraphicsQuality } from './lighting';
 import { newId } from './social';
 import { cleanMessage } from '../net/filter';
 import { CHUNK_MARGIN, CHUNK_TILES, FONT, billboardAt, chunkRangeForView, drawBillboard, drawPigeon, drawTrain, drawVehicle, makeGlow, prerenderChunk, staticScaleFor } from './render';
@@ -197,6 +199,11 @@ export class Engine {
   private zoom = 1;
   private baseZoom = 1;
   private zoomFactor = 1;
+  private zoomTargetFactor = 1;
+  private vignette: CanvasGradient | null = null;
+  private vignetteKey = '';
+  quality: GraphicsQuality = loadGraphicsQuality();
+  setGraphicsQuality(q: GraphicsQuality) { this.quality = q; saveGraphicsQuality(q); this.chunks.clear(); this.chunkPixels = 0; this.vignetteKey = ''; this.dirty = true; }
   private pointers = new Map<number, { x: number; y: number }>();
   private pinchDist = 0;
   private lastTap = { x: -99, y: -99, t: -9 };
@@ -497,11 +504,46 @@ export class Engine {
     this.player.stuck = 0;
   }
 
+  /** Walk home: pathfind to your front door and go in (tap-to-walk rules,
+   *  no teleport). Works rented/owned/sofa. False during a delivery shift. */
+  goHome(): boolean {
+    if (this.delivery) return false;
+    const home = currentHome(this.save);
+    if (this.scene?.b.id === home.building.id) return true; // already home
+    if (this.scene) this.exitScene();
+    this.homeFocusUntil = 0;
+    this.walkTo(home.door.x, home.door.y, home.building.id);
+    return this.player.path.length > 0 || Math.hypot(this.player.x - home.door.x, this.player.y - home.door.y) < 1.6;
+  }
+  /** Walk to a building's door and go in (place sheet / wants / jobs board). */
+  walkToBuilding(id: string): boolean {
+    if (this.delivery) return false;
+    const b = buildingIn(this.city, id);
+    if (!b) return false;
+    if (this.scene?.b.id === id) return true;
+    if (this.scene) this.exitScene();
+    const f = doorFrontOf(b);
+    this.walkTo(f.x, f.y, b.id);
+    return this.player.path.length > 0 || Math.hypot(this.player.x - f.x, this.player.y - f.y) < 1.6;
+  }
+  /** Centre the camera on your home door for a few seconds (Show on map). */
+  focusHome() {
+    if (this.scene) this.exitScene();
+    const home = currentHome(this.save);
+    this.cam.x = home.door.x * TILE;
+    this.cam.y = home.door.y * TILE;
+    this.homeFocusUntil = this.t + 4;
+    this.dirty = true;
+  }
+  get homeInfo() { return currentHome(this.save); }
+
   /** First-session guide: point at this building (null to stop). */
   setGuideTarget(id: string | null) {
     this.guideTarget = id ? buildingIn(this.city, id) ?? null : null;
   }
   private guideTarget: Building | null = null;
+  /** camera holds on your home door until this engine-time (Show on map) */
+  private homeFocusUntil = 0;
   private lastWalkFrame = -1;
 
   interactNearby() {
@@ -534,7 +576,7 @@ export class Engine {
     // bake the room at display scale (was fixed 2x — soft on DPR-3 phones),
     // keyed by scale bucket, LRU-capped so touring interiors can't grow forever
     const roomScale = staticScaleFor(this.dpr * this.zoom);
-    const roomKey = `${r.id}:${r.title}:${r.furn.length}@${roomScale}`;
+    const roomKey = `${r.id}:${r.title}:${r.furn.length}:${r.wallC}:${r.floorC.join('/')}:${r.wallPattern ?? ''}:${r.furn.map((f) => f.k + f.x + ',' + f.y).join('|')}@${roomScale}`;
     let canvas = this.roomCanvases.get(roomKey) ?? null;
     if (canvas) {
       this.roomCanvases.delete(roomKey);
@@ -1217,17 +1259,14 @@ export class Engine {
   private onBlur = () => this.keys.clear();
 
   private screenToWorld(sx: number, sy: number) {
-    const left = this.cam.x - this.vw / 2 / this.zoom;
-    const top = this.cam.y - this.vh / 2 / this.zoom;
-    return { x: (left + sx / this.zoom) / TILE, y: (top + sy / this.zoom) / TILE };
+    return worldFromScreen(sx, sy, this.cam.x, this.cam.y, this.vw, this.vh, this.zoom, TILE);
   }
   /** Zoom buttons / pinch / wheel. factor 1 = default framing. */
   setZoomFactor(f: number) {
-    this.zoomFactor = clampZoomFactor(f);
-    this.zoom = this.baseZoom * this.zoomFactor;
+    this.zoomTargetFactor = clampZoomFactor(f);
     this.dirty = true;
   }
-  zoomBy(mult: number) { this.setZoomFactor(this.zoomFactor * mult); }
+  zoomBy(mult: number) { this.setZoomFactor(this.zoomTargetFactor * mult); }
   private onWheel = (e: WheelEvent) => {
     if (this.paused) return;
     e.preventDefault();
@@ -1590,10 +1629,17 @@ export class Engine {
     this.updateAmbient(dt);
     this.sendNet(false);
 
-    // ---- camera
+    // ---- camera (zoom eases toward its target; tap mapping uses the
+    // live zoom, so what you tap is what you get at every frame)
+    if (this.zoomFactor !== this.zoomTargetFactor) {
+      this.zoomFactor = smoothZoom(this.zoomFactor, this.zoomTargetFactor, dt);
+      this.zoom = this.baseZoom * this.zoomFactor;
+    }
     const look = p.moving ? Math.min(1, p.spd / PLAYER_SPEED) * 26 : 0;
-    const tx = p.x * TILE + p.dirX * look;
-    const ty = p.y * TILE - 10 + p.dirY * look;
+    const focusing = !this.scene && this.t < this.homeFocusUntil && !p.moving;
+    const homeDoor = focusing ? currentHome(this.save).door : null;
+    const tx = homeDoor ? homeDoor.x * TILE : p.x * TILE + p.dirX * look;
+    const ty = homeDoor ? homeDoor.y * TILE : p.y * TILE - 10 + p.dirY * look;
     const k = 1 - Math.pow(0.0015, dt);
     this.cam.x += (tx - this.cam.x) * k;
     this.cam.y += (ty - this.cam.y) * k;
@@ -1830,6 +1876,42 @@ export class Engine {
     const labelAlpha = labelAlphaForZoom(this.zoomFactor);
     const vis = (x: number, y: number, m = 80) => x > left - m && x < viewR + m && y > top - m && y < viewB + m;
 
+    // 2.5D sun: long soft shadows from buildings/trees, direction and
+    // length by hour; drifting cloud shadows; wet sheen in rain.
+    {
+      const c0 = london();
+      const sun = sunState(c0.hh + c0.mm / 60, c0.month);
+      if (sun.shadowAlpha > 0.01 && qualityScale(this.quality) > 0) {
+        ctx.fillStyle = `rgba(16,22,34,${Math.min(0.4, sun.shadowAlpha * qualityScale(this.quality)).toFixed(3)})`;
+        for (const b of this.city.buildings) {
+          if (!vis(b.x * TILE, b.y * TILE, 260)) continue;
+          const bx = b.x * TILE, by = (b.y + b.h) * TILE, bw = b.w * TILE;
+          const hgt = b.kind === 'home' ? 2.2 : 1.7;
+          ctx.beginPath();
+          ctx.moveTo(bx, by); ctx.lineTo(bx + bw, by);
+          ctx.lineTo(bx + bw + sun.shadowX * hgt, by + sun.shadowY * hgt);
+          ctx.lineTo(bx + sun.shadowX * hgt, by + sun.shadowY * hgt);
+          ctx.closePath(); ctx.fill();
+        }
+        for (const t of this.city.trees) {
+          if (!vis(t.x * TILE, t.y * TILE, 160)) continue;
+          ctx.beginPath();
+          ctx.ellipse(t.x * TILE + sun.shadowX * 1.4, t.y * TILE + t.r * TILE * 0.55 + sun.shadowY * 1.4, t.r * TILE * 1.05, t.r * TILE * 0.42, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      // cloud shadows: two big soft ellipses drifting with time (parallax feel)
+      ctx.fillStyle = `rgba(20,30,50,${(0.055 * qualityScale(this.quality)).toFixed(3)})`;
+      for (let i = 0; i < 2; i++) {
+        const cx = left + ((this.t * (7 + i * 4) + i * 900) % (this.vw / this.zoom + 700)) - 350;
+        const cy = top + ((i * 613 + this.t * 2.2) % (this.vh / this.zoom + 500)) - 250;
+        ctx.beginPath(); ctx.ellipse(cx, cy, 260, 110, 0.4, 0, Math.PI * 2); ctx.fill();
+      }
+      if (this.rainLevel > 0.05) {
+        ctx.fillStyle = `rgba(170,200,235,${(this.rainLevel * 0.07).toFixed(3)})`;
+        ctx.fillRect(left, top, this.vw / this.zoom, this.vh / this.zoom);
+      }
+    }
     if (this.train.x > -9000) drawTrain(ctx, this.train.x, this.railRow);
 
     // tap marker
@@ -1851,6 +1933,41 @@ export class Engine {
       ctx.beginPath();
       ctx.ellipse(f.x * TILE, (f.y - 0.1) * TILE, 15, 7, 0, 0, Math.PI * 2);
       ctx.fill();
+    }
+    // YOUR HOME pin: always on, any zoom, day or night — you should never
+    // have to hunt for the place you just bought.
+    {
+      const home = currentHome(this.save);
+      const b = home.building;
+      const bounce = Math.abs(Math.sin(this.t * 2.6)) * -5;
+      const hx = Math.max(left + 84 / this.zoom, Math.min(viewR - 84 / this.zoom, (b.x + b.w / 2) * TILE));
+      // clamp below the HUD so the pin never hides behind it
+      const hy = Math.max(top + 158 / this.zoom, b.y * TILE - 14 + bounce);
+      // door ring
+      ctx.strokeStyle = 'rgba(255,210,63,0.95)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(home.door.x * TILE, home.door.y * TILE, 17 + Math.sin(this.t * 3) * 2, 8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      if (vis(hx, hy, 160)) {
+        const label = `🏠 ${home.label}`;
+        ctx.font = `800 10px ${FONT}`;
+        const w = Math.min(230, ctx.measureText(label).width + 18);
+        ctx.fillStyle = '#ffd23f';
+        ctx.strokeStyle = '#3a2a00';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(hx - w / 2, hy - 13, w, 20, 10);
+        ctx.stroke(); ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(hx - 7, hy + 7); ctx.lineTo(hx + 7, hy + 7); ctx.lineTo(hx, hy + 17); ctx.closePath();
+        ctx.stroke(); ctx.fill();
+        ctx.fillStyle = '#1b1b1b';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, hx, hy - 2.5, w - 10);
+        ctx.textBaseline = 'alphabetic';
+      }
     }
     // delivery target
     if (this.delivery) {
@@ -1951,24 +2068,48 @@ export class Engine {
     // flying pigeons above people
     for (const g of this.pigeons) if (g.fly > 0 && vis(g.x * TILE, g.y * TILE)) drawPigeon(ctx, g.x * TILE, g.y * TILE, this.t, true, g.flip);
 
-    // night + this.city.lamps (follows the real sky over London, give or take the season)
-    const c = london();
-    const h = c.hh + c.mm / 60;
-    const summer = c.month >= 4 && c.month <= 9;
-    const [dawn, dusk] = summer ? [5, 20.5] : [6.5, 17];
-    const dark = h < dawn - 1 || h >= dusk + 1.5 ? 1 : h < dawn + 1 ? 1 - (h - (dawn - 1)) / 2 : h >= dusk - 0.5 ? (h - (dusk - 0.5)) / 2 : 0;
-    const gloom = Math.max(dark * 0.5, this.rainLevel * 0.16);
-    if (gloom > 0.01) {
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.fillStyle = dark > 0.01 ? `rgba(12,18,52,${gloom})` : `rgba(40,55,80,${gloom})`;
-      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-      if (dark > 0.05) {
+    // day/dusk/night grading + lamp, window and shopfront glow
+    {
+      const c = london();
+      const sun = sunState(c.hh + c.mm / 60, c.month);
+      const grade = gradeFor(sun, this.rainLevel);
+      if (grade.alpha > 0.01) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = `rgba(${grade.color},${grade.alpha.toFixed(3)})`;
+        ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      }
+      if (sun.glow > 0.03) {
         ctx.setTransform(S, 0, 0, S, -left * S, -top * S);
         ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = dark * 0.85;
-        for (const l of this.city.lamps) if (vis(l.x * TILE, l.y * TILE, 120)) ctx.drawImage(this.glow, l.x * TILE - 70, l.y * TILE - 70 - 20, 140, 140);
+        ctx.globalAlpha = sun.glow * 0.8;
+        for (const l of this.city.lamps) if (vis(l.x * TILE, l.y * TILE, 140)) ctx.drawImage(this.glow, l.x * TILE - 78, l.y * TILE - 98, 156, 156);
+        // lit windows + shopfronts spill warm light onto the pavement
+        ctx.globalAlpha = sun.glow * 0.34 * qualityScale(this.quality);
+        for (const b of this.city.buildings) {
+          if (!vis(b.x * TILE, b.y * TILE, 200)) continue;
+          const gx = (b.x + b.w / 2) * TILE;
+          const gy = (b.y + b.h) * TILE - 12;
+          const gw = Math.max(90, b.w * TILE * 0.9);
+          ctx.drawImage(this.glow, gx - gw / 2, gy - gw / 2, gw, gw);
+        }
         ctx.globalAlpha = 1;
         ctx.globalCompositeOperation = 'source-over';
+      }
+      // vignette (cached gradient, rebuilt only on resize)
+      const vk = `${this.canvas.width}x${this.canvas.height}`;
+      if (this.vignetteKey !== vk) {
+        this.vignetteKey = vk;
+        const vg = ctx.createRadialGradient(this.canvas.width / 2, this.canvas.height / 2, Math.min(this.canvas.width, this.canvas.height) * 0.42, this.canvas.width / 2, this.canvas.height / 2, Math.max(this.canvas.width, this.canvas.height) * 0.78);
+        vg.addColorStop(0, 'rgba(8,10,20,0)');
+        vg.addColorStop(1, 'rgba(8,10,20,0.26)');
+        this.vignette = vg;
+      }
+      if (qualityScale(this.quality) > 0) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = qualityScale(this.quality);
+        ctx.fillStyle = this.vignette!;
+        ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        ctx.globalAlpha = 1;
       }
     }
 
@@ -1996,6 +2137,34 @@ export class Engine {
       ctx.stroke();
     }
 
+    // off-screen home arrow (persistent, under delivery/guide priority):
+    // 🏠 + distance at the screen edge whenever home is out of view.
+    if (!this.delivery && !gt) {
+      const home = currentHome(this.save);
+      const sx = (home.door.x * TILE - left) * this.zoom;
+      const sy = (home.door.y * TILE - top) * this.zoom;
+      const arrow = edgeArrow({ x: sx, y: sy }, this.vw, this.vh);
+      if (arrow) {
+        const dist = Math.round(homeDistance(this.player, home));
+        ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+        ctx.save();
+        ctx.translate(arrow.x, arrow.y);
+        ctx.fillStyle = '#ffd23f';
+        ctx.strokeStyle = '#3a2a00';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(-34, -16, 68, 32, 16); ctx.stroke(); ctx.fill();
+        ctx.save(); ctx.rotate(arrow.angle);
+        ctx.fillStyle = '#1b1b1b';
+        ctx.beginPath(); ctx.moveTo(26, 0); ctx.lineTo(14, -6); ctx.lineTo(17, 0); ctx.lineTo(14, 6); ctx.closePath(); ctx.fill();
+        ctx.restore();
+        ctx.font = `800 11px ${FONT}`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#1b1b1b';
+        ctx.fillText(`🏠 ${dist}`, -6, 0.5);
+        ctx.restore();
+        ctx.textBaseline = 'alphabetic';
+      }
+    }
     // off-screen pointer to the delivery drop (or the guide's next stop)
     const pointAt = this.delivery ? this.delivery.stops[this.delivery.index] : gt;
     if (pointAt) {
@@ -2112,6 +2281,48 @@ export class Engine {
       ctx.fillStyle = r.mood === 'warm' ? 'rgba(255,170,70,0.07)' : r.mood === 'cool' ? 'rgba(120,170,255,0.05)' : 'rgba(255,255,255,0.03)';
       ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
       ctx.setTransform(S, 0, 0, S, -left * S, -top * S);
+    }
+    if (r.lightOverlay) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = r.lightOverlay;
+      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      ctx.setTransform(S, 0, 0, S, -left * S, -top * S);
+    }
+    // 2.5D interior light: window shaft by time of day, warm pools at
+    // lamps/TV/fire, soft vignette. Additive, capped, readability first.
+    {
+      const c = london();
+      const sun = sunState(c.hh + c.mm / 60, c.month);
+      ctx.globalCompositeOperation = 'lighter';
+      for (const f of qualityScale(this.quality) > 0 ? r.furn : []) {
+        const fx = (f.x + f.w / 2) * TILE, fy = (f.y + f.h / 2) * TILE;
+        if (f.k === 'window') {
+          const a = (1 - sun.dark) * 0.16 + sun.warmth * 0.10;
+          if (a > 0.01) {
+            const sh = ctx.createLinearGradient(fx, 40, fx + 70, 40 + TILE * 4.2);
+            sh.addColorStop(0, `rgba(255,236,180,${a.toFixed(3)})`);
+            sh.addColorStop(1, 'rgba(255,236,180,0)');
+            ctx.fillStyle = sh;
+            ctx.beginPath();
+            ctx.moveTo(fx - f.w * TILE * 0.42, 44);
+            ctx.lineTo(fx + f.w * TILE * 0.42, 44);
+            ctx.lineTo(fx + f.w * TILE * 0.42 + 86, 44 + TILE * 4.2);
+            ctx.lineTo(fx - f.w * TILE * 0.42 + 86, 44 + TILE * 4.2);
+            ctx.closePath(); ctx.fill();
+          }
+        } else if (f.k === 'lamp' || f.k === 'fire' || f.k === 'tv' || f.k === 'gaming' || f.k === 'screens') {
+          ctx.globalAlpha = 0.16 + sun.dark * 0.30;
+          ctx.drawImage(this.glow, fx - 62, fy - 72, 124, 124);
+          ctx.globalAlpha = 1;
+        }
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      if (sun.dark > 0.05) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.fillStyle = `rgba(10,14,38,${(sun.dark * 0.16).toFixed(3)})`;
+        ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        ctx.setTransform(S, 0, 0, S, -left * S, -top * S);
+      }
     }
     // markers over things you can use
     ctx.font = `11px ${FONT}`;

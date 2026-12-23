@@ -13,9 +13,11 @@ const fresh = () => newSave('Roomy', randomAvatar());
 const ALL = FURNITURE.map((f) => f.id);
 
 describe('room grid layout', () => {
-  it('default layout places the full furniture set with no overlaps, in bounds', () => {
+  it('default layout auto-arranges a curated subset with no overlaps, in bounds', () => {
     const layout = defaultLayout(ALL);
-    expect(Object.keys(layout).sort()).toEqual([...ALL].sort());
+    expect(Object.keys(layout).length).toBeLessThanOrEqual(16);
+    expect(Object.keys(layout).length).toBeGreaterThan(10);
+    expect(new Set(Object.keys(layout)).size).toBe(Object.keys(layout).length);
     for (const [id, p] of Object.entries(layout)) {
       const fp = footprint(id, p.rot)!;
       expect(p.x).toBeGreaterThanOrEqual(0);
@@ -31,9 +33,9 @@ describe('room grid layout', () => {
     const layout = { sofa2: { x: 0, y: 4 } }; // 3x1
     expect(canPlace(layout, 'plant', 0, 4)).toBe(false); // on the sofa
     expect(canPlace(layout, 'plant', 3, 4)).toBe(true);
-    expect(canPlace(layout, 'sofa2', 5, 0)).toBe(false); // 5+3 > 7
-    expect(canPlace(layout, 'sofa2', 6, 0, true)).toBe(true); // rotated 1x3 fits
-    expect(canPlace(layout, 'sofa2', 0, 3, true)).toBe(false); // 3+3 > 5 rows
+    expect(canPlace(layout, 'sofa2', 6, 0)).toBe(false); // 6+3 > 8
+    expect(canPlace(layout, 'sofa2', 7, 0, true)).toBe(true); // rotated 1x3 fits
+    expect(canPlace(layout, 'sofa2', 0, 4, true)).toBe(false); // 4+3 > 6 rows
     expect(canPlace(layout, 'nope', 0, 0)).toBe(false);
     expect(canPlace(layout, 'plant', 0.5, 0)).toBe(false);
     expect(footprint('rug2')).toEqual({ w: 3, h: 2 });
@@ -114,8 +116,11 @@ describe('room walls, summary and sharing', () => {
     s.tier3.showcase.wall = 'teal';
     const r = roomSummary(s);
     expect(r.score).toBeGreaterThan(60);
+    expect(r.score).toBeLessThanOrEqual(100);
     expect(r.wall.id).toBe('teal');
-    expect(r.storedIds).toEqual([]);
+    // owning everything auto-arranges a curated subset; the rest is storage
+    expect(Object.keys(r.layout).length).toBeLessThanOrEqual(16);
+    expect(r.storedIds.length).toBe(ALL.length - Object.keys(r.layout).length);
     const text = roomShareText(s, 'One-bed flat', 'Peckwell');
     expect(text).toContain(`${r.score}/100`);
     expect(text).toContain('teal walls');
@@ -149,7 +154,7 @@ describe('room walls, summary and sharing', () => {
     const room = interiorFor(home, s, PECKWELL)!;
     expect(room.wallC).toBe(wallById('navy').wall);
     const sofa = room.furn.find((f) => f.k === 'sofa' && f.c === '#31517d');
-    expect(sofa).toMatchObject({ x: 3, y: 5, w: 3, h: 1 }); // grid (1,3) + offset (2,2)
+    expect(sofa).toMatchObject({ x: 4, y: 6, w: 3, h: 1 }); // grid (1,3) + offset (3,3)
     expect(room.furn.some((f) => f.k === 'plant')).toBe(false);
   });
 });

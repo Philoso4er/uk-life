@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ACTION_BY_ID, actionCost, actionsFor, blockReason, completeAction, isHidden, secsFor, type ActionCtx, type ActionDef, type ActionOutcome } from '../game/actions';
+import { ACTION_BY_ID, PLACE_HOURS, actionCost, actionsFor, blockReason, completeAction, isHidden, placeOpen, secsFor, type ActionCtx, type ActionDef, type ActionOutcome } from '../game/actions';
+import { venueOf } from '../game/city';
 import { ACTIVE_CITY } from '../game/cities';
 import type { CityDef } from '../game/city';
 import { money, type GameEvent } from '../game/economy';
@@ -7,7 +8,7 @@ import { MOODLETS } from '../game/needs';
 import { london } from '../game/time';
 import type { SaveState } from '../game/types';
 import type { Building } from '../game/world';
-import { Modal } from './Dialogs';
+import { BUS_FARE, Modal } from './Dialogs';
 import { sfx } from '../game/audio';
 import { CASINO_DAILY_LOSS_CAP, CASINO_DAILY_PLAYS_CAP, CASINO_DAILY_STAKE_CAP, casinoNet, casinoOf, isSelfExcluded } from '../game/casino';
 import { QuickGame, type QuickResult } from './QuickGames';
@@ -36,6 +37,8 @@ export function PlaceDialog({
   only,
   title,
   onAll,
+  playerPos,
+  onWalkThere,
 }: {
   b: Building;
   city?: CityDef;
@@ -57,6 +60,10 @@ export function PlaceDialog({
   title?: React.ReactNode;
   /** "Everything here": switch to the building's full menu */
   onAll?: () => void;
+  /** place sheet: where you are, for distance/travel compare */
+  playerPos?: { x: number; y: number };
+  /** place sheet: walk here (pathfind, no teleport) */
+  onWalkThere?: () => void;
 }) {
   const [tab, setTab] = useState(defaultTab ?? (only && tabs.length && !actionsFor(b, undefined, city).some((a) => only.includes(a.id)) ? tabs[0].id : 'do'));
   const [run, setRun] = useState<{ a: ActionDef; secs: number; started: number } | null>(null);
@@ -153,6 +160,29 @@ export function PlaceDialog({
   else
     body = (
       <>
+        {!only && playerPos ? (() => {
+          const dist = Math.hypot(b.x + b.w / 2 - playerPos.x, b.y + b.h - playerPos.y);
+          const ph = PLACE_HOURS[venueOf(b)];
+          const open = placeOpen(b.id, ctx.t, city);
+          const here = list.filter((a) => !isHidden(save, a, ctx)).slice(0, 6);
+          const cab = Math.round((4 + dist * 0.35) * 100) / 100;
+          return (
+            <div className="stats" data-testid="place-sheet">
+              <div className="stat-row"><span className="muted">
+                {ph ? <><b>{open ? '🟢 Open now' : '🔴 Shut'}</b> · {ph.label}</> : <b>🟢 Always open</b>}
+                {' · '}{Math.round(dist)} tiles away
+              </span></div>
+              {here.length ? <div className="stat-row"><span className="muted small">What’s here: {here.map((a) => `${a.emoji} ${a.label}`).join(' · ')}{tabs.length ? ` · ${tabs.map((x) => x.label).join(' · ')}` : ''}</span></div> : null}
+              <div className="stat-row"><span className="muted small">
+                🚶 Walk ~{Math.max(1, Math.round(dist * 0.9))} min · ⚡{Math.max(1, Math.round(dist * 0.15))} energy · free
+                {' · '}🚌 Bus {money(BUS_FARE)} · 🚇 Tube/train {money(city.travelFare)}
+                {' · '}🚕 Cab ~{money(cab)}{(save as { car?: unknown }).car ? ` · 🚗 Your car ~${money(Math.round(dist * 8) / 100)} petrol` : ''}
+              </span>
+              {dist > 2 && onWalkThere ? <button className="btn btn-primary btn-small" onClick={onWalkThere}>🚶 Walk there</button> : null}
+              </div>
+            </div>
+          );
+        })() : null}
         {tabs.length ? (
           <div className="tabs place-tabs" role="tablist">
             {noDo ? null : (

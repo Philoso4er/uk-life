@@ -375,14 +375,17 @@ export function migrate(raw: unknown): SaveState | null {
   s.tier3.showcase.visits = Math.max(0, Math.round(Number(s.tier3.showcase.visits) || 0));
   s.tier3.showcase.likes = Math.max(0, Math.round(Number(s.tier3.showcase.likes) || 0));
   // room view (wall/layout): shape-check here, room.ts validates ids/bounds/overlap
-  if (typeof s.tier3.showcase.wall !== 'string' || !s.tier3.showcase.wall) delete s.tier3.showcase.wall;
-  else s.tier3.showcase.wall = s.tier3.showcase.wall.slice(0, 24);
+  for (const k of ['wall', 'floor', 'theme', 'lighting'] as const) {
+    const v = s.tier3.showcase[k];
+    if (typeof v !== 'string' || !v) delete s.tier3.showcase[k];
+    else s.tier3.showcase[k] = v.slice(0, 24);
+  }
   if (s.tier3.showcase.layout !== undefined) {
     const rawLayout: unknown = s.tier3.showcase.layout;
     if (!isObj(rawLayout)) delete s.tier3.showcase.layout;
     else {
       const clean: Record<string, { x: number; y: number; rot?: boolean }> = {};
-      for (const [id, p] of Object.entries(rawLayout).slice(0, 32)) {
+      for (const [id, p] of Object.entries(rawLayout).slice(0, 48)) {
         if (isObj(p) && Number.isFinite(p.x) && Number.isFinite(p.y)) {
           clean[id.slice(0, 32)] = { x: Math.round(Number(p.x)), y: Math.round(Number(p.y)), ...(p.rot === true ? { rot: true } : {}) };
         }

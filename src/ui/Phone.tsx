@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { BTL_DEPOSIT, BTL_RENT, CROP_BY_ID, PLOT_RENT, STATUS_ITEMS, buyStatus, cropLeft } from '../game/owning';
 import { EMERGENCY_CREDIT, UC_SEARCHES, UC_WORK_ALLOWANCE, meterDaily, ucAward } from '../game/events';
 import type { Engine, Snapshot } from '../game/engine';
+import { GRAPHICS_QUALITIES, type GraphicsQuality } from '../game/lighting';
 import { JOB_SKILL, LEVEL_PAY, SKILL_LABEL, careerPerk, goalsFor, completeGoal, jobTitle, levelPay, money, nextLevelXp, shiftAvailability, weeklyBills, writeSave, type GameEvent } from '../game/economy';
 import { castVote, rhythmFor, dailyTasksFor, ladderTier, leaderboard, mayorPoll, standForMayor, storyForWeek, streakMult, taskProgress, weekKeyOf } from '../game/retention';
 import { CAMPAIGN_ACTIONS, MAYOR_POLICIES, activePolicy, campaignBlock, campaignBoostFor, campaignTarget, doCampaign, platformOf, setPlatform } from '../game/mayor';
@@ -25,8 +26,12 @@ import { Dating } from './Dating';
 import { LegalLinks } from './Legal';
 import { cityById } from '../game/cities';
 import { FUNDS, buyFund, fundChange, fundPrice, portfolioValue, sellFund } from '../game/investments';
-import { BUSINESSES, BUSINESS_BY_TYPE, FURNITURE, MAX_BUSINESSES, PRICE_TIERS, businessBuyPrice, businessForecast, businessRent, businessValue, buyBusiness, buyFurniture, empireLadderCopy, fireStaff, hireStaff, rebrandBusiness, sellBusiness, setPriceTier, showcaseScore, showcaseTitle, staffNames, staffWage, tier3Of } from '../game/tier3';
+import { BUSINESSES, BUSINESS_BY_TYPE, FURNITURE, MAX_BUSINESSES, PRICE_TIERS, businessBuyPrice, businessForecast, businessRent, businessValue, buyBusiness, buyFurniture, sellFurniture, empireLadderCopy, fireStaff, hireStaff, rebrandBusiness, sellBusiness, setPriceTier, showcaseScore, showcaseTitle, staffNames, staffWage, tier3Of } from '../game/tier3';
 import { CarShop } from './CarShop';
+import { currentHome, homeDirection, homeDistance, otherCityHomes } from '../game/homeNav';
+import { firstFit, resolveLayout } from '../game/room';
+import { wantsFears, type WantFear } from '../game/wants';
+import { venueOf } from '../game/city';
 
 export type PhoneApp = 'home' | 'today' | 'natter' | 'messages' | 'new' | 'work' | 'bank' | 'goals' | 'me' | 'settings' | 'shop' | 'stuff' | 'empire' | 'dating' | `thread:${string}`;
 
@@ -104,7 +109,7 @@ export function Phone({
           {app === 'home' ? (
             <Home engine={engine} snap={snap} social={social} setApp={setApp} onClose={onClose} />
           ) : app === 'today' ? (
-            <Today engine={engine} snap={snap} toast={toast} />
+            <Today engine={engine} snap={snap} toast={toast} onClose={onClose} />
           ) : app === 'natter' ? (
             <Natter engine={engine} social={social} onEvents={onEvents} toast={toast} openDM={(id) => setApp(`thread:${id}`)} />
           ) : app === 'messages' ? (
@@ -114,7 +119,7 @@ export function Phone({
           ) : peer ? (
             <Thread engine={engine} social={social} peer={peer} onEvents={onEvents} toast={toast} />
           ) : app === 'work' ? (
-            <Work save={engine.save} />
+            <Work engine={engine} save={engine.save} toast={toast} onClose={onClose} />
           ) : app === 'bank' ? (
             <Bank save={engine.save} snap={snap} />
           ) : app === 'goals' ? (
@@ -124,7 +129,7 @@ export function Phone({
           ) : app === 'shop' ? (
             <Shop engine={engine} onEvents={onEvents} toast={toast} />
           ) : app === 'stuff' ? (
-            <Stuff engine={engine} onEvents={onEvents} toast={toast} />
+            <Stuff engine={engine} onEvents={onEvents} toast={toast} onClose={onClose} />
           ) : app === 'empire' ? (
             <Empire engine={engine} onEvents={onEvents} toast={toast} />
           ) : app === 'dating' ? (
@@ -183,6 +188,10 @@ function Home({ engine, snap, social, setApp, onClose }: { engine: Engine; snap:
           <span className="muted small">🎯 Daily 3 · {storyForWeek(weekKeyOf(t.dateKey), city).emoji} {storyForWeek(weekKeyOf(t.dateKey), city).title}</span>
           <b>{dailyLeft ? `${3 - dailyLeft}/3 done — ${dailyLeft} to go` : 'All three done. Legend.'}</b>
         </button>
+        <button className="widget widget-wide" onClick={() => { onClose(); engine.goHome(); }}>
+          <span className="muted small">🏠 {currentHome(engine.save).label}</span>
+          <b>Go home →</b>
+        </button>
         <button className="widget" onClick={() => setApp('bank')}>
           <span className="muted small">Rent day</span>
           <b>{snap.home === 'sofa' ? `Free (${city.homes.sofa.landlord})` : `in ${fmtDuration(msUntilRent(snap.now))}`}</b>
@@ -199,8 +208,38 @@ function Home({ engine, snap, social, setApp, onClose }: { engine: Engine; snap:
   );
 }
 
+// ------------------------------------------------------------------ find my home
+export function HomeCard({ engine, toast, onClose }: { engine: Engine; toast: (t: string, tone?: 'good' | 'bad' | 'info') => void; onClose: () => void }) {
+  const save = engine.save;
+  const home = currentHome(save);
+  const others = otherCityHomes(save);
+  const dist = Math.round(homeDistance(engine.playerPos, home));
+  const insideHome = engine.inside?.id === home.building.id;
+  return (
+    <div className="stats home-card">
+      <div className="uc-head">🏠 {home.label}</div>
+      <Row k="Home" v={`${home.homeName} · ${home.city.shortName} · ${home.status}`} />
+      <Row k="Where" v={insideHome ? 'You are home. Kettle on.' : dist < 2 ? 'Right here — at your door' : `${dist} tiles ${homeDirection(engine.playerPos, home)} · follow the 🏠 marker`} />
+      {others.map((h) => (
+        <Row key={h.city.id} k={`Also in ${h.city.shortName}`} v={`${h.label} (${h.status.toLowerCase()}) — travel there, then Go home`} />
+      ))}
+      <div className="btn-row">
+        <button
+          type="button" className="btn btn-primary"
+          disabled={insideHome}
+          onClick={() => { onClose(); if (!engine.goHome()) toast('Finish your delivery shift first, then head home.', 'bad'); else toast(`🏠 Walking home to ${home.buildingName}…`, 'info'); }}
+        >{insideHome ? '🏠 You’re home' : '🏠 Go home'}</button>
+        <button
+          type="button" className="btn btn-ghost"
+          onClick={() => { onClose(); engine.focusHome(); toast(`🏠 ${home.label} — there it is.`, 'info'); }}
+        >🗺️ Show on map</button>
+      </div>
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ Today (Tier 2 retention)
-function Today({ engine, snap, toast }: { engine: Engine; snap: Snapshot; toast: (t: string, tone?: 'good' | 'bad' | 'info') => void }) {
+function Today({ engine, snap, toast, onClose }: { engine: Engine; snap: Snapshot; toast: (t: string, tone?: 'good' | 'bad' | 'info') => void; onClose: () => void }) {
   const save = engine.save;
   const [, force] = useState(0);
   const t = london(snap.now);
@@ -232,7 +271,33 @@ function Today({ engine, snap, toast }: { engine: Engine; snap: Snapshot; toast:
   };
   return (
     <div className="app-pad" data-testid="today">
-      <div className="section-label">🎯 Daily 3 · resets midnight{mult > 1 ? ` · 🔥 streak x${mult.toFixed(1)} rewards` : ''}</div>
+      <HomeCard engine={engine} toast={toast} onClose={onClose} />
+      {(() => {
+        const wf = wantsFears(save);
+        const go = (w: WantFear) => {
+          if (w.go === 'none') return;
+          onClose();
+          if (w.go === 'home') { engine.goHome(); return; }
+          const kinds: Record<string, string[]> = {
+            food: ['cafe', 'takeaway', 'chippy', 'kebab', 'cornershop', 'market'],
+            work: ['jobcentre'], social: ['pub'], wash: ['gym'], warm: ['cafe', 'library', 'pub'],
+          };
+          const targets = city.buildings.filter((b) => (kinds[w.go] ?? []).includes(venueOf(b)));
+          targets.sort((a, b) => Math.hypot(a.x - save.pos.x, a.y - save.pos.y) - Math.hypot(b.x - save.pos.x, b.y - save.pos.y));
+          if (targets[0] && engine.walkToBuilding(targets[0].id)) toast(`${w.emoji} Heading to ${targets[0].name.split(' · ')[0]}…`, 'info');
+          else toast('Could not find a route there right now.', 'bad');
+        };
+        return (
+          <div className="stats" data-testid="wants-fears">
+            <div className="stat-row"><span className="muted"><b>{wf.want.emoji} {wf.want.label}</b><br /><span className="small">{wf.want.hint}</span></span>
+              {wf.want.go !== 'none' ? <button className="btn btn-primary btn-small" onClick={() => go(wf.want)}>Go →</button> : null}</div>
+            <div className="stat-row"><span className="muted"><b>{wf.fear.emoji} {wf.fear.label}</b><br /><span className="small">{wf.fear.hint}</span></span>
+              {wf.fear.go !== 'none' && wf.fear.go !== wf.want.go ? <button className="btn btn-ghost btn-small" onClick={() => go(wf.fear)}>Sort it →</button> : null}</div>
+            <div className="stat-row"><span className="muted small">Lowest need: <b>{wf.lowest.emoji} {wf.lowest.label} {Math.round(wf.lowest.value)}/100</b></span></div>
+          </div>
+        );
+      })()}
+      <div className="section-label">🎯 Daily hustles (3) · resets midnight{mult > 1 ? ` · 🔥 streak x${mult.toFixed(1)} rewards` : ''}</div>
       <ul className="wishes">
         {tasks.map((task) => {
           const done = save.retention.daily.done.includes(task.id);
@@ -797,7 +862,30 @@ function UcCard({ save }: { save: SaveState }) {
   );
 }
 
-function Work({ save }: { save: SaveState }) {
+function ShiftsBoard({ engine, save, toast, onClose }: { engine: Engine; save: SaveState; toast: (t: string, tone?: 'good' | 'bad' | 'info') => void; onClose: () => void }) {
+  const city = cityById(save.city);
+  const avail = shiftAvailability(save);
+  const rows = Object.values(city.jobs).map((j) => {
+    const b = city.buildings.find((x) => x.id === j.building);
+    const dist = b ? Math.round(Math.hypot(b.x + b.w / 2 - save.pos.x, b.y + b.h - save.pos.y)) : 999;
+    return { j, b, dist };
+  }).sort((a, b) => a.dist - b.dist);
+  return (
+    <div className="stats" data-testid="shifts-board">
+      <div className="uc-head">🪧 Shifts going right now near you</div>
+      <p className="muted small">{avail.ok ? 'You can clock in now — nearest first.' : avail.reason}</p>
+      {rows.map(({ j, b, dist }) => (
+        <div key={j.id} className="stat-row">
+          <span className="muted"><b>{j.title}</b> · {j.employer}<br />
+            <span className="small">{j.id === 'rider' ? 'per drop + tips' : `${money(j.pay)} base`} · {j.hours}h · {dist} tiles away{save.job === j.id ? ' · your job ✓' : ''}</span></span>
+          {b ? <button className="btn btn-ghost btn-small" onClick={() => { onClose(); if (engine.walkToBuilding(b.id)) toast(`💼 Heading to ${b.name.split(' · ')[0]}…`, 'info'); else toast('Finish your delivery first.', 'bad'); }}>Go →</button> : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Work({ engine, save, toast, onClose }: { engine: Engine; save: SaveState; toast: (t: string, tone?: 'good' | 'bad' | 'info') => void; onClose: () => void }) {
   const avail = shiftAvailability(save);
   if (!save.job)
     return (
@@ -807,6 +895,7 @@ function Work({ save }: { save: SaveState }) {
           <b>Between opportunities</b>
           <p className="muted">Pop into Jobcentre Minus on the high street to sign up for a job, or start a Universal Credit-ish claim. Odd jobs (glass collecting, the 8am rush, busking) pay cash in hand meanwhile.</p>
         </div>
+        <ShiftsBoard engine={engine} save={save} toast={toast} onClose={onClose} />
         <UcCard save={save} />
       </div>
     );
@@ -836,8 +925,10 @@ function Work({ save }: { save: SaveState }) {
         <Row k="Pay ranks" v={LEVEL_PAY.map((p) => `×${p}`).join(' ')} />
         <Row k="Signature skill" v={`${SKILL_LABEL[JOB_SKILL[j.id]]} — trains every shift`} />
         <Row k="Perk now" v={careerPerk(save.jobLevel)} />
+        {save.jobLevel < 5 ? <Row k="Next rank" v={`${j.titles[save.jobLevel]} · pay ×${LEVEL_PAY[save.jobLevel]} (now ×${LEVEL_PAY[save.jobLevel - 1]})`} /> : null}
         {save.jobLevel < 5 ? <Row k="Next perk" v={careerPerk(save.jobLevel + 1)} /> : null}
       </div>
+      <ShiftsBoard engine={engine} save={save} toast={toast} onClose={onClose} />
       <p className="muted small">Good mood = better tips: pay ×{moodPayMult(save.mood).toFixed(2)} right now. Every shift earns XP; fill the bar and you’ll get called in for a review.</p>
       <UcCard save={save} />
     </div>
@@ -1094,6 +1185,7 @@ function SettingsExtras({ engine }: { engine: Engine }) {
 function Settings({ engine, social, onQuit, onReset }: { engine: Engine; social: SocialSnapshot; onQuit: () => void; onReset: () => void }) {
   const audio = useSyncExternalStore(audioSettings.subscribe, () => `${audioSettings.sound}|${audioSettings.haptics}`);
   const [soundOn, hapticsOn] = audio.split('|').map((x) => x === 'true');
+  const [, forceQuality] = useState(0);
   return (
     <div className="app-pad">
       <AccountPanel />
@@ -1118,6 +1210,14 @@ function Settings({ engine, social, onQuit, onReset }: { engine: Engine; social:
         </span>
         <input type="checkbox" checked={social.allowDMs} onChange={(e) => engine.social.setAllowDMs(e.target.checked)} />
       </label>
+      <div className="section-label">Graphics</div>
+      <div className="btn-row" role="group" aria-label="Graphics quality">
+        {GRAPHICS_QUALITIES.map((q) => (
+          <button key={q.id} className={'btn' + (engine.quality === q.id ? '' : ' btn-ghost')} aria-pressed={engine.quality === q.id}
+            onClick={() => { engine.setGraphicsQuality(q.id as GraphicsQuality); forceQuality((n) => n + 1); }}>{q.label}</button>
+        ))}
+      </div>
+      <p className="muted small">{GRAPHICS_QUALITIES.find((q) => q.id === engine.quality)?.blurb}</p>
       <SettingsExtras engine={engine} />
       <div className="section-label">Gender & pronouns</div>
       <IdentityEditor engine={engine} />
@@ -1212,9 +1312,10 @@ function Shop({ engine, onEvents, toast }: { engine: Engine; onEvents: (ev: Game
   );
 }
 
-function Stuff({ engine, onEvents, toast }: { engine: Engine; onEvents: (ev: GameEvent[]) => void; toast: (t: string, tone?: 'good' | 'bad' | 'info') => void }) {
+function Stuff({ engine, onEvents, toast, onClose }: { engine: Engine; onEvents: (ev: GameEvent[]) => void; toast: (t: string, tone?: 'good' | 'bad' | 'info') => void; onClose: () => void }) {
   const save = engine.save;
   const [, force] = useState(0);
+  const [basket, setBasket] = useState<string[]>([]);
   const sc = tier3Of(save).showcase;
   const score = showcaseScore(save);
   const a = save.owned.allotment;
@@ -1223,6 +1324,7 @@ function Stuff({ engine, onEvents, toast }: { engine: Engine; onEvents: (ev: Gam
   const items = STATUS_ITEMS.filter((i) => save.owned.items.includes(i.id));
   return (
     <div className="app-pad">
+      <HomeCard engine={engine} toast={toast} onClose={onClose} />
       <div className="stats">
         <div className="uc-head">🌱 Allotment</div>
         {a ? (
@@ -1270,31 +1372,104 @@ function Stuff({ engine, onEvents, toast }: { engine: Engine; onEvents: (ev: Gam
           toast={toast}
           persist={() => { writeSave(save); engine.touch(); force((n) => n + 1); }}
         />
-        {FURNITURE.map((f) => {
-          const got = sc.furniture.includes(f.id);
-          return (
-            <div key={f.id} className="stat-row">
-              <span className="muted">{f.emoji} {f.name} · +{f.points}</span>
-              <button
-                className="btn btn-ghost"
-                disabled={got || save.home === 'sofa' || save.money < f.price}
-                onClick={() => {
-                  const out: GameEvent[] = [];
-                  const why = buyFurniture(save, f.id, out);
-                  if (why) return toast(why, 'bad');
-                  sfx.till();
-                  onEvents(out);
-                  writeSave(save);
-                  engine.touch();
-                  force((n) => n + 1);
-                }}
-              >
-                {got ? 'Placed ✓' : money(f.price)}
-              </button>
-            </div>
-          );
-        })}
-        <p className="muted small">Arrange pieces in the room above — anything in storage can be tapped, then tapped into place. Your arrangement and wall colour show in your home interior too. Host an open house at home to farm likes.</p>
+        <div className="section-label">🛋️ Decor shop · balance {money(save.money)}{save.home === 'sofa' ? ' · get your own place first' : ''}</div>
+        {(['Comfort', 'Decor', 'Tech', 'Sleep', 'Kitchen', 'Showpiece'] as const).map((cat) => (
+          <div key={cat}>
+            <div className="muted small decor-cat">{cat}</div>
+            {FURNITURE.filter((f) => f.cat === cat).map((f) => {
+              const got = sc.furniture.includes(f.id);
+              return (
+                <div key={f.id} className="stat-row decor-row">
+                  <span className="muted decor-main">
+                    <b>{f.emoji} {f.name}</b> · +{f.points}
+                    <span className="decor-blurb">{f.blurb} <i>{f.bonus}.</i></span>
+                  </span>
+                  <button
+                    className="btn btn-ghost"
+                    disabled={got || save.home === 'sofa' || save.money < f.price}
+                    onClick={() => {
+                      const out: GameEvent[] = [];
+                      const why = buyFurniture(save, f.id, out);
+                      if (why) return toast(why, 'bad');
+                      // drop it straight into the room if there's a free spot
+                      if (sc.layout !== undefined) {
+                        const layout = resolveLayout(save);
+                        const spot = firstFit(layout, f.id);
+                        if (spot) sc.layout = { ...layout, [f.id]: spot };
+                      }
+                      sfx.till();
+                      onEvents(out);
+                      writeSave(save);
+                      engine.touch();
+                      force((n) => n + 1);
+                      toast(`${f.emoji} ${f.name} is in — arrange it in the room above.`, 'good');
+                    }}
+                  >
+                    {got ? 'Owned ✓' : money(f.price)}
+                  </button>
+                  {got ? (
+                    <button
+                      className="btn btn-ghost"
+                      onClick={() => {
+                        const why = sellFurniture(save, f.id);
+                        if (why) return toast(why, 'bad');
+                        writeSave(save);
+                        engine.touch();
+                        force((n) => n + 1);
+                        toast(`${f.emoji} Sold for ${money(Math.floor(f.price / 2))}.`, 'info');
+                      }}
+                    >
+                      Sell {money(Math.floor(f.price / 2))}
+                    </button>
+                  ) : (
+                    <button
+                      className="btn btn-ghost"
+                      aria-pressed={basket.includes(f.id)}
+                      onClick={() => setBasket((b) => (b.includes(f.id) ? b.filter((x) => x !== f.id) : [...b, f.id]))}
+                    >
+                      {basket.includes(f.id) ? '🧺 In basket ✓' : '🧺 Basket'}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        ))}
+        {basket.length ? (
+          <div className="stat-row decor-row">
+            <span className="muted decor-main">
+              <b>🧺 Basket ({basket.length})</b>
+              <span className="decor-blurb">{basket.map((id) => FURNITURE.find((x) => x.id === id)?.name).join(', ')}</span>
+            </span>
+            <button
+              className="btn btn-primary"
+              disabled={save.home === 'sofa' || save.money < basket.reduce((n, id) => n + (FURNITURE.find((x) => x.id === id)?.price ?? 0), 0)}
+              onClick={() => {
+                const out: GameEvent[] = [];
+                let bought = 0;
+                for (const id of basket) {
+                  if (buyFurniture(save, id, out)) continue;
+                  bought++;
+                  if (sc.layout !== undefined) {
+                    const layout = resolveLayout(save);
+                    const spot = firstFit(layout, id);
+                    if (spot) sc.layout = { ...layout, [id]: spot };
+                  }
+                }
+                setBasket([]);
+                if (bought) sfx.till();
+                onEvents(out);
+                writeSave(save);
+                engine.touch();
+                force((n) => n + 1);
+                toast(bought ? `🧺 ${bought} piece${bought > 1 ? 's' : ''} delivered — arrange them above.` : 'Basket checkout failed.', bought ? 'good' : 'bad');
+              }}
+            >
+              Checkout {money(basket.reduce((n, id) => n + (FURNITURE.find((x) => x.id === id)?.price ?? 0), 0))}
+            </button>
+          </div>
+        ) : null}
+        <p className="muted small">Arrange pieces in the room above — anything in storage can be tapped, then tapped into place. Themes, flooring, lighting and your arrangement all show in your walk-in home interior too. Host an open house at home to farm likes.</p>
       </div>
       <div className="stats">
         <div className="uc-head">✨ Nice things</div>

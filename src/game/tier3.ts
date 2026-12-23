@@ -8,6 +8,7 @@
 import type { ActionDef } from './actions';
 import type { CityDef, FurnKind, VenueKind } from './city';
 import { cityById } from './cities';
+import { buildingIn } from './city';
 import { completeGoal, dailyHooks, gainMoodlet, money, pick, weeklyHooks, type GameEvent } from './economy';
 import { applyFx } from './needs';
 import { london, now } from './time';
@@ -260,8 +261,8 @@ export function buyHome(s: SaveState, home: Exclude<HomeId, 'sofa'>, city: CityD
     type: 'phone',
     from: 'Fleecems Mortgages-ish',
     text: mortgage
-      ? `🏠 You own ${city.homes[home].name}, ${city.shortName}! Deposit ${money(q.deposit)} paid, mortgage ${money(q.weekly)}/week (${money(q.balance)} to go). No more rent — council tax and the meter remain, because Britain. Furnish it in 📱 → My Stuff → Home showcase, then host an open house at home.`
-      : `🏠 You own ${city.homes[home].name}, ${city.shortName}, OUTRIGHT for ${money(q.price)}. No rent, no mortgage. Just council tax, the meter, and telling everyone at parties. Furnish it in 📱 → My Stuff → Home showcase.`,
+      ? `🏠 You own ${city.homes[home].name} at ${buildingIn(city, city.homes[home].building).name}, ${city.shortName}! Deposit ${money(q.deposit)} paid, mortgage ${money(q.weekly)}/week (${money(q.balance)} to go). No more rent — council tax and the meter remain, because Britain. Furnish it in 📱 → My Stuff → Home showcase. Find it any time: follow the 🏠 YOUR HOME marker, or 📱 → My Stuff → Go home.`
+      : `🏠 You own ${city.homes[home].name} at ${buildingIn(city, city.homes[home].building).name}, ${city.shortName}, OUTRIGHT for ${money(q.price)}. No rent, no mortgage. Just council tax, the meter, and telling everyone at parties. Furnish it in 📱 → My Stuff → Home showcase. Find it any time: follow the 🏠 YOUR HOME marker, or 📱 → My Stuff → Go home.`,
     tone: 'good',
   });
   return null;
@@ -287,33 +288,81 @@ export function sellHome(s: SaveState, city: CityDef, out: GameEvent[]): string 
 }
 
 // ------------------------------------------------------------------ showcase
+export type FurnitureCat = 'Comfort' | 'Decor' | 'Tech' | 'Sleep' | 'Kitchen' | 'Showpiece';
 export interface Furniture {
   id: string;
   emoji: string;
   name: string;
+  /** tile label in the room view */
+  short: string;
+  cat: FurnitureCat;
+  /** room-view tile colour */
+  color: string;
   price: number;
   points: number;
   blurb: string;
+  /** what it does for you at home (shown in the shop; some unlock actions) */
+  bonus: string;
   furn: { k: FurnKind; x: number; y: number; w: number; h: number; c?: string; label?: string };
 }
 export const FURNITURE: Furniture[] = [
-  { id: 'plant', emoji: '🪴', name: 'Monstera-ish plant', price: 25, points: 4, blurb: 'Alive, somehow. Guests will ask how.', furn: { k: 'plant', x: 9, y: 7, w: 1, h: 1 } },
-  { id: 'rug2', emoji: '🧶', name: 'Big rug (ties the room together)', price: 70, points: 6, blurb: 'It really ties the room together.', furn: { k: 'rug', x: 3, y: 5, w: 3, h: 2, c: '#2e6f6a' } },
-  { id: 'books', emoji: '📚', name: 'Bookshelf (books included)', price: 120, points: 8, blurb: 'Half read, half for show. Correct ratio.', furn: { k: 'books', x: 1, y: 5, w: 1, h: 2 } },
-  { id: 'art', emoji: '🖼️', name: 'Framed local art', price: 150, points: 9, blurb: 'The high street, but make it gallery.', furn: { k: 'sign', x: 1, y: 0, w: 2, h: 1, label: 'ART' } },
-  { id: 'sofa2', emoji: '🛋️', name: 'Proper sofa (not Dave’s)', price: 320, points: 12, blurb: 'Seats three. Naps like a dream.', furn: { k: 'sofa', x: 3, y: 6, w: 3, h: 1, c: '#31517d' } },
-  { id: 'console', emoji: '🎮', name: 'Games console + big telly', price: 450, points: 14, blurb: 'FIFA nights at yours now. Obviously.', furn: { k: 'tv', x: 7, y: 7, w: 2, h: 1 } },
-  { id: 'desk2', emoji: '🖥️', name: 'Battlestation desk', price: 380, points: 11, blurb: 'Two monitors. Zero emails answered faster.', furn: { k: 'desk', x: 9, y: 4, w: 2, h: 1, c: '#22262e' } },
-  { id: 'piano', emoji: '🎹', name: 'Upright piano-ish', price: 900, points: 18, blurb: 'You play three songs. Guests request a fourth.', furn: { k: 'desk', x: 4, y: 3, w: 2, h: 1, c: '#17130f', label: 'PIANO' } },
+  // cheap wins first — a room should stop being boring for under £100
+  { id: 'poster', emoji: '🎤', name: 'Gig poster wall', short: 'Poster', cat: 'Decor', color: '#8e2a5c', price: 20, points: 3, blurb: 'Every gig you nearly went to, framed by Blu Tack.', bonus: '+mood at home', furn: { k: 'poster', x: 0, y: 0, w: 2, h: 1, c: '#e05fa8', label: 'LIVE!' } },
+  { id: 'plant', emoji: '🪴', name: 'Monstera-ish plant', short: 'Plant', cat: 'Decor', color: '#2e6f4e', price: 25, points: 4, blurb: 'Alive, somehow. Guests will ask how.', bonus: '+mood at home', furn: { k: 'plant', x: 9, y: 7, w: 1, h: 1 } },
+  { id: 'lamp', emoji: '🛋️', name: 'Warm floor lamp', short: 'Lamp', cat: 'Decor', color: '#b97a1f', price: 35, points: 4, blurb: 'Big light off. Lamp on. Instant personality.', bonus: 'Cosy reading spot', furn: { k: 'lamp', x: 0, y: 0, w: 1, h: 1, c: '#ffb703' } },
+  { id: 'curtains', emoji: '🪟', name: 'Proper curtains', short: 'Curtains', cat: 'Decor', color: '#6c3483', price: 45, points: 4, blurb: 'Blackout. The neighbours’ floodlight is defeated.', bonus: 'Better sleep', furn: { k: 'curtains', x: 0, y: 0, w: 2, h: 1, c: '#7b2d8b' } },
+  { id: 'plants2', emoji: '🌿', name: 'Indoor jungle corner', short: 'Jungle', cat: 'Decor', color: '#1f7a3d', price: 60, points: 5, blurb: 'Five plants. One is definitely plastic. Nobody knows which.', bonus: '+mood at home', furn: { k: 'plant', x: 0, y: 0, w: 2, h: 1, c: '#27ae60', label: 'JUNGLE' } },
+  { id: 'rug2', emoji: '🧶', name: 'Big rug (ties the room together)', short: 'Rug', cat: 'Comfort', color: '#2e6f6a', price: 70, points: 6, blurb: 'It really ties the room together.', bonus: 'Warm feet, +warmth', furn: { k: 'rug', x: 3, y: 5, w: 3, h: 2, c: '#2e6f6a' } },
+  { id: 'mirror2', emoji: '🪞', name: 'Full-length mirror', short: 'Mirror', cat: 'Decor', color: '#4a6fa5', price: 90, points: 5, blurb: 'Fit checks before the fit check. Aura +10.', bonus: 'Fit-check confidence', furn: { k: 'mirror', x: 0, y: 0, w: 1, h: 2 } },
+  { id: 'rug3', emoji: '🟪', name: 'Statement rug (loud)', short: 'Loud rug', cat: 'Decor', color: '#7b2d8b', price: 110, points: 6, blurb: 'Geometric. Argumentative. Guests will have opinions.', bonus: '+mood at home', furn: { k: 'rug', x: 0, y: 0, w: 2, h: 2, c: '#8e44ad' } },
+  { id: 'books', emoji: '📚', name: 'Bookshelf (books included)', short: 'Books', cat: 'Decor', color: '#7a4a2b', price: 120, points: 8, blurb: 'Half read, half for show. Correct ratio.', bonus: 'Reading corner', furn: { k: 'books', x: 1, y: 5, w: 1, h: 2 } },
+  { id: 'armchair', emoji: '🪑', name: 'Reading armchair', short: 'Armchair', cat: 'Comfort', color: '#a84d4d', price: 140, points: 7, blurb: 'Your chair. Guests may sit anywhere else.', bonus: 'Nap spot, +energy', furn: { k: 'armchair', x: 0, y: 0, w: 1, h: 1, c: '#a84d4d' } },
+  { id: 'art', emoji: '🖼️', name: 'Framed local art', short: 'Art', cat: 'Decor', color: '#8a6d1f', price: 150, points: 9, blurb: 'The high street, but make it gallery.', bonus: '+mood at home', furn: { k: 'sign', x: 1, y: 0, w: 2, h: 1, label: 'ART' } },
+  { id: 'speaker', emoji: '🔊', name: 'Proper speaker stack', short: 'Speakers', cat: 'Tech', color: '#22262e', price: 160, points: 8, blurb: 'Bass you can feel in the skirting board.', bonus: 'House-party mode', furn: { k: 'speaker', x: 0, y: 0, w: 1, h: 1, c: '#22262e' } },
+  { id: 'dining', emoji: '🍽️', name: 'Dining table for four', short: 'Dining', cat: 'Kitchen', color: '#8a5a32', price: 180, points: 8, blurb: 'No more eating off your knees like a student.', bonus: 'Dinner-party ready', furn: { k: 'table', x: 0, y: 0, w: 2, h: 1, c: '#8a5a32' } },
+  { id: 'wardrobe', emoji: '🚪', name: 'Wardrobe (fits actually fit)', short: 'Wardrobe', cat: 'Sleep', color: '#5d4a44', price: 220, points: 8, blurb: 'The laundry chair is officially retired.', bonus: 'Tidy-room bonus', furn: { k: 'wardrobe', x: 0, y: 0, w: 2, h: 1, c: '#6b4a2b' } },
+  { id: 'aquarium', emoji: '🐠', name: 'Aquarium', short: 'Fish tank', cat: 'Showpiece', color: '#1a6f8a', price: 260, points: 10, blurb: 'Six fish, zero rent contribution, endless calm.', bonus: 'Watch the fish, +mood', furn: { k: 'aquarium', x: 0, y: 0, w: 2, h: 1, c: '#2b9fd8' } },
+  { id: 'sofa2', emoji: '🛋️', name: 'Proper sofa (not Dave’s)', short: 'Sofa', cat: 'Comfort', color: '#31517d', price: 320, points: 12, blurb: 'Seats three. Naps like a dream.', bonus: 'Nap spot, +energy', furn: { k: 'sofa', x: 3, y: 6, w: 3, h: 1, c: '#31517d' } },
+  { id: 'desk2', emoji: '🖥️', name: 'Battlestation desk', short: 'Desk', cat: 'Tech', color: '#22262e', price: 380, points: 11, blurb: 'Two monitors. Zero emails answered faster.', bonus: 'Stream-ready corner', furn: { k: 'desk', x: 9, y: 4, w: 2, h: 1, c: '#22262e' } },
+  { id: 'bed2', emoji: '🛏️', name: 'Hotel-grade bed upgrade', short: 'Big bed', cat: 'Sleep', color: '#31517d', price: 420, points: 12, blurb: 'Memory foam. Egyptian-ish cotton. Alarm still rude.', bonus: 'Better sleep', furn: { k: 'bed', x: 0, y: 0, w: 2, h: 2, c: '#31517d' } },
+  { id: 'console', emoji: '🎮', name: 'Games console + big telly', short: 'Console', cat: 'Tech', color: '#3b2d5c', price: 450, points: 14, blurb: 'FIFA nights at yours now. Obviously.', bonus: 'Games night at yours', furn: { k: 'tv', x: 7, y: 7, w: 2, h: 1 } },
+  { id: 'fire2', emoji: '🔥', name: 'Electric fireplace', short: 'Fireplace', cat: 'Comfort', color: '#8a3b1f', price: 480, points: 12, blurb: 'Fake flames, real warmth, zero chimney drama.', bonus: '+warmth at home', furn: { k: 'fire', x: 0, y: 0, w: 2, h: 1, c: '#8a3b1f' } },
+  { id: 'gaming', emoji: '🕹️', name: 'Gaming rig + racing chair', short: 'Gaming rig', cat: 'Tech', color: '#1c1c2e', price: 520, points: 14, blurb: 'RGB everything. Frames per second: yes.', bonus: 'Ranked nights, +social', furn: { k: 'gaming', x: 0, y: 0, w: 2, h: 1, c: '#7b2d8b' } },
+  { id: 'kitchen2', emoji: '🍳', name: 'Kitchen glow-up + air fryer', short: 'Kitchen+', cat: 'Kitchen', color: '#2e6f6a', price: 650, points: 14, blurb: 'New doors, new worktop, air fryer with its own fan club.', bonus: 'Better home cooking', furn: { k: 'kitchen', x: 0, y: 0, w: 2, h: 1, c: '#2e6f6a', label: 'AIR FRYER' } },
+  { id: 'tv2', emoji: '📺', name: 'Cinema wall (65-inch)', short: 'Cinema TV', cat: 'Tech', color: '#111318', price: 700, points: 15, blurb: 'The wall is a telly now. The telly is the wall.', bonus: 'Movie nights, +social', furn: { k: 'tv', x: 0, y: 0, w: 3, h: 1, c: '#111318' } },
+  { id: 'piano', emoji: '🎹', name: 'Upright piano-ish', short: 'Piano', cat: 'Showpiece', color: '#17130f', price: 900, points: 18, blurb: 'You play three songs. Guests request a fourth.', bonus: 'House-concert energy', furn: { k: 'desk', x: 4, y: 3, w: 2, h: 1, c: '#17130f', label: 'PIANO' } },
 ];
 export const FURNITURE_BY_ID: Record<string, Furniture> = Object.fromEntries(FURNITURE.map((f) => [f.id, f]));
 
-/** 0-100-ish showcase score: home tier + ownership + furniture + nice things. */
+/** 0-100 showcase score: home tier (≤26) + ownership (10) + furniture
+ *  (capped 44, so buying the whole catalogue can't buy the title) +
+ *  nice things (capped 16) + a decorated-room bonus for floor/theme/
+ *  lighting choices (≤4). Cheap pieces count properly — taste > spend. */
 export function showcaseScore(s: SaveState): number {
   const tier = { sofa: 0, flatshare: 8, studio: 16, onebed: 26 }[s.home];
-  const furn = tier3Of(s).showcase.furniture.reduce((a, id) => a + (FURNITURE_BY_ID[id]?.points ?? 0), 0);
-  const items = s.owned.items.length * 2;
-  return Math.min(100, tier + (s.ownsHome ? 10 : 0) + furn + items);
+  const sc = tier3Of(s).showcase;
+  const furn = Math.min(44, sc.furniture.reduce((a, id) => a + (FURNITURE_BY_ID[id]?.points ?? 0), 0));
+  const items = Math.min(16, s.owned.items.length * 2);
+  const styled = (sc.floor ? 1 : 0) + (sc.theme ? 2 : 0) + (sc.lighting && sc.lighting !== 'daylight' ? 1 : 0);
+  return Math.min(100, tier + (s.ownsHome ? 10 : 0) + furn + items + styled);
+}
+
+/** Small daily-life bonuses from what you've put in the room (owned pieces).
+ *  Capped hard: decoration should feel good, not replace rent money. */
+export function homeComfort(s: SaveState): { mood: number; sleepEnergy: number; warmth: number; social: number; labels: string[] } {
+  const got = new Set(tier3Of(s).showcase.furniture);
+  const sc = tier3Of(s).showcase;
+  let mood = 0, sleepEnergy = 0, warmth = 0, social = 0;
+  const labels: string[] = [];
+  if (got.has('plant') || got.has('plants2') || got.has('aquarium') || got.has('art') || got.has('poster')) { mood += 3; labels.push('🌿 calm corner'); }
+  if (got.has('bed2')) { sleepEnergy += 8; labels.push('🛏️ hotel bed'); }
+  if (sc.lighting === 'warm' || got.has('lamp')) { mood += 2; labels.push('🛋️ warm light'); }
+  if (sc.lighting === 'neon') { social += 3; labels.push('🌈 neon glow'); }
+  if (got.has('curtains')) { sleepEnergy += 4; labels.push('🪟 blackout curtains'); }
+  if (got.has('rug2') || got.has('rug3') || got.has('fire2')) { warmth += 6; labels.push('🧶 warm underfoot'); }
+  if (got.has('console') || got.has('gaming') || got.has('speaker') || got.has('tv2')) { social += 4; labels.push('🎮 people come to yours'); }
+  if (got.has('kitchen2') || got.has('dining')) { mood += 2; labels.push('🍳 proper kitchen'); }
+  return { mood: Math.min(8, mood), sleepEnergy: Math.min(12, sleepEnergy), warmth: Math.min(10, warmth), social: Math.min(7, social), labels };
 }
 export const showcaseTitle = (score: number) =>
   score >= 80 ? 'Show home' : score >= 60 ? 'Proper pad' : score >= 40 ? 'Cosy gaff' : score >= 20 ? 'Getting there' : 'Student chic';
@@ -329,6 +378,18 @@ export function buyFurniture(s: SaveState, id: string, out: GameEvent[]): string
   sc.furniture.push(id);
   gainMoodlet(s, 'new_kettle', out);
   out.push({ type: 'gossip', key: 'showcase' });
+  return null;
+}
+
+/** Sell a piece back for half price (storage/resale). Removes it from the room too. */
+export function sellFurniture(s: SaveState, id: string): string | null {
+  const f = FURNITURE_BY_ID[id];
+  if (!f) return 'No such furniture.';
+  const sc = tier3Of(s).showcase;
+  if (!sc.furniture.includes(id)) return 'You do not own that.';
+  sc.furniture = sc.furniture.filter((x) => x !== id);
+  if (sc.layout) delete sc.layout[id];
+  s.money = r2(s.money + Math.floor(f.price / 2));
   return null;
 }
 
@@ -423,6 +484,52 @@ export const TIER3_ACTIONS: ActionDef[] = [
       out.push({ type: 'gossip', key: 'showcase' });
       return `${visitors} people came round. ${likes} likes. Someone asked where the rug was from. Your showcase is now open for drop-ins (📱 → My Stuff).`;
     },
+  }),
+  A({
+    id: 'gamesnight', venue: 'home', emoji: '🎮', label: 'Games night at yours',
+    note: 'Console on, mates round, loser makes tea.', mins: 90, cooldown: 20 * 60, fx: { social: 16, mood: 10, energy: -8 },
+    hidden: (s) => !tier3Of(s).showcase.furniture.some((id) => id === 'console' || id === 'gaming' || id === 'tv2'),
+    lines: ['You won on penalties. The group chat will hear about it for a week.', 'Ranked grind with mates. One controller is somehow sticky. Nobody confesses.'],
+  }),
+  A({
+    id: 'fishwatch', venue: 'home', emoji: '🐠', label: 'Watch the fish',
+    note: 'Better than doomscrolling. Cheaper than therapy.', mins: 20, cooldown: 6 * 60, fx: { mood: 9, energy: 4 },
+    hidden: (s) => !tier3Of(s).showcase.furniture.includes('aquarium'),
+    lines: ['The orange one is plotting something. You feel calmer anyway.', 'Six fish, one castle ornament, zero notifications. Bliss.'],
+  }),
+  A({
+    id: 'speakersesh', venue: 'home', emoji: '🔊', label: 'Speaker session',
+    note: 'Your playlist, your rules, neighbours’ problem.', mins: 45, cooldown: 12 * 60, fx: { social: 8, mood: 10, energy: -4 },
+    hidden: (s) => !tier3Of(s).showcase.furniture.includes('speaker'),
+    lines: ['Old-school set, front room bouncing. Someone knocked — to ask the track ID.', 'You DJ’d for an audience of houseplants. Five stars.'],
+  }),
+  A({
+    id: 'lampread', venue: 'home', emoji: '📖', label: 'Read under the lamp',
+    note: 'Big light off. Chapter by chapter.', mins: 40, cooldown: 12 * 60, fx: { mood: 7, energy: 6 }, skill: ['brains', 0.1],
+    hidden: (s) => !tier3Of(s).showcase.furniture.some((id) => id === 'lamp' || id === 'armchair' || id === 'books'),
+    lines: ['Three chapters. Phone stayed face-down. Character development.', 'You read until the words went wavy, then slept like a baby.'],
+  }),
+  A({
+    id: 'toilet', venue: 'home', emoji: '🚽', label: 'Toilet (sit & scroll)',
+    note: 'Five minutes of peace. Nobody knock.', mins: 10, cooldown: 4 * 60, fx: { mood: 4, hygiene: 3 },
+    lines: ['Peace, quiet, and three videos you did not need to watch.', 'Legs went numb. Worth it.'],
+  }),
+  A({
+    id: 'sitdown', venue: 'home', emoji: '🛋️', label: 'Sit down properly',
+    note: 'Feet up. Phone down. Just sit.', mins: 25, cooldown: 6 * 60, fx: { energy: 8, mood: 5 },
+    hidden: (s) => s.home === 'sofa' && !tier3Of(s).showcase.furniture.some((id) => id === 'sofa2' || id === 'armchair'),
+    lines: ['You sat. Properly sat. The room felt like yours.', 'Feet up, tea going cold, zero regrets.'],
+  }),
+  A({
+    id: 'watchtv', venue: 'home', emoji: '📺', label: 'Watch telly',
+    note: 'Whatever is on. You are not choosing, you are resting.', mins: 45, cooldown: 8 * 60, fx: { mood: 7, energy: 3 },
+    lines: ['A documentary about otters. You are now emotionally invested in otters.', 'Quiz show. You shouted answers at strangers. Correctly.'],
+  }),
+  A({
+    id: 'cookproper', venue: 'home', emoji: '🍲', label: 'Cook a proper meal',
+    note: 'Real food, real plate, sit at the table like a person.', mins: 50, cooldown: 12 * 60, fx: { hunger: 38, mood: 8, energy: -5 },
+    hidden: (s) => s.home === 'sofa' || !tier3Of(s).showcase.furniture.some((id) => id === 'kitchen2' || id === 'dining'),
+    lines: ['Seasoned properly, plated properly. Restaurant could never.', 'Leftovers for tomorrow. Future you says thanks.'],
   }),
   A({
     id: 'tidyhome', venue: 'home', emoji: '🧹', label: 'Tidy for guests',

@@ -684,9 +684,17 @@ function drawTree(ctx: CanvasRenderingContext2D, x: number, y: number, r: number
   ctx.beginPath();
   ctx.arc(x - r * 0.35, y - r * 0.95, r * 0.35, 0, Math.PI * 2);
   ctx.fill();
+  // sun rim on the top-left canopy edge + shaded underside
+  ctx.strokeStyle = 'rgba(255,246,190,0.5)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(x, y - r * 0.55, r - 1.5, Math.PI * 0.95, Math.PI * 1.55); ctx.stroke();
+  ctx.fillStyle = 'rgba(10,30,10,0.20)';
+  ctx.beginPath(); ctx.ellipse(x + r * 0.2, y - r * 0.18, r * 0.75, r * 0.34, 0, 0, Math.PI); ctx.fill();
 }
 
 function windowRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, lit = false) {
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.fillRect(x - 1.5, y + h + 1.5, w + 3, 2.5); // sill shadow
   ctx.fillStyle = '#efe9dc';
   ctx.fillRect(x - 1.5, y - 1.5, w + 3, h + 3);
   ctx.fillStyle = lit ? '#f5d77a' : '#7fa8c4';
@@ -717,6 +725,12 @@ function drawBuilding(ctx: CanvasRenderingContext2D, b: Building) {
     ctx.fill();
   }
 
+  // 2.5D extrusion: a darker raised silhouette peeking top-left gives the
+  // block height without moving its footprint (taps stay exact).
+  ctx.fillStyle = shade(b.facade, -52);
+  ctx.beginPath(); ctx.roundRect(px - 5, py - 7, pw, ph, 6); ctx.fill();
+  ctx.fillStyle = shade(b.roof, 26);
+  ctx.fillRect(px - 5, py - 7, pw, 3);
   if (!north) {
     const roofH = isHome ? 1.85 * TILE : b.kind === 'tube' ? 1.35 * TILE : 1.5 * TILE; // slimmer roofs, more facade/shopfront
     drawRoof(ctx, b, px, py, pw, roofH, isHome);
@@ -729,6 +743,17 @@ function drawBuilding(ctx: CanvasRenderingContext2D, b: Building) {
     fg.addColorStop(1, shade(b.facade, -16));
     ctx.fillStyle = fg;
     ctx.fillRect(px, fy, pw, fh);
+    // side-light: lit left edge falling to shade on the right (sun side)
+    const sg = ctx.createLinearGradient(px, 0, px + pw, 0);
+    sg.addColorStop(0, 'rgba(255,246,220,0.13)');
+    sg.addColorStop(0.55, 'rgba(255,255,255,0)');
+    sg.addColorStop(1, 'rgba(10,14,24,0.20)');
+    ctx.fillStyle = sg;
+    ctx.fillRect(px, fy, pw, fh);
+    // eaves shadow cast onto the facade
+    const eg = ctx.createLinearGradient(0, fy, 0, fy + 14);
+    eg.addColorStop(0, 'rgba(0,0,0,0.30)'); eg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = eg; ctx.fillRect(px, fy, pw, 14);
     ctx.fillStyle = 'rgba(0,0,0,0.20)';
     ctx.fillRect(px, fy, pw, 3);
     ctx.fillStyle = 'rgba(255,255,255,0.14)';
@@ -766,7 +791,11 @@ function drawBuilding(ctx: CanvasRenderingContext2D, b: Building) {
 }
 
 function drawRoof(ctx: CanvasRenderingContext2D, b: Building, x: number, y: number, w: number, h: number, pitched: boolean) {
-  ctx.fillStyle = b.roof;
+  const rg = ctx.createLinearGradient(x, y, x + w * 0.7, y + h);
+  rg.addColorStop(0, shade(b.roof, 20));
+  rg.addColorStop(0.5, b.roof);
+  rg.addColorStop(1, shade(b.roof, -22));
+  ctx.fillStyle = rg;
   ctx.fillRect(x, y, w, h);
   if (pitched) {
     ctx.fillStyle = shade(b.roof, -12);
@@ -925,6 +954,8 @@ function drawShopfront(ctx: CanvasRenderingContext2D, b: Building, x: number, y:
   // awning
   if (b.awning) {
     const ay = north ? y - 4 : glassY - 4;
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.fillRect(x + 4, ay + 9, w - 4, 5); // awning shadow on the glass
     for (let i = 0; i < w - 4; i += 8) {
       ctx.fillStyle = (i / 8) % 2 ? '#ffffff' : b.awning;
       ctx.fillRect(x + 2 + i, ay, 8, 7);

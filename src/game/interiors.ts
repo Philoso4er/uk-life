@@ -10,11 +10,11 @@ import { ACTIONS, actionsFor } from './actions';
 import { buildingIn, venueOf, type Building, type CityDef, type Furn, type FurnKind, type Interior, type UseSpot, type VenueKind } from './city';
 import { ACTIVE_CITY } from './cities';
 import { BUSINESS_BY_TYPE, FURNITURE_BY_ID, businessHere, staffNames } from './tier3';
-import { footprint, resolveLayout, wallById } from './room';
+import { floorById, footprint, lightingById, resolveLayout, wallById } from './room';
 
 export type { Furn, FurnKind, Interior, Special, Staff, UseSpot } from './city';
 
-const NON_SOLID: FurnKind[] = ['rug', 'bench', 'armchair', 'sign', 'window', 'mould', 'board', 'mirror', 'map', 'till', 'taps', 'coffee', 'chair', 'stool', 'dog', 'cat', 'meter', 'door'];
+const NON_SOLID: FurnKind[] = ['rug', 'bench', 'armchair', 'sign', 'window', 'mould', 'board', 'mirror', 'map', 'till', 'taps', 'coffee', 'chair', 'stool', 'dog', 'cat', 'meter', 'door', 'poster', 'curtains'];
 export const isSolidFurn = (f: Furn) => f.solid ?? !NON_SOLID.includes(f.k);
 
 const F = (k: FurnKind, x: number, y: number, w = 1, h = 1, o: Partial<Furn> = {}): Furn => ({ k, x, y, w, h, ...o });
@@ -571,7 +571,8 @@ function station(b: Building): Interior {
 }
 INTERIOR_TEMPLATES.tube = station;
 
-/** Your own home. Furniture depends on which place you live in (and what you own). */
+/** Your own home. Furniture depends on which place you live in (and what you own).
+ *  14x10 so the 8x6 decor grid (offset 3,3) sits clear of kitchen/bed/shower. */
 function homeInterior(b: Building, home: HomeId, s: SaveState | null, city: CityDef = ACTIVE_CITY): Interior {
   const items = s?.owned.items ?? [];
   const def = city.homes[home];
@@ -581,47 +582,59 @@ function homeInterior(b: Building, home: HomeId, s: SaveState | null, city: City
     studio: { title: `Your ${def.name.charAt(0).toLowerCase()}${def.name.slice(1)}`, floor: 'wood' as const, fc: ['#b48a5e', '#a67f55'] as [string, string], wall: '#e3dccb', trim: '#20304a' },
     onebed: { title: `Your ${def.name.charAt(0).toLowerCase()}${def.name.slice(1)}`, floor: 'tile' as const, fc: ['#e9e7e2', '#dcd9d2'] as [string, string], wall: '#f4f4f2', trim: '#d6b25e' },
   }[home];
+  const placed = home !== 'sofa' && s ? resolveLayout(s) : {};
+  const has = (id: string) => id in placed;
   const furn: Furn[] = [
     F('kitchen', 1, 2, 4, 1, { use: 'kitchen' }),
     F('fridge', 5, 2, 1, 1, { use: 'kitchen' }),
-    F('window', 7, 0, 2, 1, { use: 'window' }),
-    F('shower', 10, 2, 1, 1, { use: 'bathroom' }),
+    F('window', 8, 0, 2, 1, { use: 'window' }),
+    F('shower', 12, 2, 1, 1, { use: 'bathroom' }),
     F('meter', 1, 4, 1, 1, { use: 'meter' }),
     F('radiator', 6, 2, 1, 1, { use: 'meter' }),
-    F('mould', 9, 0, 1, 1, { use: 'mould' }),
-    home === 'sofa' ? F('sofa', 6, 5, 3, 1, { c: '#6b8e5a', use: 'bed' }) : F('bed', 7, 4, 2, 2, { c: home === 'onebed' ? '#d6b25e' : '#4a6fa5', use: 'bed' }),
-    F('tv', home === 'sofa' ? 6 : 10, home === 'sofa' ? 7 : 5, 2, 1),
-    F('rug', 3, 5, 3, 2, { c: home === 'onebed' ? '#d6b25e' : '#a84d4d' }),
-    F('desk', 1, 7, 2, 1, { c: '#8a6a4a', use: 'desk' }),
+    F('mould', 11, 0, 1, 1, { use: 'mould' }),
+    home === 'sofa' ? F('sofa', 7, 5, 3, 1, { c: '#6b8e5a', use: 'bed' }) : F('bed', 11, 5, 2, 2, { c: home === 'onebed' ? '#d6b25e' : '#4a6fa5', use: 'bed' }),
   ];
-  if (home === 'sofa') furn.push(F('cat', 8, 5, 1, 1));
-  if (items.includes('peloton')) furn.push(F('bike', 10, 6, 1, 1, { use: 'bike' }));
-  // Tier 3 showcase furniture, where the player arranged it in the room
-  // view (📱 → My Stuff); pieces in storage stay out of the room. The 7x5
-  // showcase grid sits inside the 12x9 interior at offset (2,2).
-  const painted = home !== 'sofa' && s?.tier3?.showcase.wall ? wallById(s.tier3.showcase.wall) : null;
+  // starter bits only where your own decor hasn't replaced them
+  if (!has('console') && !has('tv2')) furn.push(F('tv', home === 'sofa' ? 7 : 11, home === 'sofa' ? 7 : 7, 2, 1));
+  if (!has('rug2') && !has('rug3')) furn.push(F('rug', 4, 6, 3, 2, { c: home === 'onebed' ? '#d6b25e' : '#a84d4d' }));
+  if (!has('desk2') && !has('gaming')) furn.push(F('desk', 1, 7, 2, 1, { c: '#8a6a4a', use: 'desk' }));
+  if (home === 'sofa') furn.push(F('cat', 9, 5, 1, 1));
+  if (items.includes('peloton')) furn.push(F('bike', 12, 7, 1, 1, { use: 'bike' }));
+  // Your decor, exactly where you arranged it in the room view
+  // (📱 → My Stuff); pieces in storage stay out. Grid offset (3,3).
+  const sc = home !== 'sofa' ? s?.tier3?.showcase : undefined;
+  const painted = sc?.wall ? wallById(sc.wall) : null;
+  const flooring = sc ? floorById(sc.floor) : null;
+  const lighting = sc ? lightingById(sc.lighting) : null;
   if (home !== 'sofa' && s) {
-    for (const [id, p] of Object.entries(resolveLayout(s))) {
+    for (const [id, p] of Object.entries(placed)) {
       const f = FURNITURE_BY_ID[id];
       const fp = footprint(id, p.rot);
-      if (f && fp) furn.push(F(f.furn.k, p.x + 2, p.y + 2, fp.w, fp.h, { c: f.furn.c, label: f.furn.label }));
+      if (f && fp) furn.push(F(f.furn.k, p.x + 3, p.y + 3, fp.w, fp.h, { c: f.furn.c, label: f.furn.label }));
     }
   }
   return {
-    id: b.id, title: V.title, w: 12, h: 9, exit: 5, floor: V.floor, floorC: painted ? painted.floor : V.fc, wallC: painted ? painted.wall : V.wall, trimC: painted ? painted.trim : V.trim, mood: 'warm', furn,
+    id: b.id, title: V.title, w: 14, h: 10, exit: 6,
+    floor: flooring ? flooring.kind : V.floor,
+    floorC: flooring ? flooring.colors : painted ? painted.floor : V.fc,
+    wallC: painted ? painted.wall : V.wall, trimC: painted ? painted.trim : V.trim,
+    wallPattern: painted?.pattern, accentC: painted?.accent,
+    lightOverlay: lighting && lighting.id !== 'daylight' ? lighting.overlay : undefined,
+    mood: 'warm', furn,
     uses: [
-      { id: 'bed', label: home === 'sofa' ? 'The sofa' : 'Bed', emoji: '🛏️', at: [home === 'sofa' ? 7.5 : 6.5, home === 'sofa' ? 6.6 : 5.2], face: home === 'sofa' ? 'up' : 'right', actions: ['sleep', 'nap', 'doomscroll'] },
-      { id: 'kitchen', label: 'Kitchen', emoji: '🍳', at: [3, 3.6], face: 'up', rest: true, actions: ['beans', 'cuppa', 'stew', 'airfry'] },
-      { id: 'bathroom', label: 'Shower', emoji: '🚿', at: [10.5, 3.6], face: 'up', actions: ['shower', 'blowdry'] },
-      { id: 'window', label: 'Window', emoji: '🪟', at: [8, 3.4], face: 'up', actions: ['window'] },
+      { id: 'bed', label: home === 'sofa' ? 'The sofa' : 'Bed', emoji: '🛏️', at: [home === 'sofa' ? 8.5 : 10.5, home === 'sofa' ? 6.6 : 6.2], face: home === 'sofa' ? 'up' : 'right', actions: ['sleep', 'nap', 'doomscroll'] },
+      { id: 'kitchen', label: 'Kitchen', emoji: '🍳', at: [3, 3.6], face: 'up', rest: true, actions: ['beans', 'cuppa', 'stew', 'airfry', 'cookproper'] },
+      { id: 'bathroom', label: 'Shower', emoji: '🚿', at: [12.5, 3.6], face: 'up', actions: ['shower', 'toilet', 'blowdry'] },
+      { id: 'window', label: 'Window', emoji: '🪟', at: [9, 3.4], face: 'up', actions: ['window'] },
       { id: 'meter', label: 'Meter & heating', emoji: '🔌', at: [2, 4.6], face: 'left', actions: ['checkmeter', 'heating'] },
-      { id: 'mould', label: 'The damp patch', emoji: '🍄', at: [9.5, 3.4], face: 'up', actions: ['bleach', 'damptext'] },
-      { id: 'desk', label: 'Laptop', emoji: '💻', at: [2, 6.6], face: 'down', actions: ['flogit'] },
-      { id: 'bike', label: 'Exercise bike', emoji: '🚴', at: [10.5, 7.5], face: 'up', actions: ['spin'] },
-      { id: 'pet', label: 'Your pet', emoji: '🐾', at: [8.5, 6.6], face: 'up', actions: ['pet-feed', 'pet-play', 'pet-walk', 'pet-vet', 'pet-check'] },
+      { id: 'mould', label: 'The damp patch', emoji: '🍄', at: [11.5, 3.4], face: 'up', actions: ['bleach', 'damptext'] },
+      { id: 'desk', label: 'Laptop', emoji: '💻', at: [2, 8.6], face: 'up', actions: ['flogit'] },
+      { id: 'bike', label: 'Exercise bike', emoji: '🚴', at: [12.5, 8.4], face: 'up', actions: ['spin'] },
+      { id: 'pet', label: 'Your pet', emoji: '🐾', at: [9.5, 7.6], face: 'up', actions: ['pet-feed', 'pet-play', 'pet-walk', 'pet-vet', 'pet-check'] },
+      { id: 'decor', label: 'Your decor', emoji: '🏡', at: [6.5, 8.4], face: 'up', actions: ['sitdown', 'watchtv', 'gamesnight', 'fishwatch', 'speakersesh', 'lampread', 'openhse', 'tidyhome'] },
     ],
-    staff: home === 'sofa' ? [{ name: def.landlord, role: 'Your mate (owns the sofa)', gender: city.npcs?.gender[def.landlord] ?? 'male', at: [4.5, 6.2], face: 'down', look: { outfit: 'tracksuit', outfitColor: '#3a7bd5', hair: 'short', beard: 'stubble' }, bio: 'Your mate. Owner of the sofa. Never asks for rent, always asks for milk.' }] : [],
-    hang: [[4, 5.5], [5, 6.5], [3, 6.8]],
+    staff: home === 'sofa' ? [{ name: def.landlord, role: 'Your mate (owns the sofa)', gender: city.npcs?.gender[def.landlord] ?? 'male', at: [5.5, 6.2], face: 'down', look: { outfit: 'tracksuit', outfitColor: '#3a7bd5', hair: 'short', beard: 'stubble' }, bio: 'Your mate. Owner of the sofa. Never asks for rent, always asks for milk.' }] : [],
+    hang: [[4, 6.5], [6, 7.5], [3, 7.8], [9, 6.5]],
   };
 }
 
@@ -742,8 +755,17 @@ const contactShadow = (ctx: C, cx: number, cy: number, rx: number, ry = 4) => {
   }
 };
 const box = (ctx: C, x: number, y: number, w: number, h: number, rise: number, c: string, top?: string) => {
-  // a 3/4-view block: top face then front face, `rise` px tall
-  contactShadow(ctx, x + w / 2, y + h - 1, w / 2);
+  // a 3/4-view block: top face, front face and a shaded right side face
+  // (oblique extrusion) so furniture reads as solid, not stickers.
+  contactShadow(ctx, x + w / 2 + 3, y + h - 1, w / 2);
+  const dx = Math.min(7, rise * 0.32);
+  ctx.fillStyle = shade(c, -38);
+  ctx.beginPath();
+  ctx.moveTo(x + w, y - rise + 3);
+  ctx.lineTo(x + w + dx, y - rise - dx * 0.55 + 3);
+  ctx.lineTo(x + w + dx, y + h - dx * 0.55);
+  ctx.lineTo(x + w, y + h);
+  ctx.closePath(); ctx.fill();
   rr(ctx, x, y - rise, w, h, 3, top ?? shade(c, 28));
   ctx.fillStyle = 'rgba(255,255,255,0.20)';
   ctx.fillRect(x + 2, y - rise + 1, w - 4, 1.5); // top edge catch-light
@@ -763,7 +785,7 @@ export function prerenderInterior(r: Interior, scale = 2): HTMLCanvasElement {
   drawRoomStatic(ctx, r);
   return c;
 }
-export const WALL_MOUNTED: FurnKind[] = ['sign', 'window', 'board', 'mirror', 'screens', 'map', 'mould'];
+export const WALL_MOUNTED: FurnKind[] = ['sign', 'window', 'board', 'mirror', 'screens', 'map', 'mould', 'poster', 'curtains'];
 
 export function drawRoomStatic(ctx: C, r: Interior) {
   const W = r.w * TILE;
@@ -840,6 +862,16 @@ export function drawRoomStatic(ctx: C, r: Interior) {
   // wallpaper stripes + picture rail + cornice shadow
   ctx.fillStyle = 'rgba(255,255,255,0.055)';
   for (let sx = 6; sx < W; sx += 18) ctx.fillRect(sx, 0, 7, 2 * TILE);
+  // chosen wallpaper pattern (home decor)
+  if (r.wallPattern && r.wallPattern !== 'plain') {
+    ctx.fillStyle = r.accentC ?? 'rgba(255,255,255,0.25)';
+    ctx.globalAlpha = 0.5;
+    if (r.wallPattern === 'stripes') for (let sx = 0; sx < W; sx += 32) ctx.fillRect(sx, 0, 5, 2 * TILE);
+    else if (r.wallPattern === 'dots') for (let sx = 12; sx < W; sx += 28) for (const sy of [14, 36]) { ctx.beginPath(); ctx.arc(sx, sy, 3.5, 0, Math.PI * 2); ctx.fill(); }
+    else if (r.wallPattern === 'geo') for (let sx = 0; sx < W; sx += 32) { ctx.beginPath(); ctx.moveTo(sx + 16, 8); ctx.lineTo(sx + 28, 30); ctx.lineTo(sx + 4, 30); ctx.closePath(); ctx.fill(); ctx.fillRect(sx + 4, 40, 24, 4); }
+    else if (r.wallPattern === 'arches') for (let sx = 4; sx < W; sx += 36) { ctx.beginPath(); ctx.arc(sx + 14, 34, 13, Math.PI, 0); ctx.fillRect(sx + 1, 34, 26, 22); ctx.fill(); }
+    ctx.globalAlpha = 1;
+  }
   ctx.fillStyle = 'rgba(0,0,0,0.10)';
   ctx.fillRect(0, 0, W, 5);
   ctx.fillStyle = 'rgba(255,255,255,0.16)';
@@ -850,17 +882,64 @@ export function drawRoomStatic(ctx: C, r: Interior) {
   ctx.fillRect(0, 2 * TILE - 6, W, 6);
   ctx.fillStyle = 'rgba(0,0,0,0.18)';
   ctx.fillRect(0, 2 * TILE, W, 4);
-  // side walls
-  ctx.fillStyle = shade(r.wallC, -40);
-  ctx.fillRect(0, 0, TILE * 0.55, H);
-  ctx.fillRect(W - TILE * 0.55, 0, TILE * 0.55, H);
-  ctx.fillStyle = 'rgba(0,0,0,0.12)';
-  ctx.fillRect(TILE * 0.55, 2 * TILE, 5, H);
-  ctx.fillRect(W - TILE * 0.55 - 5, 2 * TILE, 5, H);
+  // side walls as perspective trapezoids (dollhouse cutaway): wider at the
+  // front, pinching toward the back wall, with a lit inner edge.
+  for (const side of [0, 1] as const) {
+    const x0 = side ? W : 0;
+    const dir = side ? -1 : 1;
+    const g = ctx.createLinearGradient(x0, 0, x0 + dir * TILE * 0.9, 0);
+    g.addColorStop(0, shade(r.wallC, -58));
+    g.addColorStop(1, shade(r.wallC, -26));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(x0, 0);
+    ctx.lineTo(x0 + dir * TILE * 0.55, 2 * TILE);
+    ctx.lineTo(x0 + dir * TILE * 0.95, H);
+    ctx.lineTo(x0, H);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.20)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x0 + dir * TILE * 0.55, 2 * TILE);
+    ctx.lineTo(x0 + dir * TILE * 0.95, H);
+    ctx.stroke();
+    // skirting along the side wall base
+    ctx.strokeStyle = r.trimC;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(x0 + dir * TILE * 0.55, 2 * TILE + 2);
+    ctx.lineTo(x0 + dir * TILE * 0.95, H);
+    ctx.stroke();
+  }
+  // floor perspective: faint convergence lines + a soft pool of light
+  // under the back wall so the floor plane tilts away from the viewer.
+  ctx.strokeStyle = 'rgba(0,0,0,0.07)';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < r.w; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i * TILE, 2 * TILE);
+    ctx.lineTo(W / 2 + (i * TILE - W / 2) * 1.22, H);
+    ctx.stroke();
+  }
+  const pool = ctx.createRadialGradient(W / 2, 2 * TILE, 10, W / 2, 2 * TILE, W * 0.62);
+  pool.addColorStop(0, 'rgba(255,240,200,0.13)');
+  pool.addColorStop(1, 'rgba(255,240,200,0)');
+  ctx.fillStyle = pool;
+  ctx.fillRect(0, 2 * TILE, W, H - 2 * TILE);
+  // cornice: extruded top edge of the back wall
+  ctx.fillStyle = shade(r.wallC, -64);
+  ctx.fillRect(0, 0, W, 7);
+  ctx.fillStyle = 'rgba(255,255,255,0.28)';
+  ctx.fillRect(0, 7, W, 2);
   // front wall with the door gap
   const fy = (r.h - 1) * TILE + 10;
   ctx.fillStyle = shade(r.wallC, -50);
   ctx.fillRect(0, fy, W, H - fy);
+  // cutaway thickness: pale top face of the sliced front wall
+  ctx.fillStyle = shade(r.wallC, 34);
+  ctx.beginPath();
+  ctx.moveTo(0, fy); ctx.lineTo(10, fy - 7); ctx.lineTo(W - 10, fy - 7); ctx.lineTo(W, fy);
+  ctx.closePath(); ctx.fill();
   ctx.fillStyle = r.trimC;
   ctx.fillRect(0, fy, W, 4);
   // doormat + door gap
@@ -1364,6 +1443,88 @@ export function drawFurn(ctx: C, f: Furn, t: number) {
       ctx.font = '700 5px monospace';
       ctx.fillText('£', x + 16, y - 21.5);
       break;
+    case 'lamp': {
+      const glow = ctx.createRadialGradient(x + 16, y - 18, 2, x + 16, y - 18, 34);
+      glow.addColorStop(0, 'rgba(255,205,90,0.55)');
+      glow.addColorStop(1, 'rgba(255,205,90,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.arc(x + 16, y - 18, 34, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#333'; ctx.fillRect(x + 15, y - 14, 2.5, 34);
+      ctx.beginPath(); ctx.ellipse(x + 16, y + 22, 8, 3, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = c;
+      ctx.beginPath(); ctx.moveTo(x + 7, y - 14); ctx.lineTo(x + 11, y - 30); ctx.lineTo(x + 21, y - 30); ctx.lineTo(x + 25, y - 14); ctx.closePath(); ctx.fill();
+      break;
+    }
+    case 'aquarium': {
+      box(ctx, x, y, w, h, 30, '#3a3a3a', '#22262e');
+      rr(ctx, x + 3, y - 28, w - 6, 26, 3, 'rgba(90,190,235,0.75)');
+      ctx.fillStyle = '#e8d9a0'; ctx.fillRect(x + 3, y - 7, w - 6, 4);
+      ctx.fillStyle = '#2e8b57';
+      for (let i = 0; i < f.w * 2; i++) ctx.fillRect(x + 7 + i * 13, y - 18 + (i % 2) * 4, 3, 12);
+      for (let i = 0; i < 4; i++) {
+        const fx = x + 10 + ((i * 17 + t * (6 + i * 2)) % Math.max(10, w - 20));
+        const fy = y - 22 + (i % 3) * 6 + Math.sin(t * 2 + i) * 1.5;
+        ctx.fillStyle = ['#ff8a1f', '#ffd23f', '#e05fa8', '#7fd3ff'][i];
+        ctx.beginPath(); ctx.ellipse(fx, fy, 4.5, 2.6, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(fx - 4, fy); ctx.lineTo(fx - 8, fy - 3); ctx.lineTo(fx - 8, fy + 3); ctx.closePath(); ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.arc(x + 9 + i * 12, y - 10 - ((t * 9 + i * 7) % 16), 1.4, 0, Math.PI * 2); ctx.fill(); }
+      break;
+    }
+    case 'poster': {
+      rr(ctx, x + 3, 8, w - 6, 42, 2, '#f4f1e8');
+      rr(ctx, x + 6, 11, w - 12, 36, 2, c);
+      ctx.fillStyle = '#fff';
+      ctx.font = '800 10px Rubik, system-ui, sans-serif';
+      ctx.fillText(f.label ?? 'LIVE!', x + w / 2, 28, w - 14);
+      ctx.font = '700 6px Rubik, system-ui, sans-serif';
+      ctx.fillText('ONE NIGHT ONLY', x + w / 2, 39, w - 14);
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      for (let i = 0; i < 3; i++) ctx.fillRect(x + 12 + i * 16, 43, 10, 2);
+      break;
+    }
+    case 'curtains': {
+      ctx.fillStyle = '#8a7d6b'; ctx.fillRect(x + 1, 5, w - 2, 3);
+      for (const side of [0, 1]) {
+        const cx0 = side ? x + w - 16 : x + 2;
+        rr(ctx, cx0, 8, 14, 46, 3, c);
+        ctx.fillStyle = 'rgba(0,0,0,0.22)';
+        for (let i = 0; i < 3; i++) ctx.fillRect(cx0 + 3 + i * 4, 10, 1.6, 42);
+        ctx.fillStyle = '#f2b705'; ctx.fillRect(cx0, 34, 14, 3);
+      }
+      break;
+    }
+    case 'wardrobe': {
+      box(ctx, x, y, w, h, 48, c, shade(c, 18));
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1.5;
+      ctx.strokeRect(x + 4, y - 44, w / 2 - 6, 42);
+      ctx.strokeRect(x + w / 2 + 2, y - 44, w / 2 - 6, 42);
+      ctx.fillStyle = '#d6b25e';
+      ctx.beginPath(); ctx.arc(x + w / 2 - 5, y - 24, 2.2, 0, Math.PI * 2); ctx.arc(x + w / 2 + 5, y - 24, 2.2, 0, Math.PI * 2); ctx.fill();
+      break;
+    }
+    case 'speaker': {
+      box(ctx, x + 5, y, 22, h, 40, c, '#2e3440');
+      for (const [cy, r] of [[-30, 6], [-15, 8]] as const) {
+        ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(x + 16, y + cy, r, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#e05fa8'; ctx.beginPath(); ctx.arc(x + 16, y + cy, r * (0.42 + Math.sin(t * 8) * 0.08), 0, Math.PI * 2); ctx.fill();
+      }
+      break;
+    }
+    case 'gaming': {
+      box(ctx, x, y, w, h, 14, '#1c1c2e', '#26263e');
+      for (let i = 0; i < 2; i++) {
+        rr(ctx, x + 5 + i * 30, y - 34, 26, 18, 2, '#111');
+        rr(ctx, x + 7 + i * 30, y - 32, 22, 14, 1, `hsl(${(t * 60 + i * 120) % 360},75%,55%)`);
+      }
+      ctx.fillStyle = c; ctx.fillRect(x + 4, y - 12, w - 8, 2.5);
+      // racing chair in front
+      rr(ctx, x + w / 2 - 9, y + 2, 18, 20, 6, '#c0392b');
+      rr(ctx, x + w / 2 - 9, y - 8, 18, 12, 6, '#922b21');
+      ctx.fillStyle = '#111'; ctx.fillRect(x + w / 2 - 2, y + 22, 4, 6);
+      break;
+    }
     case 'bin':
       rr(ctx, x + 9, y + 4, 14, 18, 3, '#4b5560');
       rr(ctx, x + 7, y + 2, 18, 4, 2, '#333c45');

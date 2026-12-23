@@ -113,6 +113,12 @@ export interface Tier3State {
     likes: number;
     /** room-view wall colour id (see room.ts WALLS); absent = magnolia */
     wall?: string;
+    /** flooring id (see room.ts FLOORS); absent = wall's matching floor */
+    floor?: string;
+    /** theme preset id last applied (see room.ts THEMES); absent = none */
+    theme?: string;
+    /** lighting mood id (see room.ts LIGHTING); absent = daylight */
+    lighting?: string;
     /** room-view arrangement: furniture id -> grid spot; absent = defaults,
      *  present-but-missing a piece = that piece is in storage */
     layout?: Record<string, { x: number; y: number; rot?: boolean }>;

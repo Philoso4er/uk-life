@@ -3204,11 +3204,11 @@ kbd {
 /* ---- visual room view: home showcase arrangement (My Stuff) ---- */
 .room-view { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
 .room-score { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.85rem; }
-.room-grid { position: relative; aspect-ratio: 7 / 5; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; touch-action: none; }
+.room-grid { position: relative; aspect-ratio: 8 / 6; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; touch-action: none; }
 .room-grid::after { content: ''; position: absolute; inset: 0; pointer-events: none;
   background-image: linear-gradient(90deg, rgba(0,0,0,0.14) 1px, transparent 1px), linear-gradient(180deg, rgba(0,0,0,0.14) 1px, transparent 1px);
-  background-size: calc(100% / 7) calc(100% / 5); }
-.room-window { position: absolute; left: 62%; top: 5%; width: 17%; height: 27%; border: 3px solid; border-radius: 6px;
+  background-size: calc(100% / 8) calc(100% / 6); }
+.room-window { position: absolute; left: 62%; top: 4%; width: 15%; height: 23%; border: 3px solid; border-radius: 6px;
   background: linear-gradient(180deg, #cfe6f2, #9fc3d9); pointer-events: none; }
 .room-window::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 3px; background: rgba(0,0,0,0.25); }
 .room-item { position: absolute; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
@@ -3255,3 +3255,20 @@ kbd {
 .dating-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 9px 11px; }
 .dating-venues { display: flex; flex-wrap: wrap; gap: 6px; }
 .dating-unmatch { margin-top: 14px; opacity: .75; }
+
+/* ---- home overhaul: find-my-home + decor ---- */
+.home-card { border: 1px solid rgba(255,210,63,.55); }
+.room-feedback { margin: 0; }
+.room-comfort { display: flex; flex-wrap: wrap; gap: 6px; }
+.room-chip { font-size: .75rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: rgba(255,210,63,.14); border: 1px solid rgba(255,210,63,.4); }
+.room-lighting { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.room-theme-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.room-floor-swatch { border-radius: 10px; border-color: rgba(255,255,255,.35); }
+.decor-cat { margin-top: 8px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.decor-row { align-items: flex-start; gap: 10px; }
+.decor-main { display: grid; gap: 2px; text-align: left; }
+.decor-blurb { font-size: .8rem; opacity: .85; }
+.room-nudge { display: grid; grid-template-columns: repeat(3, 44px); gap: 4px; justify-content: center; }
+.room-nudge button { min-height: 40px; }
+.home-dock-btn { position: relative; }
+.lowest-need { font-size: .72rem; font-weight: 800; }

@@ -15,6 +15,7 @@ import { BaristaGame, BusGame, MemoryGame, OfficeGame, SequenceGame, TimingGame,
 import { CAREER_BY_ID, type CareerId } from '../game/careers';
 import { policyFare } from '../game/mayor';
 import { buyHome, sellHome } from '../game/tier3';
+import { allHomes, homeWhereText } from '../game/homeNav';
 import { EVENT_BY_ID, SHIFT_CARDS, eventDebug, choiceBlocked, resolveChoice, shiftXp, titleOf, type ShiftMods } from '../game/events';
 import { Hud } from './Hud';
 import { Creator } from './Creator';
@@ -113,7 +114,17 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
     (ev: GameEvent[]) => {
       const e = engineRef.current;
       for (const x of ev) {
-        if (x.type === 'toast') toast(x.text, x.tone);
+        if (x.type === 'toast') {
+          // actionable notifications: tap to deep-link to the fix
+          const txt = x.text.toLowerCase();
+          const onTap = /meter|electric/.test(txt)
+            ? () => { const b = city.buildings.find((bb) => bb.kind === 'cornershop'); if (b) e?.walkToBuilding(b.id); }
+            : /arrears|rent|mortgage|bill/.test(txt) ? () => setPhone('bank')
+            : /home|sofa|damp|mould/.test(txt) ? () => e?.goHome()
+            : /job|shift|work/.test(txt) ? () => setPhone('work')
+            : undefined;
+          toast(onTap ? `${x.text} (tap)` : x.text, x.tone, onTap);
+        }
         else if (x.type === 'goal') {
           toast(`✓ Goal: ${goalsFor(city).find((g) => g.id === x.id)?.label}`, 'good');
           track('goal_done', { goal: x.id });
@@ -155,7 +166,10 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
                   ) : null}
                 </>
               ),
-              choices: [{ label: x.tone === 'bad' ? 'Ugh. Fine.' : 'Cheers', onPick: () => {} }],
+              choices: [
+                ...(x.lines ? [{ label: '🏦 Open Bank', onPick: () => setPhone('bank') }] : []),
+                { label: x.tone === 'bad' ? 'Ugh. Fine.' : 'Cheers', onPick: () => {} },
+              ],
             });
         } else if (x.type === 'streak') {
           // A brand-new life's Day-1 streak used to be the first thing on
@@ -543,8 +557,9 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
       s.arrears = 0;
       s.damp = 0;
       completeGoal(s, 'rent', out);
-      out.push({ type: 'phone', from: home.landlord, text: `Welcome to ${home.name}! House rules: label your milk, no heating before November (joking. Mostly). Rent every Monday 9am, standing order pls.`, tone: 'good' });
+      out.push({ type: 'phone', from: home.landlord, text: `Welcome to ${home.name} at ${buildingById(home.building).name}! House rules: label your milk, no heating before November (joking. Mostly). Rent every Monday 9am, standing order pls. Find it: follow the 🏠 marker, or 📱 → My Stuff → Go home.`, tone: 'good' });
       setDialog(null);
+      toast(`${homeWhereText(s, engine.playerPos)} Tap to walk home.`, 'good', () => engine.goHome());
     });
   const backToSofa = () =>
     run((out) => {
@@ -564,6 +579,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
       if (why) return toast(why, 'bad');
       completeGoal(s, 'rent', out);
       setDialog(null);
+      toast(`🎉 ${homeWhereText(s, engine.playerPos)} Tap to walk home.`, 'good', () => engine.goHome());
     });
   const sell = () =>
     run((out) => {
@@ -691,6 +707,8 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
         </>
       ) : undefined,
       onAll: use ? () => setDialog({ kind: 'building', b }) : undefined,
+      playerPos: engine.playerPos,
+      onWalkThere: () => { close(); if (engine.walkToBuilding(b.id)) toast(`🚶 Walking to ${b.name.split(' · ')[0]}…`, 'info'); else toast('Finish your delivery shift first.', 'bad'); },
     };
     if (b.kind === 'jobcentre') {
       const open = placeOpen(b.id, london(), city);
@@ -863,6 +881,18 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
             {!calm && social.feedUnread ? <span className="badge">{social.feedUnread > 9 ? '9+' : social.feedUnread}</span> : null}
           </button>
           <button
+            className="round-btn home-dock-btn"
+            onClick={() => {
+              if (engine.goHome()) toast(`🏠 ${engine.homeInfo?.label ?? 'Heading home'} — walking you to your door.`, 'info');
+              else toast('Finish your delivery shift first, then 🏠 will walk you home.', 'info');
+            }}
+            aria-label="Go home"
+            title="Go home"
+            data-testid="home-btn"
+          >
+            🏠
+          </button>
+          <button
             className="round-btn map-btn"
             onClick={() => setWorldMapOpen(true)}
             aria-label={`UK map. You are in ${city.name}${districtFor(city.id, s.pos) ? `, ${districtFor(city.id, s.pos)!.name}` : ''}`}
@@ -907,6 +937,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
           playerPos={s.pos}
           travelBlocked={snap.delivery ? 'Finish or end your delivery shift before travelling.' : undefined}
           drivePetrol={drivePetrol(s)}
+          homes={allHomes(s).map((h) => ({ cityId: h.city.id, door: h.door, label: h.label }))}
           onTravel={travelCity}
           onClose={() => setWorldMapOpen(false)}
         />

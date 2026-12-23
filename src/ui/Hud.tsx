@@ -40,6 +40,8 @@ export function Hud({ snap, save, onCancelDelivery, onOpenMe, calm = false, chil
   const online = snap.netMode === 'online' && snap.netStatus === 'online';
   const d = snap.delivery;
   const chips = [...snap.moodlets].sort((a, b) => Math.abs(b.mood) - Math.abs(a.mood)).slice(0, 4);
+  const lowest = ([['⚡ Energy', snap.energy], ['🍔 Fullness', snap.hunger], ['💬 Social', snap.social], ['🫧 Hygiene', snap.hygiene], ['🧣 Warmth', snap.warmth]] as [string, number][])
+    .sort((a, b) => a[1] - b[1])[0];
   return (
     <div className="hud">
       <div className="hud-card panel">
@@ -77,6 +79,7 @@ export function Hud({ snap, save, onCancelDelivery, onOpenMe, calm = false, chil
                 {m.emoji} <span className="chip-name">{m.name}</span> <b>{m.mood > 0 ? '+' : ''}{m.mood}</b>
               </span>
             ))}
+            {lowest[1] < 45 ? <span className="chip-m bad lowest-need" title="Your lowest need right now">⚠️ {lowest[0]} {Math.round(lowest[1])}</span> : null}
             {!chips.length && snap.streak <= 1 ? <span className="muted small">{jobTitle(save)} · {snap.home === 'sofa' ? `${cityById(save.city).homes.sofa.landlord}'s sofa` : snap.ownsHome ? 'Homeowner' : `Rent ${money(snap.rent)}/wk`}</span> : null}
           </div>
           <span className={'pill ' + (online ? 'pill-on' : '')} data-testid="online-pill">

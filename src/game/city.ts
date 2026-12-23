@@ -175,7 +175,8 @@ export type FurnKind =
   | 'counter' | 'case' | 'bar' | 'till' | 'taps' | 'coffee' | 'table' | 'chair' | 'stool' | 'shelf' | 'fridge' | 'sofa' | 'armchair' | 'bed' | 'tv'
   | 'kitchen' | 'shower' | 'washer' | 'dryer' | 'pool' | 'fire' | 'desk' | 'pcs' | 'plant' | 'rug' | 'barberchair' | 'mirror' | 'books'
   | 'treadmill' | 'weights' | 'ticketmachine' | 'barrier' | 'screens' | 'sign' | 'radiator' | 'bench' | 'quizmachine' | 'rack' | 'board'
-  | 'dog' | 'cat' | 'bike' | 'door' | 'meter' | 'mould' | 'window' | 'bin' | 'watercooler' | 'escalator' | 'map';
+  | 'dog' | 'cat' | 'bike' | 'door' | 'meter' | 'mould' | 'window' | 'bin' | 'watercooler' | 'escalator' | 'map'
+  | 'lamp' | 'aquarium' | 'poster' | 'curtains' | 'wardrobe' | 'speaker' | 'gaming';
 
 export interface Furn {
   k: FurnKind;
@@ -236,6 +237,11 @@ export interface Interior {
   hang: [number, number][];
   /** pub carpet, posh tiles… */
   mood?: 'warm' | 'cool' | 'bright';
+  /** home decor: wallpaper pattern + accent (see room.ts WALLS) */
+  wallPattern?: 'plain' | 'stripes' | 'dots' | 'geo' | 'arches';
+  accentC?: string;
+  /** home decor: lighting-mood overlay colour (see room.ts LIGHTING) */
+  lightOverlay?: string;
 }
 
 /** Per-city wording/price tweaks over a shared venue action template. */

@@ -8,7 +8,7 @@ import { MOODLETS, applyFx, effectiveMood, hasMoodlet, passTime, removeMoodlet }
 import { london, now, type LondonTime } from './time';
 import { OWNING_ACTIONS } from './owning';
 import { CAR_ACTIONS } from './cars';
-import { TIER3_ACTIONS } from './tier3';
+import { TIER3_ACTIONS, homeComfort } from './tier3';
 import { EMERGENCY_CREDIT, UC_SEARCHES, hasPower, ucAward, ucFns } from './events';
 import { venueOf, type Building, type CityDef, type PriceCategory, type VenueKind } from './city';
 import { RESPONSIBLE_COPY, ROULETTE_COLOUR_STAKE, ROULETTE_GREEN_STAKE, SLOTS_STAKE, gamblingBlock, isSelfExcluded, recordBet, selfExclude, spinRoulette, spinSlots } from './casino';
@@ -548,9 +548,10 @@ function sleepAction(s: SaveState, c: ActionCtx, out: GameEvent[]): string {
   const night = c.t.hh >= 21 || c.t.hh < 9;
   const cold = s.home !== 'sofa' && s.meter <= 0;
   passTime(s, 480, { raining: false, outdoors: false, sleeping: true, rate: 0.35 });
-  const target = home.sleepEnergy * (night ? 1 : 0.75) * (cold ? 0.8 : 1);
+  const comfort = s.home === 'sofa' ? null : homeComfort(s);
+  const target = (home.sleepEnergy + (comfort?.sleepEnergy ?? 0)) * (night ? 1 : 0.75) * (cold ? 0.8 : 1);
   s.energy = Math.max(s.energy, Math.min(100, target));
-  applyFx(s, { mood: home.sleepMood + 4 });
+  applyFx(s, { mood: home.sleepMood + 4 + (comfort?.mood ?? 0), warmth: comfort?.warmth ?? 0, social: comfort?.social ?? 0 });
   removeMoodlet(s, 'hungover');
   if (s.home === 'sofa') {
     gainMoodlet(s, 'sofa_back', out);

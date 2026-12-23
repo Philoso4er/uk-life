@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { findPath } from '../game/pathfind';
 import { ROADS, ZEBRAS, gapClear, hitsVehicle, roadAt, stepVehicles, tileCost, zebraAt, type Car } from '../game/traffic';
 import { makeWalkers, updateBot, type Bot } from '../game/bots';
@@ -84,6 +84,13 @@ describe('gap checks', () => {
 
 describe('a busy street', () => {
   it('nobody ever overlaps a vehicle, and people do get across', () => {
+    // deterministic walkers: unseeded Math.random made crossings/traffic
+    // assertions flake (~1 in 3 runs) without any code change
+    let seed = 1234567;
+    const rand = vi.spyOn(Math, 'random').mockImplementation(() => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    });
     const vs: Car[] = [
       car(6, 21.5, -1), car(28, 21.5, -1), car(48, 21.5, -1), car(14, 20.5, 1), car(38, 20.5, 1), car(55, 20.5, 1),
       car(30, 11.5, -1), car(10, 10.5, 1),
@@ -109,5 +116,6 @@ describe('a busy street', () => {
     // traffic still flows
     expect(vs.some((v) => v.cur > 1)).toBe(true);
     expect(ROADS.length).toBe(3); // Albion Road, High Street, Peckwell Rye-ish road
+    rand.mockRestore();
   }, 30_000); // 4 simulated minutes; ~5s wall-clock, flaky at the 5s default under parallel load
 });

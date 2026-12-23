@@ -1,20 +1,25 @@
 import { useRef, useState } from 'react';
 import {
-  ROOM_H, ROOM_W, WALLS, arrangementScore, canPlace, defaultLayout, firstFit, footprint,
-  placeItem, removeItem, resolveLayout, roomShareText, roomSummary, wallById, type RoomLayout,
+  FLOORS, LIGHTING, ROOM_H, ROOM_W, THEMES, WALLS, applyTheme, arrangementScore, canPlace, defaultLayout, firstFit, floorById, footprint,
+  lightingById, placeItem, removeItem, resolveLayout, roomShareText, roomSummary, themeById, wallById, type RoomLayout,
 } from '../game/room';
 import { FURNITURE_BY_ID } from '../game/tier3';
 import type { SaveState } from '../game/types';
 import { track } from '../game/analytics';
 
-const SHORT: Record<string, string> = {
-  plant: 'Plant', rug2: 'Rug', books: 'Books', art: 'Art',
-  sofa2: 'Sofa', console: 'Console', desk2: 'Desk', piano: 'Piano',
-};
-const TILE_BG: Record<string, string> = {
-  plant: '#2e6f4e', rug2: '#2e6f6a', books: '#7a4a2b', art: '#8a6d1f',
-  sofa2: '#31517d', console: '#3b2d5c', desk2: '#22262e', piano: '#17130f',
-};
+const shortOf = (id: string) => FURNITURE_BY_ID[id]?.short ?? id;
+const tileBgOf = (id: string) => FURNITURE_BY_ID[id]?.color ?? '#333';
+/** CSS wallpaper pattern for the back wall of the room grid. */
+function patternBg(wall: ReturnType<typeof wallById>): string {
+  const a = wall.accent;
+  switch (wall.pattern) {
+    case 'stripes': return `repeating-linear-gradient(90deg, transparent 0 26px, ${a}55 26px 31px)`;
+    case 'dots': return `radial-gradient(circle at 8px 8px, ${a}88 3px, transparent 4px)`;
+    case 'geo': return `repeating-linear-gradient(45deg, transparent 0 18px, ${a}44 18px 22px), repeating-linear-gradient(-45deg, transparent 0 18px, ${a}33 18px 22px)`;
+    case 'arches': return `radial-gradient(circle at 50% 100%, transparent 12px, ${a}55 13px, transparent 15px)`;
+    default: return 'none';
+  }
+}
 
 /** Draw the room as a 1080x1080 PNG snapshot, made for sharing. */
 async function renderRoomPng(save: SaveState, homeName: string, cityName: string): Promise<Blob | null> {
@@ -37,7 +42,7 @@ async function renderRoomPng(save: SaveState, homeName: string, cityName: string
   ctx.fillText(`${r.title} · ${r.score}/100`, 56, 172);
   ctx.font = '600 36px Rubik, system-ui, sans-serif';
   ctx.fillStyle = '#cfe3ff';
-  ctx.fillText(`${homeName} · ${cityName} · ${r.wall.name} walls`, 56, 226);
+  ctx.fillText(`${homeName} · ${cityName} · ${r.theme ? r.theme.name + ' · ' : ''}${r.wall.name} walls${r.floor ? ' · ' + r.floor.name : ''}`, 56, 226);
 
   // the room itself
   const rx = 56;
@@ -55,7 +60,7 @@ async function renderRoomPng(save: SaveState, homeName: string, cityName: string
   for (let y = 0; y < ROOM_H; y++)
     for (let x = 0; x < ROOM_W; x++) {
       if (ry + y * ch < ry + rh * 0.4 && (y + 1) * ch <= rh * 0.4) continue;
-      ctx.fillStyle = r.wall.floor[(x + y) % 2];
+      ctx.fillStyle = (r.floor?.colors ?? r.wall.floor)[(x + y) % 2];
       ctx.fillRect(rx + x * cw, Math.max(ry + y * ch, ry + rh * 0.4), cw, ch);
     }
   ctx.fillStyle = r.wall.trim;
@@ -82,7 +87,7 @@ async function renderRoomPng(save: SaveState, homeName: string, cityName: string
     const y = ry + p.y * ch + 6;
     const w = fp.w * cw - 12;
     const h = fp.h * ch - 12;
-    ctx.fillStyle = TILE_BG[id] ?? '#333';
+    ctx.fillStyle = tileBgOf(id);
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, 16);
     ctx.fill();
@@ -93,8 +98,9 @@ async function renderRoomPng(save: SaveState, homeName: string, cityName: string
     ctx.fillText(f.emoji, x + w / 2, y + h / 2 + Math.min(26, h * 0.2));
     ctx.fillStyle = '#ffffff';
     ctx.font = '700 24px Rubik, system-ui, sans-serif';
-    ctx.fillText(SHORT[id] ?? f.name, x + w / 2, y + h - 12);
+    ctx.fillText(shortOf(id), x + w / 2, y + h - 12);
   }
+  if (r.lighting.id !== 'daylight') { ctx.fillStyle = r.lighting.overlay; ctx.fillRect(rx, ry, rw, rh); }
   ctx.restore();
   ctx.strokeStyle = 'rgba(255,255,255,0.25)';
   ctx.lineWidth = 3;
@@ -134,11 +140,16 @@ export function RoomView({ save, homeName, cityName, toast, persist }: {
   const [selected, setSelected] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
   const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<{ wall?: string; floor?: string; lighting?: string; theme?: string } | null>(null);
   const roomRef = useRef<HTMLDivElement>(null);
 
   const sc = save.tier3.showcase;
   const layout = resolveLayout(save);
-  const wall = wallById(sc.wall);
+  const previewTheme = preview?.theme ? themeById(preview.theme) : undefined;
+  const wall = wallById(preview?.wall ?? previewTheme?.wall ?? sc.wall);
+  const flooring = floorById(preview?.floor ?? previewTheme?.floor ?? sc.floor);
+  const theme = previewTheme ?? themeById(sc.theme);
+  const lighting = lightingById(preview?.lighting ?? previewTheme?.lighting ?? sc.lighting);
   const summary = roomSummary(save);
   const placedCount = Object.keys(layout).length;
 
@@ -275,14 +286,22 @@ export function RoomView({ save, homeName, cityName, toast, persist }: {
         <span>🏡 {summary.title} · <b>{summary.score}/100</b></span>
         <span>Arrangement <b>{arrangementScore(layout, summary.ownedIds.length)}/10</b></span>
         <span>{placedCount}/{summary.ownedIds.length} pieces out</span>
+        {theme ? <span>{theme.emoji} {theme.name}</span> : null}
       </div>
+      {summary.feedback.map((tip) => <p key={tip} className="muted small room-feedback">{tip}</p>)}
+      {summary.comfort.labels.length ? (
+        <div className="room-comfort" aria-label="Home comfort bonuses">
+          {summary.comfort.labels.map((l) => <span key={l} className="room-chip">{l}</span>)}
+        </div>
+      ) : null}
       <div
         ref={roomRef}
         className="room-grid"
         role="application"
         aria-label={`Your room, ${ROOM_W} by ${ROOM_H} grid. Drag furniture, or tap a piece then tap a spot.`}
         style={{
-          background: `linear-gradient(180deg, ${wall.wall} 0 40%, ${wall.trim} 40% calc(40% + 3px), ${wall.floor[0]} calc(40% + 3px) 100%)`,
+          background: `${patternBg(wall)}, linear-gradient(180deg, ${wall.wall} 0 34%, ${wall.trim} 34% calc(34% + 3px), ${(flooring?.colors ?? wall.floor)[0]} calc(34% + 3px) 100%)`,
+          backgroundSize: wall.pattern === 'dots' ? '28px 28px, 100% 100%' : wall.pattern === 'arches' ? '36px 30px, 100% 100%' : undefined,
         }}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
@@ -290,6 +309,7 @@ export function RoomView({ save, homeName, cityName, toast, persist }: {
         onPointerCancel={() => setDrag(null)}
       >
         <div className="room-window" style={{ borderColor: wall.trim }} aria-hidden />
+        {lighting.id !== 'daylight' ? <div className="room-lighting" style={{ background: lighting.overlay }} aria-hidden /> : null}
         {Object.entries(layout).map(([id, p]) => {
           const f = FURNITURE_BY_ID[id];
           const fp = footprint(id, p.rot);
@@ -308,7 +328,7 @@ export function RoomView({ save, homeName, cityName, toast, persist }: {
                 top: `${(y / ROOM_H) * 100}%`,
                 width: `${(fp.w / ROOM_W) * 100}%`,
                 height: `${(fp.h / ROOM_H) * 100}%`,
-                background: TILE_BG[id] ?? '#333',
+                background: tileBgOf(id),
               }}
               aria-label={`${f.name} at column ${p.x + 1}, row ${p.y + 1}${selected === id ? ', selected' : ''}. Arrow keys move it.`}
               onKeyDown={(e) => {
@@ -320,7 +340,7 @@ export function RoomView({ save, homeName, cityName, toast, persist }: {
               }}
             >
               <span className="room-item-emoji" aria-hidden>{f.emoji}</span>
-              <span className="room-item-label">{SHORT[id] ?? f.name}</span>
+              <span className="room-item-label">{shortOf(id)}</span>
             </button>
           );
         })}
@@ -330,9 +350,22 @@ export function RoomView({ save, homeName, cityName, toast, persist }: {
       </div>
       <p className="muted small room-hint">
         {selected
-          ? `${FURNITURE_BY_ID[selected]?.emoji} ${SHORT[selected] ?? ''} selected — tap a spot to move it, drag it, or use the buttons.`
+          ? `${FURNITURE_BY_ID[selected]?.emoji} ${shortOf(selected)} selected — tap a spot to move it, drag it, or use the buttons.`
           : 'Drag pieces around, or tap one then tap where it should go. It shows in your home interior too.'}
       </p>
+      {selected && layout[selected] ? (
+        <div className="room-nudge" role="group" aria-label="Move selected piece">
+          <span />
+          <button type="button" className="btn btn-ghost btn-small" aria-label="Move up" onClick={() => tryPlace(selected, layout[selected].x, layout[selected].y - 1)}>⬆️</button>
+          <span />
+          <button type="button" className="btn btn-ghost btn-small" aria-label="Move left" onClick={() => tryPlace(selected, layout[selected].x - 1, layout[selected].y)}>⬅️</button>
+          <button type="button" className="btn btn-ghost btn-small" aria-label="Rotate" onClick={rotateSelected}>↻</button>
+          <button type="button" className="btn btn-ghost btn-small" aria-label="Move right" onClick={() => tryPlace(selected, layout[selected].x + 1, layout[selected].y)}>➡️</button>
+          <span />
+          <button type="button" className="btn btn-ghost btn-small" aria-label="Move down" onClick={() => tryPlace(selected, layout[selected].x, layout[selected].y + 1)}>⬇️</button>
+          <span />
+        </div>
+      ) : null}
       {summary.storedIds.length ? (
         <div className="room-tray" aria-label="Furniture in storage">
           <span className="muted small">In storage:</span>
@@ -343,7 +376,7 @@ export function RoomView({ save, homeName, cityName, toast, persist }: {
               className={'btn btn-ghost btn-small' + (selected === id ? ' room-tray-selected' : '')}
               onClick={() => setSelected(selected === id ? null : id)}
             >
-              {FURNITURE_BY_ID[id].emoji} {SHORT[id] ?? id}
+              {FURNITURE_BY_ID[id].emoji} {shortOf(id)}
             </button>
           ))}
         </div>
@@ -363,9 +396,41 @@ export function RoomView({ save, homeName, cityName, toast, persist }: {
           onClick={() => { commit({}); setSelected(null); }}
         >Clear room</button>
       </div>
-      <div className="room-walls" role="radiogroup" aria-label="Wall colour">
-        <span className="muted small">Walls: <b>{wall.name}</b></span>
-        <div className="room-swatches">
+      <div className="room-walls">
+        <span className="muted small">Theme: <b>{theme ? `${theme.emoji} ${theme.name}` : 'your own mix'}</b>{theme ? ` — ${theme.blurb}` : ''}</span>
+        <div className="room-theme-row" role="radiogroup" aria-label="Room theme">
+          {THEMES.map((th) => (
+            <button
+              key={th.id} type="button" role="radio" aria-checked={theme?.id === th.id}
+              className={'btn btn-ghost btn-small' + (theme?.id === th.id ? ' room-tray-selected' : '')}
+              onClick={() => setPreview({ theme: th.id })}
+            >{th.emoji} {th.name}</button>
+          ))}
+        </div>
+        <span className="muted small">Flooring: <b>{flooring?.name ?? 'matching the walls'}</b></span>
+        <div className="room-swatches" role="radiogroup" aria-label="Flooring">
+          {FLOORS.map((fl) => (
+            <button
+              key={fl.id} type="button" role="radio" aria-checked={flooring?.id === fl.id}
+              aria-label={`${fl.name} flooring`} title={fl.name}
+              className={'room-swatch room-floor-swatch' + (flooring?.id === fl.id ? ' selected' : '')}
+              style={{ background: `repeating-linear-gradient(45deg, ${fl.colors[0]} 0 7px, ${fl.colors[1]} 7px 14px)` }}
+              onClick={() => setPreview((pv) => ({ ...pv, floor: fl.id, theme: undefined }))}
+            />
+          ))}
+        </div>
+        <span className="muted small">Lighting: <b>{lighting.emoji} {lighting.name}</b> — {lighting.blurb}</span>
+        <div className="room-theme-row" role="radiogroup" aria-label="Lighting mood">
+          {LIGHTING.map((li) => (
+            <button
+              key={li.id} type="button" role="radio" aria-checked={lighting.id === li.id}
+              className={'btn btn-ghost btn-small' + (lighting.id === li.id ? ' room-tray-selected' : '')}
+              onClick={() => setPreview((pv) => ({ ...pv, lighting: li.id, theme: undefined }))}
+            >{li.emoji} {li.name}</button>
+          ))}
+        </div>
+        <span className="muted small">Walls: <b>{wall.name}</b> ({wall.pattern})</span>
+        <div className="room-swatches" role="radiogroup" aria-label="Wall colour">
           {WALLS.map((w) => (
             <button
               key={w.id}
@@ -376,16 +441,35 @@ export function RoomView({ save, homeName, cityName, toast, persist }: {
               title={w.name}
               className={'room-swatch' + (wall.id === w.id ? ' selected' : '')}
               style={{ background: w.wall, borderColor: w.trim }}
-              onClick={() => {
-                sc.wall = w.id;
-                persist();
-                force((n) => n + 1);
-                toast(`🎨 ${w.name} walls. The damp patch has never looked better.`, 'info');
-              }}
+              onClick={() => setPreview((pv) => ({ ...pv, wall: w.id, theme: undefined }))}
             />
           ))}
         </div>
       </div>
+      {preview ? (
+        <div className="btn-row" role="group" aria-label="Previewing new look">
+          <span className="muted small">👀 Previewing — nothing saved yet.</span>
+          <button
+            type="button" className="btn btn-primary btn-small"
+            onClick={() => {
+              if (preview.theme) applyTheme(save, preview.theme);
+              else {
+                if (preview.wall) sc.wall = preview.wall;
+                if (preview.floor) sc.floor = preview.floor;
+                if (preview.lighting) sc.lighting = preview.lighting;
+                delete sc.theme;
+              }
+              setPreview(null);
+              persist();
+              force((n) => n + 1);
+              toast('🎨 New look applied — check your walk-in interior.', 'good');
+            }}
+          >Apply look</button>
+          <button type="button" className="btn btn-ghost btn-small" onClick={() => setPreview(null)}>Cancel</button>
+        </div>
+      ) : (
+        <p className="muted small">Tap a theme, floor, lighting or wall to preview it first — Apply to keep it.</p>
+      )}
       <div className="btn-row">
         <button type="button" className="btn btn-primary" onClick={() => void share()} disabled={busy}>
           {busy ? 'Taking snapshot…' : '📸 Share my room'}
