@@ -32,6 +32,8 @@ import { WorldMap } from './WorldMap';
 import { districtFor } from '../game/worldmap';
 import { CLAIM_RETRY_DELAYS_MS, pollEntitlementClaims } from '../game/entitlementClaim';
 import { loadClaimableReservations } from '../game/monetisation';
+import { queuedPopupLabel, shouldShowPopup } from '../game/popupQueue';
+import { calmFirstMinute, firstTen } from '../game/firstTen';
 
 type Dialog = { kind: 'building'; b: Building; use?: UseSpot } | { kind: 'billboard'; bb: Billboard } | { kind: 'barber' } | { kind: 'shift'; job: JobId };
 
@@ -48,6 +50,8 @@ export interface Card {
   title: string;
   body: React.ReactNode;
   choices?: CardChoice[];
+  /** bypass the wait-until-you-stop queue (e.g. you passed out) */
+  urgent?: boolean;
 }
 
 const ANNOUNCEMENTS = [
@@ -86,11 +90,12 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
 
   const toast = useCallback((text: string, tone: Toast['tone'] = 'info', onTap?: () => void) => {
     const id = toastId++;
-    setToasts((t) => [...t.slice(-2), { id, text, tone, onTap }]);
+    // Two at a time, max — a stack of three covered the action button.
+    setToasts((t) => [...t.slice(-1), { id, text, tone, onTap }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), onTap ? 5200 : 3800);
   }, []);
   const card = useCallback((c: Omit<Card, 'id'>) => {
-    sfx.pop();
+    // No pop yet: the card may queue until the player stops moving.
     setCards((q) => [...q, { ...c, id: toastId++ }]);
   }, []);
   /** show straight after the card currently on screen (for "what happened next") */
@@ -147,8 +152,13 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
               ),
               choices: [{ label: x.tone === 'bad' ? 'Ugh. Fine.' : 'Cheers', onPick: () => {} }],
             });
-        } else if (x.type === 'streak')
-          card({ emoji: '🔥', kicker: `Day ${x.count} streak`, title: x.title, body: <p>{x.text}</p>, choices: [{ label: 'Get in', onPick: () => {} }] });
+        } else if (x.type === 'streak') {
+          // A brand-new life's Day-1 streak used to be the first thing on
+          // screen, over the guide. During the calm first minute it's a
+          // toast; the full card returns from Day 2 / once employed.
+          if (e && calmFirstMinute(e.save)) toast(`🔥 Day ${x.count}: ${x.title} — ${x.text.split('.')[0]}.`, 'good');
+          else card({ emoji: '🔥', kicker: `Day ${x.count} streak`, title: x.title, body: <p>{x.text}</p>, choices: [{ label: 'Get in', onPick: () => {} }] });
+        }
         else if (x.type === 'summary')
           card({
             emoji: '🏠',
@@ -177,7 +187,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
           const f = doorFrontOf(home);
           e.teleport(f.x, f.y);
           setDialog(null);
-          card({ emoji: '🥱', kicker: 'You ran out of energy', title: 'End of the line', body: <p>You passed out on the {city.strings.busRoute} and woke up in a bus depot miles away. Minicab home: -{money(cab)}. Maybe get some sleep, yeah?</p>, choices: [{ label: 'Never again (until next time)', onPick: () => {} }] });
+          card({ emoji: '🥱', kicker: 'You ran out of energy', title: 'End of the line', urgent: true, body: <p>You passed out on the {city.strings.busRoute} and woke up in a bus depot miles away. Minicab home: -{money(cab)}. Maybe get some sleep, yeah?</p>, choices: [{ label: 'Never again (until next time)', onPick: () => {} }] });
           e.touch();
         }
       }
@@ -290,8 +300,17 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
   const snap = useSyncExternalStore(engine?.subscribe ?? noopSub, engine?.getSnapshot ?? nullSnap) as Snapshot | null;
   const social = useSyncExternalStore(engine?.social.subscribe ?? noopSub, engine?.social.getSnapshot ?? nullSnap) as SocialSnapshot | null;
 
+  // Pop-up cards queue while you're moving (or travelling): they used to
+  // cover Go in / Leave / zoom mid-walk and pause the walk dead. Only the
+  // visible card counts as modal; queued ones show a small waiting pill.
+  const queuedCard = cards[0] ?? null;
+  const visibleCard = queuedCard && shouldShowPopup({ moving: !!snap?.moving, travelling: !!travel, urgent: queuedCard.urgent }) ? queuedCard : null;
+  const visibleCardId = visibleCard?.id ?? null;
+  useEffect(() => {
+    if (visibleCardId !== null) sfx.pop();
+  }, [visibleCardId]);
   // pause the world whenever something modal is up
-  const modalUp = !!dialog || !!phone || cards.length > 0 || !!travel || !!person || hereOpen || worldMapOpen;
+  const modalUp = !!dialog || !!phone || !!visibleCard || !!travel || !!person || hereOpen || worldMapOpen;
   useEffect(() => {
     engine?.setPaused(modalUp);
   }, [engine, modalUp]);
@@ -400,7 +419,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
     const k = (ev: KeyboardEvent) => {
       const typing = ['INPUT', 'TEXTAREA'].includes((document.activeElement as HTMLElement | null)?.tagName ?? '');
       if (ev.key === 'Escape') {
-        if (cards.length) return;
+        if (visibleCard) return;
         if (worldMapOpen) setWorldMapOpen(false);
         else if (person) setPerson(null);
         else if (hereOpen) setHereOpen(false);
@@ -414,7 +433,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
-  }, [dialog, phone, cards.length, modalUp, person, hereOpen, worldMapOpen]);
+  }, [dialog, phone, visibleCard, modalUp, person, hereOpen, worldMapOpen]);
 
   showEventRef.current = (id: string) => {
     const def = EVENT_BY_ID[id];
@@ -765,17 +784,20 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
     const done = (score: number, summary: string) => shiftDone(job, score, summary);
     content = (
       <div className="modal-backdrop">
-        <div className="panel modal minigame-modal">{job === 'barista' ? <BaristaGame onDone={done} paused={cards.length > 0} /> : job === 'temp' ? <OfficeGame onDone={done} paused={cards.length > 0} /> : job === 'bus' ? <BusGame onDone={done} paused={cards.length > 0} city={city} /> : CAREER_BY_ID[job as CareerId]?.game === 'memory' ? <MemoryGame onDone={done} paused={cards.length > 0} /> : CAREER_BY_ID[job as CareerId]?.game === 'rhythm' ? <RhythmGame onDone={done} paused={cards.length > 0} /> : CAREER_BY_ID[job as CareerId]?.game === 'haggle' ? <HaggleGame onDone={done} paused={cards.length > 0} /> : CAREER_BY_ID[job as CareerId]?.game === 'triage' ? <TriageGame job={job as CareerId} onDone={done} paused={cards.length > 0} /> : CAREER_BY_ID[job as CareerId]?.game === 'sequence' ? <SequenceGame job={job as CareerId} onDone={done} paused={cards.length > 0} /> : <TimingGame job={job as CareerId} onDone={done} paused={cards.length > 0} />}</div>
+        <div className="panel modal minigame-modal">{job === 'barista' ? <BaristaGame onDone={done} paused={!!visibleCard} /> : job === 'temp' ? <OfficeGame onDone={done} paused={!!visibleCard} /> : job === 'bus' ? <BusGame onDone={done} paused={!!visibleCard} city={city} /> : CAREER_BY_ID[job as CareerId]?.game === 'memory' ? <MemoryGame onDone={done} paused={!!visibleCard} /> : CAREER_BY_ID[job as CareerId]?.game === 'rhythm' ? <RhythmGame onDone={done} paused={!!visibleCard} /> : CAREER_BY_ID[job as CareerId]?.game === 'haggle' ? <HaggleGame onDone={done} paused={!!visibleCard} /> : CAREER_BY_ID[job as CareerId]?.game === 'triage' ? <TriageGame job={job as CareerId} onDone={done} paused={!!visibleCard} /> : CAREER_BY_ID[job as CareerId]?.game === 'sequence' ? <SequenceGame job={job as CareerId} onDone={done} paused={!!visibleCard} /> : <TimingGame job={job as CareerId} onDone={done} paused={!!visibleCard} />}</div>
       </div>
     );
   }
 
-  const top = cards[0];
+  const top = visibleCard;
   const goalsLeft = goalsFor(city).some((g) => !snap.goals[g.id]);
+  const calm = calmFirstMinute(s);
+  const first10 = firstTen(s, city);
+  const queuedLabel = !visibleCard ? queuedPopupLabel(cards.length) : null;
   return (
     <div className="game">
       <canvas ref={canvasRef} className="game-canvas" />
-      <Hud snap={snap} save={s} onCancelDelivery={() => engine.cancelDelivery()} onOpenMe={() => setPhone('me')}>
+      <Hud snap={snap} save={s} calm={calm} onCancelDelivery={() => engine.cancelDelivery()} onOpenMe={() => setPhone('me')}>
         {snap.scene ? <RoomBar engine={engine} snap={snap} onOpen={() => setHereOpen(true)} onPerson={setPerson} /> : null}
         {guideIdx >= 0 && !snap.delivery ? (
           <div className="guide panel" role="status">
@@ -785,6 +807,15 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
             <div className="guide-main">
               <b>{guideSteps[guideIdx].title}</b>
               <span>{guideSteps[guideIdx].text(s)}</span>
+              {!first10.complete ? (
+                <span className="first-ten" aria-label={`First 10 minutes: ${first10.next}`}>
+                  {first10.steps.map((x) => (
+                    <span key={x.id} className={'first-ten-step' + (x.done ? ' done' : '')}>
+                      {x.done ? '✓' : '○'} {x.label}
+                    </span>
+                  ))}
+                </span>
+              ) : null}
             </div>
             <button
               className="btn btn-ghost btn-small guide-skip"
@@ -801,6 +832,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
         ) : null}
       </Hud>
       <div className="toasts" aria-live="polite">
+        {queuedLabel ? <div className="toast queued-pill" role="status">{queuedLabel}</div> : null}
         {toasts.map((t) => (
           <div key={t.id} className={'toast ' + t.tone + (t.onTap ? ' tappable' : '')} onClick={() => t.onTap && (t.onTap(), setToasts((q) => q.filter((x) => x.id !== t.id)))}>
             {t.text}
@@ -815,7 +847,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
         <div className="bottom-cluster">
           <button className="round-btn" onClick={() => setPhone('natter')} aria-label="Natter">
             💬
-            {social.feedUnread ? <span className="badge">{social.feedUnread > 9 ? '9+' : social.feedUnread}</span> : null}
+            {!calm && social.feedUnread ? <span className="badge">{social.feedUnread > 9 ? '9+' : social.feedUnread}</span> : null}
           </button>
           <button
             className="round-btn map-btn"
@@ -848,7 +880,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
         </div>
         <button className="round-btn" onClick={() => setPhone('home')} aria-label="Phone">
           📱
-          {social.dmUnread ? <span className="badge">{social.dmUnread > 9 ? '9+' : social.dmUnread}</span> : goalsLeft ? <span className="dot" /> : null}
+          {!calm && social.dmUnread ? <span className="badge">{social.dmUnread > 9 ? '9+' : social.dmUnread}</span> : !calm && goalsLeft ? <span className="dot" /> : null}
         </button>
       </div>
       {content}

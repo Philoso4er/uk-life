@@ -107,6 +107,8 @@ export interface Snapshot {
   localPeers: number;
   npcs: number;
   nearby: { id: string; name: string; spot: boolean } | null;
+  /** player is walking/jogging/riding right now (pop-up cards queue until false) */
+  moving: boolean;
   delivery: DeliveryView | null;
   fps: number;
   /** the building you're inside, if any */
@@ -398,6 +400,7 @@ export class Engine {
       localPeers: this.remotes.size,
       npcs: this.bots.length,
       nearby: this.nearby ? { id: this.nearby.id, name: this.nearby.name, spot: this.nearby.kind === 'spot' } : null,
+      moving: this.player.moving,
       delivery: d ? { target: d.stops[d.index].name, remaining: Math.max(0, d.deadline - this.t), index: d.index, total: d.stops.length, earned: d.earned } : null,
       fps: Math.round(this.fps),
       scene: this.scene ? { id: this.scene.b.id, title: this.scene.r.title } : null,
@@ -1040,6 +1043,7 @@ export class Engine {
   private update(dt: number) {
     this.t += dt;
     const p = this.player;
+    const wasMoving = p.moving;
     const events: GameEvent[] = [];
 
     // ---- player movement
@@ -1136,6 +1140,8 @@ export class Engine {
         this.save.pos.y = p.y;
       } else if (atExit(this.scene.r, p.x, p.y)) this.leaveBuilding();
     } else { p.moving = false; p.spd = approachSpeed(p.spd, 0, dt); this.jogPath = false; }
+    // Snapshot must flip moving promptly: queued pop-up cards surface on stop.
+    if (p.moving !== wasMoving) this.dirty = true;
 
     // ---- clock + needs (real UK time; your personal clock runs faster while you're out and about)
     this.tickAcc += dt;

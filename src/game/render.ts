@@ -1059,9 +1059,31 @@ export function drawBillboard(ctx: CanvasRenderingContext2D, bb: Billboard, t: n
   ctx.fillText(`slot £${BILLBOARD_PRICE_PER_WEEK_GBP}/wk · tap`, x + w / 2, y + h * 0.9);
   ctx.globalAlpha = 1;
   if (highlight) {
-    ctx.strokeStyle = `rgba(255,255,255,${0.6 + Math.sin(t * 6) * 0.4})`;
-    ctx.lineWidth = 2.5;
+    // Hover/tap affordance: bright double outline + a "tap to book" tag so
+    // it's obvious the board is interactive, not scenery. The padded tap
+    // target (BILLBOARD_TAP_PAD) is drawn faintly so the forgiveness area
+    // reads as part of the board.
+    const pulse = 0.65 + Math.sin(t * 6) * 0.35;
+    ctx.strokeStyle = `rgba(255,210,63,${0.35 * pulse})`;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 5]);
+    ctx.strokeRect(x - BILLBOARD_TAP_PAD.x * TILE, y - BILLBOARD_TAP_PAD.top * TILE, w + BILLBOARD_TAP_PAD.x * TILE * 2, h + (BILLBOARD_TAP_PAD.top + BILLBOARD_TAP_PAD.bottom) * TILE);
+    ctx.setLineDash([]);
+    ctx.strokeStyle = `rgba(255,255,255,${pulse})`;
+    ctx.lineWidth = 3;
     ctx.strokeRect(x - 5, y - 5, w + 10, h + 10);
+    ctx.strokeStyle = `rgba(255,210,63,${pulse})`;
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(x - 9, y - 9, w + 18, h + 18);
+    const tag = '🪧 tap to book';
+    fitText(ctx, tag, w, 13, 800);
+    const tw = ctx.measureText(tag).width + 14;
+    ctx.fillStyle = 'rgba(16,21,35,0.92)';
+    ctx.beginPath();
+    ctx.roundRect(x + w / 2 - tw / 2, y - 30, tw, 19, 9);
+    ctx.fill();
+    ctx.fillStyle = '#ffd23f';
+    ctx.fillText(tag, x + w / 2, y - 16);
   }
   // little spotlights
   ctx.fillStyle = '#20242a';
@@ -1188,4 +1210,25 @@ export function makeGlow(): HTMLCanvasElement {
   return c;
 }
 
-export const billboardAt = (wx: number, wy: number, city: CityDef = ACTIVE_CITY) => city.billboards.find((b) => wx >= b.x - 0.2 && wx <= b.x + b.w + 0.2 && wy >= b.y - 0.2 && wy <= b.y + b.h + 0.3);
+/** Tap target padding around a billboard, in tiles. The board itself is
+ *  ~5 x 1.9 tiles; at phone zoom that was easy to miss and taps fell through
+ *  to the building behind, walking you to its door instead of opening the
+ *  booking dialog. ~0.8 tile ≈ 24px+ of forgiveness on every side (more
+ *  below, where the legs and the "slot £25/wk · tap" line sit). Nearest
+ *  board wins if padded targets ever overlap. */
+export const BILLBOARD_TAP_PAD = { x: 0.8, top: 0.7, bottom: 1.1 } as const;
+
+export function billboardAt(wx: number, wy: number, city: CityDef = ACTIVE_CITY): Billboard | undefined {
+  let best: Billboard | undefined;
+  let bestDist = Infinity;
+  for (const b of city.billboards) {
+    if (wx < b.x - BILLBOARD_TAP_PAD.x || wx > b.x + b.w + BILLBOARD_TAP_PAD.x) continue;
+    if (wy < b.y - BILLBOARD_TAP_PAD.top || wy > b.y + b.h + BILLBOARD_TAP_PAD.bottom) continue;
+    const d = Math.hypot(wx - (b.x + b.w / 2), wy - (b.y + b.h / 2));
+    if (d < bestDist) {
+      bestDist = d;
+      best = b;
+    }
+  }
+  return best;
+}

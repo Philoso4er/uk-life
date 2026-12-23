@@ -3112,3 +3112,36 @@ kbd {
 .legal-body h3 { margin: 14px 0 4px; font-size: 0.95rem; }
 .legal-body p { margin: 6px 0; line-height: 1.45; }
 .legal-compact .legal-panel { max-height: 34vh; }
+
+/* ---- side-notes pass: popup queue, first 10, billboard preview, life card */
+/* Toasts sit left, clear of the zoom column (right) and action button. */
+.toasts { left: 10px; transform: none; align-items: flex-start; width: min(calc(100vw - 76px), 460px); }
+.toast.queued-pill { border-left-color: #ffd23f; font-weight: 700; }
+.first-ten { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 2px; font-size: 0.74rem; font-weight: 700; }
+.first-ten-step { opacity: 0.75; }
+.first-ten-step.done { opacity: 1; color: #6ff0b8; }
+
+/* Live in-world billboard preview (booking dialog) */
+.bb-live-preview { display: flex; flex-direction: column; gap: 6px; }
+.bb-live-scene { background: linear-gradient(180deg, #8aa4c8 0%, #b9c7da 62%, #6b7280 62%, #565d68 100%); border-radius: 12px; padding: 18px 16px 10px; }
+.bb-live-board { position: relative; max-width: 380px; margin: 0 auto; aspect-ratio: 3 / 1.15; border: 6px solid #20242a; box-shadow: 0 8px 18px rgba(0,0,0,0.35); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px 14px; text-align: center; overflow: hidden; }
+.bb-live-board::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(115deg, rgba(255,255,255,0.10) 0 10px, transparent 10px 24px); pointer-events: none; }
+.bb-live-board b { font: 800 clamp(1.05rem, 5.2vw, 1.6rem)/1.15 var(--display); text-transform: uppercase; overflow-wrap: anywhere; }
+.bb-live-sub { font: 600 clamp(0.85rem, 4vw, 1.05rem) var(--display); opacity: 0.92; overflow-wrap: anywhere; }
+.bb-live-ad { position: absolute; top: 6px; right: 6px; background: rgba(16,21,35,0.85); color: #ffd23f; font: 800 0.62rem var(--display); letter-spacing: 0.08em; padding: 2px 6px; border-radius: 4px; z-index: 1; }
+.bb-live-legs { display: flex; justify-content: space-around; max-width: 380px; margin: 0 auto; }
+.bb-live-legs i { width: 8px; height: 22px; background: #3b3f45; display: block; }
+.bb-live-street { text-align: center; color: #eef2f8; font-size: 0.78rem; font-weight: 600; text-shadow: 0 1px 3px rgba(0,0,0,0.5); padding-top: 4px; }
+.bb-live-caption { margin: 0; }
+
+/* Shareable starting-roll life card (Me app) */
+.life-card-share { display: flex; flex-direction: column; gap: 10px; margin-bottom: 6px; }
+.life-card-preview { background: linear-gradient(135deg, #101523, #1d2a4a); border: 1px solid var(--line); border-top: 5px solid #ffd23f; border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 7px; }
+.life-card-preview p { margin: 0; font-size: 0.9rem; line-height: 1.4; }
+.life-card-head { display: flex; align-items: center; gap: 12px; }
+.life-card-head img { border-radius: 14px; background: #2b3550; flex: none; }
+.life-card-head div { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.life-card-head b { font: 800 clamp(1rem, 5vw, 1.15rem)/1.2 var(--display); overflow-wrap: anywhere; }
+.life-card-head span { color: #cfe3ff; font-size: 0.85rem; }
+.life-card-luck { flex: none; background: rgba(255,210,63,0.16); color: #ffd23f; font-weight: 800; padding: 5px 9px; border-radius: 999px; font-size: 0.82rem; }
+.life-card-hand { margin: 2px 0; padding-left: 18px; font-size: 0.9rem; line-height: 1.5; }

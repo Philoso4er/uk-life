@@ -21,7 +21,7 @@ function Bar({ icon, label, value, wide }: { icon: string; label: string; value:
 
 const moodFace = (m: number) => (m >= 80 ? '😄' : m >= 60 ? '🙂' : m >= 40 ? '😐' : m >= 20 ? '😕' : '😩');
 
-export function Hud({ snap, save, onCancelDelivery, onOpenMe, children }: { snap: Snapshot; save: SaveState; onCancelDelivery: () => void; onOpenMe: () => void; children?: React.ReactNode }) {
+export function Hud({ snap, save, onCancelDelivery, onOpenMe, calm = false, children }: { snap: Snapshot; save: SaveState; onCancelDelivery: () => void; onOpenMe: () => void; /** first minute: money + 3 needs only, the rest fades in with a job */ calm?: boolean; children?: React.ReactNode }) {
   const prevMoney = useRef(snap.money);
   const [delta, setDelta] = useState<{ id: number; amt: number } | null>(null);
   useEffect(() => {
@@ -59,11 +59,12 @@ export function Hud({ snap, save, onCancelDelivery, onOpenMe, children }: { snap
         <button className="hud-row needs" onClick={onOpenMe} aria-label="Your needs and moodlets (opens Me)" data-testid="needs">
           <Bar icon="⚡" label="Energy" value={snap.energy} />
           <Bar icon="🍔" label="Fullness" value={snap.hunger} />
-          <Bar icon="💬" label="Social" value={snap.social} />
-          <Bar icon="🫧" label="Hygiene" value={snap.hygiene} />
-          <Bar icon="🧣" label="Warm & dry" value={snap.warmth} />
+          {calm ? null : <Bar icon="💬" label="Social" value={snap.social} />}
+          {calm ? null : <Bar icon="🫧" label="Hygiene" value={snap.hygiene} />}
+          {calm ? null : <Bar icon="🧣" label="Warm & dry" value={snap.warmth} />}
           <Bar icon={moodFace(snap.mood)} label="Mood" value={snap.mood} wide />
         </button>
+        {calm ? null : (
         <div className="hud-row hud-meta">
           <div className="moodlet-chips" onClick={onOpenMe}>
             {snap.streak > 1 ? (
@@ -90,6 +91,7 @@ export function Hud({ snap, save, onCancelDelivery, onOpenMe, children }: { snap
             )}
           </span>
         </div>
+        )}
       </div>
       {d ? (
         <div className="delivery panel">

@@ -20,37 +20,37 @@ export function guideStepsFor(city: CityDef = ACTIVE_CITY): GuideStep[] {
   {
     goal: 'sausage',
     title: 'Breakfast of champions',
-    text: () => 'Tap Crumbs & Co. (the blue bakery) to walk in, then tap the counter for a sausage roll.',
+    text: () => 'Crumbs & Co. (blue bakery) → counter → sausage roll.',
     place: () => bakery,
   },
   {
     goal: 'job',
     title: 'Get a job',
-    text: () => 'Head into Jobcentre Minus and tap the job board 📋. Shut (nights/weekends)? The kiosk outside works 24/7 — no dead ends here.',
+    text: () => 'Jobcentre Minus → job board 📋. Shut? The kiosk outside works 24/7.',
     place: () => jobcentre,
   },
   {
     goal: 'shift',
     title: 'Clock in',
-    text: (s) => (s.job ? `Go to ${city.jobs[s.job].employer} and start your first shift (staff room / desk inside). Shifts run at any hour — yes, even 11pm. Double-tap to jog.` : 'You’ll need a job first.'),
+    text: (s) => (s.job ? `${city.jobs[s.job].employer} → start your first shift. Any hour works. Double-tap to jog.` : 'You’ll need a job first.'),
     place: (s) => (s.job ? city.jobs[s.job].building : jobcentre),
   },
   {
     goal: 'chat',
     title: 'Say something',
-    text: () => `Open 📱 Natter and post your first thought. ${city.shortName} is listening (and judging, gently).`,
+    text: () => `📱 Natter → post your first thought.`,
     place: () => null,
   },
   {
     goal: 'dm',
     title: 'Make a mate',
-    text: () => 'Tap a local on the street and chat, or slide into Messages 📱. First friend > first rent payment.',
+    text: () => 'Tap a local and chat, or use 📱 Messages.',
     place: () => null,
   },
   {
     goal: 'pint',
     title: 'First evening',
-    text: () => `End day one properly: a pint at ${pubName} (£${city.economy.pint.toFixed(2)} — local prices). Skint? Skip — the guide forgives.`,
+    text: () => `A pint at ${pubName} (£${city.economy.pint.toFixed(2)}). Skint? Skip it.`,
     place: () => pub,
   },
   {
@@ -59,7 +59,7 @@ export function guideStepsFor(city: CityDef = ACTIVE_CITY): GuideStep[] {
     // goal stays in 📱 Goals until you actually buy in.
     goal: 'empire',
     title: 'Build your empire 🏪',
-    text: () => `Long game: own the place. Open 📱 Empire — a market stall in ${city.shortName} is £${businessBuyPrice('stall', city)} and you started with £120, so shifts first, stall next, café/pub after. “For sale” signs at the market, café and pub show the ladder in-world. Skip the guide whenever; this goal waits in 📱 Goals.`,
+    text: () => `📱 Empire: a market stall here is £${businessBuyPrice('stall', city)} (you started on £120). Shifts first, stall next. Skip anytime — it waits in 📱 Goals.`,
     place: () => city.buildings.find((b) => ['market', 'plaza', 'cornershop'].includes(venueOf(b)))?.id ?? pub,
   },
   ];

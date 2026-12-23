@@ -75,3 +75,40 @@ governor elections, stocks/crypto, casino, player businesses, 3D map.
 6. Server-authoritative economy/market + player-to-player business
    footfall — the real multiplayer gap; needs backend design, not a patch.
 7. Per-property furniture/wall customisation; real players entering homes.
+
+## Side-notes pass (2026-12-23, external review screenshots)
+
+Fixed: billboard tap targets padded (~0.8 tile, nearest wins) with a
+hover highlight + "tap to book" tag; pop-up cards queue until you stop
+moving (waiting pill, urgent pass-out bypasses) instead of covering
+Go in / Leave / zoom mid-walk; billboard booking defaults to 1 week
+(£25, was 2 weeks/£50 sticker shock); live in-world preview of the
+buyer's ad in the booking dialog, updating as they type; calmer first
+minute (money + 3 needs, no badges/chips until you have a job, shorter
+guide copy, toasts capped at 2 and moved off the zoom column);
+first-10-minutes job → cash → rent checklist in the guide; shareable
+starting-roll life card in 📱 Me ("My Boro life", deterministic trait /
+curse / lucky charm / luck score, PNG via Web Share with download +
+copy-text fallbacks).
+
+Noted gaps, honestly still open (in rough value order):
+1. **Cars** — traffic and transport jobs exist, no ownable car. A banger
+   (£800 Corsa-ish → Range Rover-ish) as money sink + faster travel +
+   Natter clout is the obvious grind goal after the stall.
+2. **Relationships/dating** — friendship points, levels, streaks,
+   favours and wishes exist (people.ts); no romance meter, partner
+   progression or dating app. A phone dating/friends app reuses the
+   existing phone UI + humour and is the cheapest big replayability win.
+3. **Visual room** — furniture is a list + score; the home interior
+   doesn't show your pieces arranged. A 2D room view turns the showcase
+   into something people screenshot (pairs with the life card).
+4. **Pets** — pub dogs exist as flavour; no adoptable cat/dog at home
+   (mood boost, small upkeep, crowd-pleaser).
+5. **More quick minigames** — 10 shells + pub quiz/quiz machine/
+   scratchcards/acca/casino exist; repeatable day-5+ games (proper pub
+   quiz rounds, phone game) plus UK curveball events (HMRC letter, rail
+   strike, landlord inspection) keep later days from feeling repetitive.
+6. Account sync/cloud saves and lightweight multiplayer already exist
+   (optional magic-link accounts, presence/rooms/leaderboard); the
+   remaining multiplayer gap is server-authoritative economy (roadmap 6)
+   and real players entering homes (roadmap 7).

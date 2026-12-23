@@ -275,13 +275,7 @@ export function BillboardDialog({ bb, onClose, city = ACTIVE_CITY }: { bb: Billb
   const ad = fakeAdFor(bb, city);
   return (
     <Modal title={bb.name} sub={`Advertising slot · ${city.shortName}`} onClose={onClose} className="billboard-modal">
-      <div className="bb-preview">
-        <div className="bb-board" style={{ background: `linear-gradient(135deg, ${ad.bg[0]}, ${ad.bg[1]})`, color: ad.fg }}>
-          <b>{ad.head}</b>
-          <span>{ad.sub}</span>
-          <span className="small">This slot could be yours · £{BILLBOARD_PRICE_PER_WEEK_GBP}/week launch rate</span>
-        </div>
-      </div>
+      <p className="muted small">Currently showing a house ad (“{ad.head}”). Type below and the live preview shows your ad on this board instead.</p>
       <div className="bb-stats">
         <div>
           <span className="muted small">Price</span>
@@ -294,7 +288,7 @@ export function BillboardDialog({ bb, onClose, city = ACTIVE_CITY }: { bb: Billb
       </div>
       <p>{bb.blurb}</p>
       <p className="muted small">Real businesses can book this in-game billboard — or several at once: every player walking past sees your brand, labelled as advertising. Enquire, reserve for 48 hours, then check out securely with Stripe when payments are live.</p>
-      <BillboardBooking cityName={city.shortName} slotId={bb.id} slotName={bb.name} slots={city.billboards.map((b) => ({ id: b.id, name: b.name }))} />
+      <BillboardBooking cityName={city.shortName} slotId={bb.id} slotName={bb.name} slots={city.billboards.map((b) => ({ id: b.id, name: b.name }))} previewBg={ad.bg} previewFg={ad.fg} />
     </Modal>
   );
 }

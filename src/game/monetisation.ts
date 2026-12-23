@@ -174,6 +174,17 @@ export const gbp = (n: number) => `£${n.toFixed(2)}`;
 /** Fixed launch rate for every billboard slot, every city. */
 export const BILLBOARD_PRICE_PER_WEEK_GBP = 25;
 export const BILLBOARD_WEEKS = [1, 2, 4] as const;
+/** Booking dialog opens on 1 week (£25) — a 2-week default read as a £50
+ *  sticker shock before the buyer had chosen anything. */
+export const DEFAULT_BILLBOARD_WEEKS = 1;
+
+/** What the buyer's ad will look like on the board, updated live as they
+ *  type. Falls back to honest placeholder copy, never invented claims. */
+export function billboardPreviewCopy(business: string, headline: string): { head: string; sub: string } {
+  const head = headline.trim().toUpperCase().slice(0, 42) || 'YOUR HEADLINE HERE';
+  const sub = business.trim().slice(0, 60) || 'Your business name';
+  return { head, sub };
+}
 /** Sanity cap for one booking (7 slots x 7 cities today). Stripe quantity
  *  on the £25 link = billboards x weeks, so max quantity is 49 x 4 = 196. */
 export const BILLBOARD_MAX_BILLBOARDS = 49;

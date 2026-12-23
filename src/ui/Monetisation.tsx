@@ -1,9 +1,9 @@
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { accountSync } from '../net/sync';
 import {
-  BILLBOARD_PRICE_PER_WEEK_GBP, BILLBOARD_WEEKS, CUSTOM_TOPUP_MAX_GBP, CUSTOM_TOPUP_MIN_GBP,
+  BILLBOARD_PRICE_PER_WEEK_GBP, BILLBOARD_WEEKS, DEFAULT_BILLBOARD_WEEKS, CUSTOM_TOPUP_MAX_GBP, CUSTOM_TOPUP_MIN_GBP,
   TOPUP_GAME_MONEY_PER_GBP, TOPUP_MAX_GBP, TOPUP_PACKS,
-  billboardQuote, billboardReservationItem, billboardTotal, checkoutLive, checkoutUrl, customTopupQuote, gbp,
+  billboardPreviewCopy, billboardQuote, billboardReservationItem, billboardTotal, checkoutLive, checkoutUrl, customTopupQuote, gbp,
   loadReservations, makeReservation, monetisationConfig, saveReservation,
   topupLive, validateEnquiry, type Reservation,
 } from '../game/monetisation';
@@ -56,10 +56,40 @@ export function CheckoutTail({ reservation, link, liveLabel, note }: { reservati
 // ---------------------------------------------------------- billboard flow
 export interface BillboardSlotOption { id: string; name: string }
 
-export function BillboardBooking({ cityName, slotId, slotName, slots }: {
+/** Live preview of the buyer's ad as it will read on the board in-world:
+ *  same frame, stripes and AD label, updating as they type/pick slots. */
+export function BillboardPreview({ business, headline, slotName, cityName, weeks, count, bg, fg }: {
+  business: string; headline: string; slotName: string; cityName: string;
+  weeks: number; count: number; bg?: [string, string]; fg?: string;
+}) {
+  const copy = billboardPreviewCopy(business, headline);
+  const [c0, c1] = bg ?? ['#26498c', '#1b3568'];
+  return (
+    <div className="bb-live-preview" aria-label="Live preview of your billboard">
+      <div className="bb-live-scene" aria-hidden>
+        <div className="bb-live-board" style={{ background: `linear-gradient(135deg, ${c0}, ${c1})`, color: fg ?? '#ffd23f' }}>
+          <span className="bb-live-ad">AD</span>
+          <b>{copy.head}</b>
+          <span className="bb-live-sub">{copy.sub}</span>
+        </div>
+        <div className="bb-live-legs"><i /><i /></div>
+        <div className="bb-live-street">🚶 🐕 &nbsp;·&nbsp; players walking past see this</div>
+      </div>
+      <p className="muted small bb-live-caption">
+        Live preview — {slotName}, {cityName}
+        {count > 1 ? ` + ${count - 1} more board${count > 2 ? 's' : ''}` : ''} · {weeks} week{weeks > 1 ? 's' : ''} · labelled as advertising in-world. Final creative is checked before it goes live.
+      </p>
+    </div>
+  );
+}
+
+export function BillboardBooking({ cityName, slotId, slotName, slots, previewBg, previewFg }: {
   cityName: string; slotId: string; slotName: string;
   /** Every slot in this city, so one booking can rent several billboards. */
   slots?: BillboardSlotOption[];
+  /** Colours of the board you tapped, so the live preview matches in-world. */
+  previewBg?: [string, string];
+  previewFg?: string;
 }) {
   const cfg = useMemo(() => monetisationConfig(), []);
   const allSlots = useMemo<BillboardSlotOption[]>(() => {
@@ -70,7 +100,7 @@ export function BillboardBooking({ cityName, slotId, slotName, slots }: {
   const [business, setBusiness] = useState('');
   const [email, setEmail] = useState('');
   const [headline, setHeadline] = useState('');
-  const [weeks, setWeeks] = useState<number>(2);
+  const [weeks, setWeeks] = useState<number>(DEFAULT_BILLBOARD_WEEKS);
   const [selected, setSelected] = useState<string[]>([slotId]);
   const [errors, setErrors] = useState<string[]>([]);
   const [reservation, setReservation] = useState<Reservation | null>(null);
@@ -101,6 +131,7 @@ export function BillboardBooking({ cityName, slotId, slotName, slots }: {
   if (step === 'reserve' && reservation)
     return (
       <div>
+        <BillboardPreview business={business} headline={headline} slotName={slotName} cityName={cityName} weeks={weeks} count={Math.max(selected.length, 1)} bg={previewBg} fg={previewFg} />
         <p>Reserved for <b>{business.trim()}</b>: {reservation.label}. Creative is checked before it goes live and labelled as advertising in-world.</p>
         <CheckoutTail
           reservation={reservation}
@@ -129,6 +160,7 @@ export function BillboardBooking({ cityName, slotId, slotName, slots }: {
         <span>Headline on the board (42 characters)</span>
         <input value={headline} onChange={(e) => setHeadline(e.target.value)} maxLength={42} placeholder="e.g. HOT SAUSAGE ROLLS THIS WAY" />
       </label>
+      <BillboardPreview business={business} headline={headline} slotName={slotName} cityName={cityName} weeks={weeks} count={Math.max(selected.length, 1)} bg={previewBg} fg={previewFg} />
       <p className="muted small">Fixed launch rate: <b>{gbp(BILLBOARD_PRICE_PER_WEEK_GBP)}/week per billboard</b>, every slot, every city. Rent as many as you like — total is billboards × weeks × {gbp(BILLBOARD_PRICE_PER_WEEK_GBP)}.</p>
       <div className="field">
         <span>Which billboards in {cityName}? ({selected.length} selected)</span>

@@ -15,6 +15,7 @@ import type { SaveState } from '../game/types';
 import { audioSettings, sfx } from '../game/audio';
 import { MAX_DM, MAX_POST } from '../net/filter';
 import { avatarUrl } from './avatarUrl';
+import { LifeCard } from './LifeCard';
 import { IdentityEditor } from './Identity';
 import { AccountPanel } from './Account';
 import { levelOf, wishesFor } from '../game/people';
@@ -116,7 +117,7 @@ export function Phone({
           ) : app === 'goals' ? (
             <Goals snap={snap} save={engine.save} />
           ) : app === 'me' ? (
-            <Me engine={engine} save={engine.save} snap={snap} />
+            <Me engine={engine} save={engine.save} snap={snap} toast={toast} />
           ) : app === 'shop' ? (
             <Shop engine={engine} onEvents={onEvents} toast={toast} />
           ) : app === 'stuff' ? (
@@ -960,7 +961,7 @@ function Goals({ snap, save }: { snap: Snapshot; save: SaveState }) {
   );
 }
 
-function Me({ engine, save, snap }: { engine: Engine; save: SaveState; snap: Snapshot }) {
+function Me({ engine, save, snap, toast }: { engine: Engine; save: SaveState; snap: Snapshot; toast: (t: string, tone?: 'good' | 'bad' | 'info') => void }) {
   const val: Record<string, number> = { energy: snap.energy, hunger: snap.hunger, social: snap.social, hygiene: snap.hygiene, warmth: snap.warmth };
   return (
     <div className="app-pad">
@@ -978,6 +979,8 @@ function Me({ engine, save, snap }: { engine: Engine; save: SaveState; snap: Sna
           <b>{Math.round(snap.mood)}</b>
         </div>
       </div>
+      <div className="section-label">🎲 Your starting roll</div>
+      <LifeCard save={save} city={engine.city} toast={toast} />
       <div className="section-label">You</div>
       <IdentityEditor engine={engine} />
       <div className="section-label">How you’re feeling</div>
