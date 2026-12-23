@@ -506,6 +506,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
   const rent = (h: HomeId) =>
     run((out) => {
       const home = city.homes[h];
+      if (s.ownsHome) return toast('You own your place — sell it first, no vanishing equity.', 'bad');
       if (s.money < home.rent * 2) return;
       s.money = Math.round((s.money - home.rent * 2) * 100) / 100;
       s.home = h;
@@ -521,6 +522,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
     });
   const backToSofa = () =>
     run((out) => {
+      if (s.ownsHome) return toast('You own your place — sell it at Fleecems first.', 'bad');
       s.home = 'sofa';
       s.ownsHome = false;
       s.mortgageBalance = 0;

@@ -207,7 +207,7 @@ export const mortgageQuote = (home: HomeId, city: CityDef) => {
  * billing drops the rent (council tax + any mortgage payment remain).
  */
 export function buyHome(s: SaveState, home: Exclude<HomeId, 'sofa'>, city: CityDef, mortgage: boolean, out: GameEvent[]): string | null {
-  if (s.home === home && s.ownsHome && s.mortgageBalance <= 0) return 'You already own this place outright.';
+  if (s.ownsHome) return s.home === home ? 'You already own this place. Sell it first if you want to move.' : 'You already own a place here. Sell it first — no losing your equity by accident.';
   const q = mortgageQuote(home, city);
   const upfront = mortgage ? q.deposit : q.price;
   if (s.money < upfront) return mortgage ? `Deposit is ${money(q.deposit)} (20% of ${money(q.price)}). The bank says “computer says no”.` : `That’s ${money(q.price)} outright in ${city.shortName}. Card declined.`;
@@ -225,8 +225,8 @@ export function buyHome(s: SaveState, home: Exclude<HomeId, 'sofa'>, city: CityD
     type: 'phone',
     from: 'Fleecems Mortgages-ish',
     text: mortgage
-      ? `🏠 You own ${city.homes[home].name}, ${city.shortName}! Deposit ${money(q.deposit)} paid, mortgage ${money(q.weekly)}/week (${money(q.balance)} to go). No more rent — council tax and the meter remain, because Britain.`
-      : `🏠 You own ${city.homes[home].name}, ${city.shortName}, OUTRIGHT for ${money(q.price)}. No rent, no mortgage. Just council tax, the meter, and telling everyone at parties.`,
+      ? `🏠 You own ${city.homes[home].name}, ${city.shortName}! Deposit ${money(q.deposit)} paid, mortgage ${money(q.weekly)}/week (${money(q.balance)} to go). No more rent — council tax and the meter remain, because Britain. Furnish it in 📱 → My Stuff → Home showcase, then host an open house at home.`
+      : `🏠 You own ${city.homes[home].name}, ${city.shortName}, OUTRIGHT for ${money(q.price)}. No rent, no mortgage. Just council tax, the meter, and telling everyone at parties. Furnish it in 📱 → My Stuff → Home showcase.`,
     tone: 'good',
   });
   return null;
@@ -238,6 +238,7 @@ export function sellHome(s: SaveState, city: CityDef, out: GameEvent[]): string 
   const price = homePrice(s.home, city);
   const gross = Math.round(price * 0.75);
   const net = gross - s.mortgageBalance;
+  if (net < 0 && s.money < -net) return `Negative equity: selling leaves ${money(-net)} of mortgage to cover and you haven't got it. Pay the mortgage down first.`;
   const name = city.homes[s.home].name;
   earn(s, net);
   s.home = 'sofa';
@@ -246,7 +247,7 @@ export function sellHome(s: SaveState, city: CityDef, out: GameEvent[]): string 
   s.arrears = 0;
   s.mortgageBalance = 0;
   s.mortgageWeekly = 0;
-  out.push({ type: 'phone', from: 'Fleecems Lettings', text: `${name} sold for ${money(gross)}${net < gross ? `, mortgage cleared, ${money(net)} in your account` : ''}. Back to ${city.homes.sofa.landlord}’s sofa. The cat has kept your spot warm.`, tone: 'info', quiet: true });
+  out.push({ type: 'phone', from: 'Fleecems Lettings', text: `${name} sold for ${money(gross)}${net < 0 ? `, mortgage cleared, ${money(-net)} shortfall paid from your account` : net < gross ? `, mortgage cleared, ${money(net)} in your account` : ''}. Back to ${city.homes.sofa.landlord}’s sofa. The cat has kept your spot warm.`, tone: 'info', quiet: true });
   return null;
 }
 

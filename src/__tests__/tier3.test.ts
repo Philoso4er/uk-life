@@ -165,6 +165,32 @@ describe('buy your own home', () => {
     expect(t.home).toBe('flatshare'); // owned outright: arrears sting, no eviction
   });
 
+  it('cannot buy again while owning (no double-charge / lost equity)', () => {
+    const s = fresh();
+    s.money = 50000;
+    expect(buyHome(s, 'studio', PECKWELL, true, out)).toBeNull();
+    const moneyAfter = s.money;
+    const bal = s.mortgageBalance;
+    expect(buyHome(s, 'studio', PECKWELL, true, out)).toMatch(/already own/);
+    expect(buyHome(s, 'onebed', PECKWELL, false, out)).toMatch(/Sell it first/);
+    expect(s.money).toBe(moneyAfter);
+    expect(s.mortgageBalance).toBe(bal);
+    expect(s.home).toBe('studio');
+  });
+
+  it('selling in negative equity needs the shortfall in cash', () => {
+    const s = fresh();
+    s.money = 10000;
+    buyHome(s, 'studio', PECKWELL, true, out); // deposit paid, balance > 75% resale
+    s.money = 0;
+    expect(sellHome(s, PECKWELL, out)).toMatch(/Negative equity/);
+    expect(s.ownsHome).toBe(true);
+    s.money = 5000;
+    expect(sellHome(s, PECKWELL, out)).toBeNull();
+    expect(s.ownsHome).toBe(false);
+    expect(s.money).toBeLessThan(5000); // shortfall paid
+  });
+
   it('mortgage survives travel and migration', () => {
     const s = fresh();
     s.money = 10000;

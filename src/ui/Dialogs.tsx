@@ -102,7 +102,7 @@ export function HomesList({ save, onRent, onBuy, onSell, onSofa, city = ACTIVE_C
                   {owned && save.mortgageBalance > 0 ? <span className="fx lock">Mortgage left: {money(save.mortgageBalance)} ({money(save.mortgageWeekly)}/wk)</span> : null}
                   {owned && save.mortgageBalance <= 0 ? <span className="fx up">Owned outright. No rent, no mortgage.</span> : null}
                 </div>
-                {onBuy && !owned ? (
+                {onBuy && !owned && !save.ownsHome ? (
                   <div className="item-fx">
                     <button className="btn btn-ghost" disabled={save.money < q.deposit} onClick={() => onBuy(id, true)}>
                       Buy · {money(q.deposit)} deposit
@@ -113,8 +113,8 @@ export function HomesList({ save, onRent, onBuy, onSell, onSofa, city = ACTIVE_C
                   </div>
                 ) : null}
               </div>
-              <button className="btn btn-primary" disabled={current || save.money < upfront} onClick={() => onRent(id)}>
-                {owned ? 'Your place' : current ? 'Renting here' : `Move in · ${money(upfront)}`}
+              <button className="btn btn-primary" disabled={current || save.ownsHome || save.money < upfront} onClick={() => onRent(id)}>
+                {owned ? 'Your place' : save.ownsHome ? 'Sell yours first' : current ? 'Renting here' : `Move in · ${money(upfront)}`}
               </button>
             </li>
           );
@@ -122,14 +122,14 @@ export function HomesList({ save, onRent, onBuy, onSell, onSofa, city = ACTIVE_C
       </ul>
       {save.ownsHome && onSell ? (
         <button className="btn btn-ghost" onClick={onSell}>
-          Sell your place (back to {city.homes.sofa.landlord}’s sofa)
+          Sell your place · about {money(Math.round(homePrice(save.home, city) * 0.75) - save.mortgageBalance)} after mortgage
         </button>
       ) : save.home !== 'sofa' ? (
         <button className="btn btn-ghost" onClick={onSofa}>
           Hand in notice & go back to {city.homes.sofa.landlord}’s sofa
         </button>
       ) : null}
-      <p className="muted small">Rent move-in = first week + deposit (gone forever). Buying kills the rent: council tax and the meter remain, plus the mortgage if you took one (three missed payments and the bank repossesses). Everything leaves your account every real Monday at 09:00.</p>
+      <p className="muted small">Rent move-in = first week + deposit (gone forever). Buying kills the rent: council tax and the meter remain, plus the mortgage if you took one (three missed payments and the bank repossesses). Everything leaves your account every real Monday at 09:00. Own a place? Furnish/customise it in 📱 → My Stuff → Home showcase; host an open house at home.</p>
     </>
   );
 }
