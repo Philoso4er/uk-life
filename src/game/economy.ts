@@ -54,8 +54,12 @@ export function shiftAvailability(s: SaveState, t = now()): { ok: boolean; reaso
 }
 
 export function shiftPay(job: Job, score: number, mult = 1) {
-  // score 0..1 -> between 50% and 130% of base pay, then level and mood multipliers
-  return Math.round(job.pay * (0.5 + 0.8 * Math.max(0, Math.min(1, score))) * mult * 100) / 100;
+  // score 0..1 -> between 40% and 82% of base pay, then level and mood
+  // multipliers. Playtest: a perfect 35s barista shift paid ~£77 against
+  // £165/wk rent (two shifts = rent, too generous). Now a perfect starter
+  // shift lands ~£40-46 in Peckwell; promotions (levelPay up to x2.35)
+  // are where the real money is, so early game stays brisk, not grindy.
+  return Math.round(job.pay * (0.4 + 0.42 * Math.max(0, Math.min(1, score))) * mult * 100) / 100;
 }
 
 // ------------------------------------------------------------------ goals
@@ -67,7 +71,7 @@ export function goalsFor(city: CityDef = ACTIVE_CITY): { id: GoalId; label: stri
   return [
     { id: 'job', label: 'Get a job at Jobcentre Minus' },
     { id: 'shift', label: 'Finish your first shift' },
-    { id: 'sausage', label: 'Eat a sausage roll from Crumbs & Co.' },
+    { id: 'sausage', label: 'Eat something from Crumbs & Co.' },
     ...(city.buildings.some((b) => venueOf(b) === 'takeaway') ? [{ id: 'parmo' as GoalId, label: 'Eat a parmo (garlic sauce mandatory)' }] : []),
     ...(city.buildings.some((b) => venueOf(b) === 'chippy') ? [{ id: 'parmo' as GoalId, label: 'Eat fish and chips (salt and vinegar mandatory)' }] : []),
     ...(city.buildings.some((b) => venueOf(b) === 'kebab') ? [{ id: 'parmo' as GoalId, label: 'Eat a rice and three (Curry Mile-ish)' }] : []),

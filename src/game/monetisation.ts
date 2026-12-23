@@ -251,7 +251,13 @@ export interface Reservation {
   totalGbp: number;
   createdAt: number;
   expiresAt: number;
-  status: 'reserved' | 'checkout-opened' | 'pending-verification' | 'claimed' | 'pending-review' | 'revoked';
+  status: 'reserved' | 'checkout-opened' | 'pending-verification' | 'claimed' | 'pending-review' | 'revoked' | 'expired';
+  /** First time the server answered "pending" (no entitlement row). An
+   *  abandoned checkout is expired once pending has been observed across
+   *  PENDING_EXPIRY_MS — Stripe's webhook retries for ~3 days, so a paid
+   *  checkout will have landed long before then. */
+  firstPendingAt?: number;
+  pendingChecks?: number;
   /** Per-reservation secret sent only to /api/entitlements when claiming.
    *  The server binds the fulfilled entitlement to it, so retrying a claim
    *  whose response was lost returns the same receipt — and nobody else
@@ -302,6 +308,24 @@ export function makeReservation(kind: Reservation['kind'], item: string, label: 
 
 export const reservationLive = (r: Reservation, now = Date.now()) => r.expiresAt > now;
 
+/** How long observed-pending may run before a checkout counts abandoned. */
+export const PENDING_EXPIRY_MS = 72 * 60 * 60 * 1000;
+
+/** Abandoned checkouts must not pile up as forever-pending rows/polls:
+ *  - 'reserved' with a claim token = minted by the current flow but the
+ *    Stripe link was never opened, so it cannot have been paid; the 48h
+ *    hold lapsing abandons it. (Legacy no-token reservations keep the
+ *    30-day claim window: they may have paid before tokens existed.)
+ *  - checkout opened but the server has said "pending" across 72h of
+ *    checks: no payment landed, stop polling. Age alone never expires
+ *    one — a buyer returning after a month must still claim a paid row
+ *    on first poll. */
+export const reservationAbandoned = (r: Reservation, now = Date.now()) =>
+  r.status === 'expired' ||
+  (r.status === 'reserved' && !!r.claimToken && now >= r.expiresAt) ||
+  ((r.status === 'checkout-opened' || r.status === 'pending-verification') &&
+    !!r.firstPendingAt && now - r.firstPendingAt >= PENDING_EXPIRY_MS);
+
 /** Payment may exist and not yet claimed/closed. Includes plain 'reserved':
  *  reservations minted before the claim flow shipped (or by a service-worker
  *  cached older bundle) never got marked checkout-opened, yet the buyer may
@@ -311,6 +335,7 @@ export const reservationLive = (r: Reservation, now = Date.now()) => r.expiresAt
 export const reservationClaimable = (r: Reservation, now = Date.now()) =>
   (r.status === 'reserved' || r.status === 'checkout-opened' ||
     r.status === 'pending-verification' || r.status === 'pending-review') &&
+  !reservationAbandoned(r, now) &&
   now - r.createdAt < CLAIM_WINDOW_MS;
 
 function readStore(): Reservation[] {
@@ -323,10 +348,19 @@ function readStore(): Reservation[] {
   }
 }
 
+const keepReservation = (x: Reservation, now: number) =>
+  !reservationAbandoned(x, now) &&
+  (reservationLive(x, now) || reservationClaimable(x, now) ||
+    (x.status === 'claimed' && now - x.createdAt < CLAIM_WINDOW_MS));
+
 export function saveReservation(r: Reservation): Reservation[] {
   const now = Date.now();
-  const keep = (x: Reservation) => reservationLive(x, now) || reservationClaimable(x, now) || x.status === 'claimed';
-  const all = [...readStore().filter((x) => x.reference !== r.reference && keep(x)), r].slice(-20);
+  const all = [...readStore().filter((x) =>
+    x.reference !== r.reference && keepReservation(x, now) &&
+    // Re-reserving the same thing supersedes the never-opened earlier
+    // attempt instead of stacking pending rows for every tap.
+    !(r.status === 'reserved' && x.status === 'reserved' && x.kind === r.kind && x.item === r.item),
+  ), r].slice(-20);
   try {
     localStorage.setItem(STORE_KEY, JSON.stringify(all));
   } catch {
@@ -344,7 +378,14 @@ export function loadReservations(now = Date.now()): Reservation[] {
  *  save's flags (e.g. a cloud download replaced the credited save): the
  *  same-token claim replays the receipt and re-applies it exactly once. */
 export function loadClaimableReservations(now = Date.now(), appliedFlags: Record<string, unknown> = {}): Reservation[] {
-  return readStore()
+  const stored = readStore();
+  const kept = stored.filter((x) => keepReservation(x, now) ||
+    (x.status === 'claimed' && now - x.createdAt < CLAIM_WINDOW_MS &&
+      (x.claimedEntitlementIds || []).some((id) => !appliedFlags[`entitlement:${id}`])));
+  if (kept.length !== stored.length) {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(kept)); } catch { /* private mode */ }
+  }
+  return kept
     .filter((r) =>
       reservationClaimable(r, now) ||
       (r.status === 'claimed' && now - r.createdAt < CLAIM_WINDOW_MS &&

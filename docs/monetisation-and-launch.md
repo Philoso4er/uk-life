@@ -1,7 +1,7 @@
 # Monetisation + public-push prep
 
-Status: **UI and flows are built; real payments are deliberately NOT live.**
-No keys are in the repo. With no env vars set, billboard enquiry → 48h local
+Status: **live Stripe Payment Links verified in production (no test-mode banner).**
+No keys are in the repo. With no env vars set (e.g. local dev), billboard enquiry → 48h local
 reservation and top-up pack selection both work and clearly say checkout
 isn't live yet / nothing charged / nothing credited.
 

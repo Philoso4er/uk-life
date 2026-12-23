@@ -291,7 +291,7 @@ export function BillboardDialog({ bb, onClose, city = ACTIVE_CITY }: { bb: Billb
         </div>
       </div>
       <p>{bb.blurb}</p>
-      <p className="muted small">Real businesses can book this in-game billboard — or several at once: every player walking past sees your brand, labelled as advertising. Enquire, reserve for 48 hours, then check out securely with Stripe when payments are live.</p>
+      <p className="muted small">Real businesses can book this in-game billboard — or several at once: every player walking past sees your brand, labelled as advertising. Enquire, reserve for 48 hours, then check out securely with Stripe.</p>
       <BillboardBooking cityName={city.shortName} slotId={bb.id} slotName={bb.name} slots={city.billboards.map((b) => ({ id: b.id, name: b.name }))} previewBg={ad.bg} previewFg={ad.fg} />
     </Modal>
   );

@@ -6,7 +6,7 @@
 // polling retries, StrictMode double-effects and lost responses can never
 // credit twice.
 import {
-  ensureClaimToken, loadClaimableReservations, saveReservation,
+  ensureClaimToken, loadClaimableReservations, reservationAbandoned, saveReservation,
   type Reservation,
 } from './monetisation';
 import type { SaveState } from './types';
@@ -25,7 +25,7 @@ export type ClaimOutcome =
   | { state: 'credited'; reservation: Reservation; receipt: ClaimReceipt; gameMoney: number }
   | { state: 'billboard-activated'; reservation: Reservation; receipt: ClaimReceipt }
   | { state: 'already-applied'; reservation: Reservation; receipt: ClaimReceipt }
-  | { state: 'pending' | 'pending_review' | 'revoked' | 'already_claimed'; reservation: Reservation }
+  | { state: 'pending' | 'pending_review' | 'revoked' | 'already_claimed' | 'expired'; reservation: Reservation }
   | { state: 'error'; reservation: Reservation; detail?: string };
 
 type FetchFn = typeof fetch;
@@ -132,7 +132,24 @@ async function claimOne(r0: Reservation, save: SaveState, fetchFn: FetchFn): Pro
     saveReservation(closed);
     return { state: 'already_claimed', reservation: closed };
   }
-  if (body?.state === 'pending') return { state: 'pending', reservation: r };
+  if (body?.state === 'pending') {
+    // No entitlement row. Track observed-pending so an abandoned checkout
+    // expires (72h of pending checks) instead of polling for 30 days;
+    // a paid checkout's webhook lands well inside that window.
+    const now = Date.now();
+    const seen: Reservation = {
+      ...r,
+      firstPendingAt: r.firstPendingAt ?? now,
+      pendingChecks: (r.pendingChecks ?? 0) + 1,
+    };
+    if (reservationAbandoned(seen, now)) {
+      const expired: Reservation = { ...seen, status: 'expired' };
+      saveReservation(expired);
+      return { state: 'expired', reservation: expired };
+    }
+    saveReservation(seen);
+    return { state: 'pending', reservation: seen };
+  }
   // 503 'claim store not configured / not migrated' etc.: surface the
   // server's reason so the UI can tell "server not switched on yet"
   // apart from "waiting for Stripe's webhook".

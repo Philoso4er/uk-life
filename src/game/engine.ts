@@ -151,6 +151,18 @@ export function approachSpeed(cur: number, target: number, dt: number): number {
 }
 export const clampZoomFactor = (f: number) => Math.max(0.65, Math.min(1.7, f));
 
+/** Does tapping this building mean "go in", or just "walk over there"?
+ *  Playtest: zoomed out, tapping to walk past a building clipped the
+ *  whole building tile and auto-entered (worse with an NPC on the door).
+ *  Zoomed out, only a tap on/near the door itself auto-enters; a tap on
+ *  the building body walks to the door front and leaves the "Go in"
+ *  button to confirm. Normal zoom keeps tap-building-to-enter. Pure. */
+export function buildingTapEnters(b: Building, wx: number, wy: number, zoomFactor: number): boolean {
+  if (b.kind === 'spot' || zoomFactor >= 0.85) return true;
+  const f = doorFrontOf(b);
+  return Math.abs(wx - f.x) <= 1.4 && Math.abs(wy - f.y) <= 2.2;
+}
+
 export class Engine {
   save: SaveState;
   /** the city this engine instance is simulating; intercity travel remounts Game with the destination city */
@@ -975,7 +987,14 @@ export class Engine {
     const b = this.city.buildings.find((b) => tx >= b.x && tx < b.x + b.w && ty >= b.y && ty < b.y + b.h) ?? this.city.spots.find((sp) => Math.hypot(sp.x - w.x, sp.y - 0.6 - w.y) < 0.9);
     if (b) {
       const f = doorFrontOf(b);
-      this.walkTo(f.x, f.y, b.id);
+      if (buildingTapEnters(b, w.x, w.y, this.zoomFactor)) {
+        this.walkTo(f.x, f.y, b.id);
+      } else {
+        // Zoomed-out body tap: walk to the door, don't auto-enter.
+        this.walkTo(f.x, f.y);
+        this.bubble = { text: `Tap “Go in” at ${b.name.split(' · ')[0]} when you arrive 🚪`, until: this.t + 2.6 };
+        this.dirty = true;
+      }
       this.tap = { x: f.x, y: f.y, t: this.t };
       return;
     }

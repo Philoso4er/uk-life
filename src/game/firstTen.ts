@@ -2,6 +2,8 @@
 // of the full goal list, needs, badges and guide all shouting at once.
 // Progress-based (not clock-based) so a slow reader is never "behind".
 import type { CityDef } from './city';
+import { jobcentreShutAt } from './guide';
+import { london, type LondonTime } from './time';
 import type { SaveState } from './types';
 
 export interface FirstTenStep {
@@ -18,7 +20,7 @@ export interface FirstTen {
   complete: boolean;
 }
 
-export function firstTen(s: SaveState, city: CityDef): FirstTen {
+export function firstTen(s: SaveState, city: CityDef, t: LondonTime = london()): FirstTen {
   const hasJob = !!s.job || !!s.goals.job;
   const hasCash = s.shifts > 0 || !!s.goals.shift || s.stats.earned > 0;
   const sortedRent = s.home !== 'sofa' || s.ownsHome || !!s.goals.rent;
@@ -29,7 +31,9 @@ export function firstTen(s: SaveState, city: CityDef): FirstTen {
   ];
   const flatshare = city.homes.flatshare;
   const next = !hasJob
-    ? 'Jobcentre Minus → tap the job board. Any job counts.'
+    ? jobcentreShutAt(t)
+      ? 'Jobcentre’s shut — use the kiosk outside (24/7), pick any job, clock in tonight.'
+      : 'Jobcentre Minus → tap the job board. Any job counts.'
     : !hasCash
       ? `Clock in at ${s.job ? city.jobs[s.job].employer : 'work'} — first shift, first pay.`
       : !sortedRent

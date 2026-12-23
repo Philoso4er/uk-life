@@ -1,5 +1,12 @@
 // First-session guide: walks a brand-new player through the first three goals, then gets out of the way.
 import { venueOf, type CityDef } from './city';
+import { london, type LondonTime } from './time';
+
+/** Jobcentre Minus shutters: Mon-Fri 9-5. Outside that the kiosk route is
+ *  the onboarding path, so the guide must say so instead of pointing a
+ *  3am new player at a shut building and hoping. */
+export const jobcentreShutAt = (t: LondonTime = london()) =>
+  t.dayIdx > 4 || t.hh < 9 || t.hh >= 17;
 import { ACTIVE_CITY, cityById } from './cities';
 import { businessBuyPrice } from './tier3';
 import type { GoalId, SaveState } from './types';
@@ -20,13 +27,15 @@ export function guideStepsFor(city: CityDef = ACTIVE_CITY): GuideStep[] {
   {
     goal: 'sausage',
     title: 'Breakfast of champions',
-    text: () => 'Crumbs & Co. (blue bakery) → counter → sausage roll.',
+    text: () => 'Crumbs & Co. (blue bakery) → counter → any bite counts.',
     place: () => bakery,
   },
   {
     goal: 'job',
     title: 'Get a job',
-    text: () => 'Jobcentre Minus → job board 📋. Shut? The kiosk outside works 24/7.',
+    text: () => jobcentreShutAt()
+      ? 'Jobcentre’s shut — the kiosk outside works 24/7. Tap it, pick a job, clock in any hour. No waiting for morning.'
+      : 'Jobcentre Minus → job board 📋. Shut? The kiosk outside works 24/7.',
     place: () => jobcentre,
   },
   {
