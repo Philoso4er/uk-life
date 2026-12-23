@@ -4,6 +4,7 @@ import { gapClear, hitsAnyVehicle, roadAt, type Car } from './traffic';
 import type { Avatar, Facing, Gender } from './types';
 import { T, isSolidIn, type CityDef } from './city';
 import { ACTIVE_CITY } from './cities';
+import type { Gesture, IdleKind } from './npcReact';
 
 export const BOT_NAMES = ['Big Tel', 'Auntie Bev', 'Tomasz', 'Priya', 'Gary & dog', 'Josh (Fleecems)', 'Nan', 'Kev', 'Siobhan', 'Femi', 'Hamza', 'Posh Rupert'];
 /** Each local's gender (and so their pronouns and build). Their look is still seeded by name. */
@@ -87,6 +88,23 @@ export interface Bot {
   inside?: string | null;
   /** building they're walking to */
   goal?: string | null;
+  /** seconds left standing still reacting to the player (engine faces them at you) */
+  pause?: number;
+  /** current gesture animation + engine-time it ends */
+  gesture?: Gesture;
+  gestureUntil?: number;
+  gestureStart?: number;
+  /** engine-time until which they blank you (turned away, keep walking) */
+  avertUntil?: number;
+  /** engine-time until which they tag along behind the player */
+  followUntil?: number;
+  /** engine-time they may next greet the player unprompted */
+  greetAt?: number;
+  /** idle behaviour in progress + engine-time it ends */
+  idleKind?: IdleKind;
+  idleUntil?: number;
+  /** name of a nearby local they're chatting with while idle */
+  chatWith?: string;
 }
 
 /** What a walker needs to know about the street. */
@@ -149,6 +167,13 @@ export const KERB = 0.35;
 
 export function updateBot(b: Bot, dt: number, street: StreetView, city: CityDef = ACTIVE_CITY) {
   const ROADS = city.traffic.roads;
+  if ((b.pause ?? 0) > 0) {
+    // stopped mid-street reacting to the player: don't wander off mid-wave
+    b.pause = Math.max(0, (b.pause ?? 0) - dt);
+    b.moving = false;
+    b.phone = false;
+    return;
+  }
   if (b.wait > 0) {
     b.wait -= dt;
     b.moving = false;

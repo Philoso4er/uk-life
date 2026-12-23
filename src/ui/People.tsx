@@ -188,9 +188,13 @@ export function ProfileCard({
   const [used, setUsed] = useState<Topic[]>([]);
   const [, force] = useState(0);
   useEffect(() => {
-    engine.faceTowards(who);
+    // they stop and face you while the card is open; goodbye wave on close
+    engine.engage(who);
     const i = setInterval(() => force((n) => n + 1), 1000);
-    return () => clearInterval(i);
+    return () => {
+      clearInterval(i);
+      engine.disengage(who);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const rel = peekRel(s, who.key);
@@ -209,8 +213,9 @@ export function ProfileCard({
 
   /** Do it with a local / member of staff. */
   const local = (kind: ActKind, extra: { compliment?: number; place?: string } = {}) => {
-    const r = doAct(s, who, kind, here, extra, city);
-    if (r.reply) engine.emote(who, r.reply);
+    const r = doAct(s, who, kind, here, { ...extra, raining: snap.raining }, city);
+    // play it in the world: you act, they stop/turn/gesture/reply (or blank you)
+    engine.reactTo(who, r);
     if (kind === 'drink' && r.tone === 'good') sfx.till();
     else if (r.tone === 'good') sfx.pop();
     if (kind === 'invite' && r.tone === 'good' && extra.place) engine.inviteLocal(who.name, extra.place);
@@ -225,7 +230,7 @@ export function ProfileCard({
   const player = (kind: ActKind, extra: { compliment?: number; place?: string } = {}) => {
     const why = actBlocked(s, who, kind, here, Date.now(), city);
     if (why) return result(why, 'bad');
-    const err = engine.sendAct(who, kind === 'talk' || kind === 'favour' ? 'nod' : kind, { n: extra.compliment, place: extra.place });
+    const err = engine.sendAct(who, kind === 'talk' || kind === 'favour' || kind === 'joke' ? 'nod' : kind, { n: extra.compliment, place: extra.place });
     if (err) return result(err, 'bad');
     const out: GameEvent[] = [];
     const first = shortName(who.name);
@@ -240,9 +245,12 @@ export function ProfileCard({
       text = `You followed ${who.name} on Natter.`;
     } else if (kind === 'invite') text = `Invite sent: ${placeName(extra.place, city)}. Fingers crossed.`;
     else if (kind === 'compliment') text = `You told ${first}: “${COMPLIMENTS[extra.compliment ?? 0]}”`;
+    else if (kind === 'joke') text = `You tell ${first} a joke. They’ll get a ping.`;
     else text = `You wave at ${first}. 👋`;
     s.social = Math.min(100, s.social + ACTS[kind].social);
-    engine.say(kind === 'wave' ? '👋' : kind === 'drink' ? '🍺 On me!' : kind === 'compliment' ? '💐' : kind === 'invite' ? '📍 Coming?' : '➕');
+    engine.say(kind === 'wave' ? '👋' : kind === 'drink' ? '🍺 On me!' : kind === 'compliment' ? '💐' : kind === 'joke' ? '😂' : kind === 'invite' ? '📍 Coming?' : '➕');
+    if (kind === 'wave') engine.doGesture('wave', 1.8);
+    if (kind === 'joke') engine.doGesture('laugh', 2);
     const up = touchRel(s, who.key, ACTS[kind].pts, kind, out, who.name);
     if (up) out.push({ type: 'toast', text: `You and ${who.name} are now: ${up}`, tone: 'good' });
     sfx.pop();
@@ -266,7 +274,13 @@ export function ProfileCard({
   };
   const topic = (tp: Topic) => {
     const line = talkReply(who, tp, s, ctx, city);
-    engine.emote(who, line);
+    engine.reactTo(who, {
+      text: line,
+      tone: 'good',
+      reply: line,
+      events: [],
+      reaction: { stance: 'engage', gesture: tp === 'gossip' ? 'laugh' : 'nod', line, hold: 4, follow: false, ptsScale: 1 },
+    });
     s.social = Math.min(100, s.social + 2);
     setUsed((u) => [...u, tp]);
     setTalk((x) => [...x, { me: TOPICS.find((q) => q.id === tp)!.label, them: line }]);
@@ -375,6 +389,7 @@ export function ProfileCard({
           </button>
           {btn('wave', isPlayer ? 'Wave' : 'Wave / nod', () => act('wave'))}
           {btn('talk', 'Small talk', startTalk, { hide: isPlayer })}
+          {btn('joke', 'Tell a joke', () => act('joke'))}
           {btn('compliment', 'Compliment', () => setView('compliment'))}
           {btn('drink', d ? `Buy ${d.what} · ${money(d.cost)}` : 'Buy them a drink', () => act('drink'))}
           {btn('follow', (s.follows ?? []).includes(authorOf(who, city).id) ? 'Following ✓' : 'Follow on Natter', () => act('follow'))}

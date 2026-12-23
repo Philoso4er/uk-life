@@ -15,6 +15,9 @@ import { placeOpen } from './actions';
 import { showcaseScore } from './tier3';
 import { handleOf, type Author } from './social';
 import type { GameEvent } from './economy';
+import { JOKES, decideReaction, ignoreText, type Reaction } from './npcReact';
+export { JOKES };
+export type { Reaction };
 
 export type PersonKind = 'npc' | 'staff' | 'player';
 export interface PersonRef {
@@ -111,11 +114,12 @@ export function relOf(s: SaveState, key: string): Rel {
 export const peekRel = (s: SaveState, key: string): Rel | null => s.rel?.[key] ?? null;
 
 // ------------------------------------------------------------------ actions
-export type ActKind = 'wave' | 'compliment' | 'talk' | 'drink' | 'follow' | 'invite' | 'favour';
+export type ActKind = 'wave' | 'compliment' | 'talk' | 'joke' | 'drink' | 'follow' | 'invite' | 'favour';
 export const ACTS: Record<ActKind, { label: string; emoji: string; cd: number; pts: number; social: number }> = {
   wave: { label: 'Wave', emoji: '👋', cd: 20, pts: 1, social: 2 },
   compliment: { label: 'Compliment', emoji: '💐', cd: 120, pts: 3, social: 4 },
   talk: { label: 'Small talk', emoji: '💬', cd: 180, pts: 5, social: 10 },
+  joke: { label: 'Tell a joke', emoji: '😂', cd: 240, pts: 4, social: 8 },
   drink: { label: 'Buy them a drink', emoji: '🍺', cd: 600, pts: 8, social: 8 },
   follow: { label: 'Follow on Natter', emoji: '➕', cd: 0, pts: 2, social: 0 },
   invite: { label: 'Invite to…', emoji: '📍', cd: 900, pts: 3, social: 2 },
@@ -133,8 +137,6 @@ export function drinkHere(place: string | null | undefined, city: CityDef = ACTI
 }
 
 export const COMPLIMENTS = ['Love the trainers.', 'You’ve got great taste in pubs.', 'That jacket’s doing a lot of good work.', 'You always know the bus times. Legend.', 'Your Natter posts are elite.', 'You’ve got a very trustworthy face.'];
-const COMPLIMENT_BACK = ['Stop it. (Don’t stop it.)', 'Oh! Well. Ta very much.', 'You’re only saying that. Say it again.', 'Cheers! You’re not so bad yourself.', 'Ha! Made my day, that.'];
-const WAVE_BACK = ['👋', '👋 Alright?', '👋 Hiya!', '🙂', '*nods*', '👋 You alright?'];
 
 export function cooldownLeft(s: SaveState, key: string, kind: ActKind, nowMs = Date.now()) {
   const r = peekRel(s, key);
@@ -167,6 +169,10 @@ export interface ActResult {
   reply?: string;
   /** level reached, if this pushed them up one */
   levelUp?: string;
+  /** how they physically respond (stop/face/gesture/follow/blank) — engine plays it */
+  reaction?: Reaction;
+  /** what you say/do out loud (bubble over your own head) */
+  playerLine?: string;
   events: GameEvent[];
 }
 
@@ -198,7 +204,7 @@ export function touchRel(s: SaveState, key: string, pts: number, kind: ActKind, 
 }
 
 /** Do something nice to a local or a member of staff. (Players go through the network instead.) */
-export function doAct(s: SaveState, who: PersonRef, kind: ActKind, here: string | null, extra: { compliment?: number; place?: string; accept?: boolean } = {}, city: CityDef = ACTIVE_CITY): ActResult {
+export function doAct(s: SaveState, who: PersonRef, kind: ActKind, here: string | null, extra: { compliment?: number; place?: string; accept?: boolean; raining?: boolean; mood?: number; rng?: () => number } = {}, city: CityDef = ACTIVE_CITY): ActResult {
   const out: GameEvent[] = [];
   const def = ACTS[kind];
   const why = actBlocked(s, who, kind, here, Date.now(), city);
@@ -208,29 +214,65 @@ export function doAct(s: SaveState, who: PersonRef, kind: ActKind, here: string 
   let reply: string | undefined;
   let tone: ActResult['tone'] = 'good';
   let pts = def.pts;
-  s.social = clamp(s.social + def.social);
+  let reaction: Reaction | undefined;
+  let playerLine: string | undefined;
+  // how they physically respond: personality + today's mood + how well you know them
+  const react = (k: 'wave' | 'talk' | 'compliment' | 'joke' | 'drink') =>
+    decideReaction({
+      name: who.name,
+      kind: k,
+      mood: extra.mood ?? npcMood(who.name, london(), !!extra.raining).v,
+      level: levelOf(peekRel(s, who.key)?.pts ?? 0).i,
+      staff: who.kind === 'staff',
+      raining: extra.raining,
+      rng: extra.rng,
+    });
   switch (kind) {
-    case 'wave':
-      reply = pick(WAVE_BACK);
-      text = `You wave at ${first}. ${reply}`;
+    case 'wave': {
+      reaction = react('wave');
+      playerLine = '👋';
+      if (reaction.stance === 'ignore') {
+        tone = 'info';
+        pts = 0;
+        text = `You wave at ${first}. ${first} ${ignoreText(who.name)}.`;
+      } else {
+        reply = reaction.line;
+        pts = Math.round(def.pts * reaction.ptsScale);
+        text = reaction.stance === 'nod' ? `You wave at ${first}. A nod back. Progress.` : `You wave at ${first}. ${first} stops and waves back. ${reply ?? ''}`.trim();
+      }
       break;
-    case 'compliment':
-      reply = pick(COMPLIMENT_BACK);
-      text = `“${COMPLIMENTS[(extra.compliment ?? 0) % COMPLIMENTS.length]}” ${first}: “${reply}”`;
+    }
+    case 'compliment': {
+      reaction = react('compliment');
+      reply = reaction.line;
+      playerLine = COMPLIMENTS[(extra.compliment ?? 0) % COMPLIMENTS.length];
+      text = `“${playerLine}” ${first} stops, turns to you: “${reply}”`;
       break;
+    }
+    case 'joke': {
+      reaction = react('joke');
+      reply = reaction.line;
+      playerLine = JOKES[Math.floor((extra.rng ?? Math.random)() * JOKES.length)];
+      text = `You tell ${first} a joke. “${playerLine}” ${first}: “${reply}”`;
+      break;
+    }
     case 'talk':
+      reaction = react('talk');
       text = `You have a proper natter with ${first}.`;
       break;
     case 'drink': {
       const d = drinkHere(here, city)!;
       s.money = r2(s.money - d.cost);
-      reply = who.kind === 'staff' ? 'For me? Go on then, I’ll have it after my shift.' : pick(['Oh go on then! Cheers!', 'You’re a diamond. Next one’s on me. (It won’t be.)', 'Lovely! Sit down, sit down.', 'Ooh, ta! Didn’t have to do that.']);
+      reaction = react('drink');
+      reply = reaction.line;
+      playerLine = `${d.emoji} On me!`;
       text = `You get ${first} ${d.what} (${d.emoji} £${d.cost.toFixed(2)}). “${reply}”`;
       break;
     }
     case 'follow':
       s.follows = [...(s.follows ?? []), authorIdOf(who, city)];
       reply = 'Followed back 🙌';
+      reaction = { stance: 'engage', gesture: 'wave', line: reply, hold: 2, follow: false, ptsScale: 1 };
       text = `You followed ${who.name} on Natter. They followed you back.`;
       break;
     case 'invite': {
@@ -240,9 +282,11 @@ export function doAct(s: SaveState, who: PersonRef, kind: ActKind, here: string 
       const yes = extra.accept ?? Math.random() < 0.35 + lvl * 0.12;
       if (yes) {
         reply = pick(['Go on then. See you there!', 'Twist my arm. Be there in a bit.', 'Yeah alright! First one’s yours.']);
+        reaction = { stance: 'engage', gesture: 'thumbsup', line: reply, hold: 2.4, follow: false, ptsScale: 1 };
         text = `${first} is heading to ${pname}. “${reply}”`;
       } else {
         reply = pick(['Can’t today, love. Another time?', 'Ah, I’m skint till Friday.', 'Next time, yeah? Promise.']);
+        reaction = { stance: 'nod', gesture: 'shrug', line: reply, hold: 2, follow: false, ptsScale: 0.5 };
         text = `${first}: “${reply}”`;
         tone = 'info';
         pts = 1;
@@ -254,13 +298,15 @@ export function doAct(s: SaveState, who: PersonRef, kind: ActKind, here: string 
       text = f.apply(s);
       relOf(s, who.key).fav = london().dateKey;
       reply = f.reply;
+      reaction = { stance: 'engage', gesture: 'heart', line: reply, hold: 3, follow: false, ptsScale: 1 };
       break;
     }
   }
+  s.social = clamp(s.social + (reaction?.stance === 'ignore' ? 1 : def.social));
   const levelUp = touchRel(s, who.key, pts, kind, out, who.name);
   if (levelUp) out.push({ type: 'toast', text: `${LEVELS.find((l) => l.name === levelUp)?.emoji} You and ${who.name} are now: ${levelUp}`, tone: 'good' });
   checkWishes(s, out, city);
-  return { text, tone, reply, levelUp, events: out };
+  return { text, tone, reply, levelUp, reaction, playerLine, events: out };
 }
 
 // ------------------------------------------------------------------ favours (Mate and up, once a day)

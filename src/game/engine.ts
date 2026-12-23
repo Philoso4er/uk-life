@@ -9,7 +9,8 @@ import { SocialStore } from './social';
 import { NpcBrain } from './npcs';
 import { findPath, streetGrid, type Grid } from './pathfind';
 import { WALL_MOUNTED, atExit, drawFurn, gridOf, interiorFor, interiorsForCity, prerenderInterior, spawnOf, useAt, type Interior, type UseSpot } from './interiors';
-import { RateLimiter, checkWishes, chatterLine, npcKey, playerKey, staffAvatar, staffKey, wantedPlace, type PersonRef } from './people';
+import { RateLimiter, checkWishes, chatterLine, levelOf, npcKey, npcMood, peekRel, playerKey, staffAvatar, staffKey, wantedPlace, type ActResult, type PersonRef } from './people';
+import { facingAway, facingTowards, idleBehaviour, proximityGreet, type Gesture, type Reaction } from './npcReact';
 import { placeOpen } from './actions';
 import { ladderTier } from './retention'; // also registers the Tier 2 retention tick hook
 import { carSpeedMult, carStatus } from './cars'; // also registers the car Monday-bills hook
@@ -38,6 +39,10 @@ interface StaffEnt {
   y: number;
   facing: Facing;
   bubble?: { text: string; until: number };
+  gesture?: Gesture;
+  gestureUntil?: number;
+  gestureStart?: number;
+  homeFacing?: Facing;
 }
 interface Scene {
   b: Building;
@@ -252,6 +257,11 @@ export class Engine {
   private overrides = new Map<string, { place: string; until: number }>();
   private schedAt = 0;
   private chatterAt = 0;
+  /** person whose profile card is open: they stop and face you while it is */
+  private engagedKey: string | null = null;
+  private engagedActed = false;
+  private playerGesture: { kind: Gesture; until: number; start: number } | null = null;
+  private reactTickAt = 0;
   /** room chat in the building you're in (cleared when you leave) */
   roomLog: RoomLine[] = [];
   private chatN = 0;
@@ -534,7 +544,7 @@ export class Engine {
       this.roomCanvases.set(roomKey, canvas);
       while (this.roomCanvases.size > 6) this.roomCanvases.delete(this.roomCanvases.keys().next().value!);
     }
-    const staff = r.staff.map((st) => ({ name: st.name, role: st.role, avatar: staffAvatar(st), x: st.at[0], y: st.at[1], facing: st.face }));
+    const staff = r.staff.map((st) => ({ name: st.name, role: st.role, avatar: staffAvatar(st), x: st.at[0], y: st.at[1], facing: st.face, homeFacing: st.face }));
     this.scene = { b, r, grid: gridOf(r), canvas, staff };
     const sp = spawnOf(r);
     const p = this.player;
@@ -649,16 +659,139 @@ export class Engine {
     }
     return best ? (best as { ref: () => PersonRef }).ref() : null;
   }
-  /** Pop a speech/emote bubble over someone. */
+  /** Pop a speech/emote bubble over someone. Locals/staff stop and face you. */
   emote(who: PersonRef, text: string) {
     const bubble = { text: text.length > 90 ? text.slice(0, 88) + '…' : text, until: this.t + 5 };
     if (who.kind === 'staff') {
       const st = this.scene?.staff.find((x) => x.name === who.name);
-      if (st) st.bubble = bubble;
+      if (st) {
+        st.bubble = bubble;
+        st.facing = facingTowards(st.x, st.y, this.player.x, this.player.y);
+      }
     } else if (who.kind === 'npc') {
       const b = this.bots.find((x) => x.name === who.name);
-      if (b) b.bubble = bubble;
+      if (b) {
+        b.bubble = bubble;
+        if ((b.inside ?? null) === (this.scene?.b.id ?? null)) {
+          b.pause = Math.max(b.pause ?? 0, 3.5);
+          b.moving = false;
+          b.phone = false;
+          b.facing = facingTowards(b.x, b.y, this.player.x, this.player.y);
+        }
+      }
     } else for (const r of this.remotes.values()) if (r.p.id === who.netId) r.bubble = bubble;
+  }
+
+  /** Profile card opened: they stop where they are and look at you. */
+  engage(who: PersonRef) {
+    this.engagedKey = who.key;
+    this.engagedActed = false;
+    this.faceTowards(who);
+    if (who.kind === 'npc') {
+      const b = this.bots.find((x) => x.name === who.name);
+      if (b && (b.inside ?? null) === (this.scene?.b.id ?? null)) {
+        b.moving = false;
+        b.phone = false;
+        b.idleKind = undefined;
+        b.facing = facingTowards(b.x, b.y, this.player.x, this.player.y);
+      }
+    } else if (who.kind === 'staff') {
+      const st = this.scene?.staff.find((x) => x.name === who.name);
+      if (st) st.facing = facingTowards(st.x, st.y, this.player.x, this.player.y);
+    }
+  }
+  /** Card closed: a goodbye wave if you actually interacted, then life resumes. */
+  disengage(who: PersonRef) {
+    if (this.engagedKey !== who.key) return;
+    this.engagedKey = null;
+    const lvl = levelOf(peekRel(this.save, who.key)?.pts ?? 0).i;
+    if (who.kind === 'npc') {
+      const b = this.bots.find((x) => x.name === who.name);
+      if (b && (b.inside ?? null) === (this.scene?.b.id ?? null)) {
+        if (this.engagedActed && lvl >= 1 && (b.avertUntil ?? 0) <= this.t) {
+          b.gesture = 'wave';
+          b.gestureStart = this.t;
+          b.gestureUntil = this.t + 1.6;
+          b.pause = Math.max(b.pause ?? 0, 1.4);
+          b.bubble = { text: lvl >= 3 ? 'See you soon!' : 'See you!', until: this.t + 2.6 };
+          b.facing = facingTowards(b.x, b.y, this.player.x, this.player.y);
+        } else b.pause = Math.max(b.pause ?? 0, 0.4);
+      }
+    } else if (who.kind === 'staff') {
+      const st = this.scene?.staff.find((x) => x.name === who.name);
+      if (st) {
+        if (this.engagedActed) {
+          st.gesture = 'wave';
+          st.gestureStart = this.t;
+          st.gestureUntil = this.t + 1.6;
+        }
+        if (st.homeFacing) st.facing = st.homeFacing;
+      }
+    }
+    this.engagedActed = false;
+  }
+  /** You gesture too: wave back, laugh at your own joke… */
+  doGesture(kind: Gesture, secs = 1.6) {
+    this.playerGesture = { kind, start: this.t, until: this.t + secs };
+  }
+  /**
+   * Play an interaction result in the world: you act, they stop, turn to
+   * you, gesture and reply — or blank you and keep walking. Good mates
+   * may tag along afterwards.
+   */
+  reactTo(who: PersonRef, r: ActResult) {
+    this.engagedActed = true;
+    this.faceTowards(who);
+    if (r.playerLine) this.say(r.playerLine);
+    const reaction: Reaction | undefined = r.reaction;
+    // your half of it
+    if (reaction?.stance !== 'ignore') {
+      if (r.playerLine === '👋') this.doGesture('wave', 1.8);
+      else if (reaction?.gesture === 'laugh') this.doGesture('laugh', 2);
+      else if (reaction?.gesture === 'heart') this.doGesture('heart', 1.8);
+    } else this.doGesture('shrug', 1.4);
+    if (who.kind === 'player' || !reaction) {
+      if (r.reply) this.emote(who, r.reply);
+      return;
+    }
+    const bubble = r.reply ? { text: r.reply.length > 90 ? r.reply.slice(0, 88) + '…' : r.reply, until: this.t + Math.max(3.5, reaction.hold + 1.5) } : undefined;
+    if (who.kind === 'staff') {
+      const st = this.scene?.staff.find((x) => x.name === who.name);
+      if (st) {
+        st.bubble = bubble;
+        st.facing = facingTowards(st.x, st.y, this.player.x, this.player.y);
+        st.gesture = reaction.gesture;
+        st.gestureStart = this.t;
+        st.gestureUntil = this.t + Math.max(1.6, reaction.hold);
+      }
+      return;
+    }
+    const b = this.bots.find((x) => x.name === who.name);
+    if (!b || (b.inside ?? null) !== (this.scene?.b.id ?? null)) return;
+    if (reaction.stance === 'ignore') {
+      // blanked: turn away and keep walking, card or no card
+      b.pause = 0;
+      b.avertUntil = this.t + 3;
+      b.gesture = 'none';
+      b.facing = facingAway(facingTowards(b.x, b.y, this.player.x, this.player.y));
+      b.bubble = undefined;
+      return;
+    }
+    b.bubble = bubble;
+    b.pause = Math.max(b.pause ?? 0, reaction.hold);
+    b.moving = false;
+    b.phone = false;
+    b.idleKind = undefined;
+    b.facing = facingTowards(b.x, b.y, this.player.x, this.player.y);
+    b.gesture = reaction.gesture;
+    b.gestureStart = this.t;
+    b.gestureUntil = this.t + Math.max(1.6, reaction.hold);
+    if (reaction.follow) {
+      b.followUntil = this.t + 28;
+      b.goal = null;
+      b.path = [];
+    }
+    this.dirty = true;
   }
   /** Face someone you're talking to. */
   faceTowards(who: PersonRef) {
@@ -736,6 +869,7 @@ export class Engine {
     const t = london();
     for (const b of this.bots) {
       if (b.ambient) continue;
+      if (!initial && (this.engagedKey === npcKey(b.name) || (b.followUntil ?? 0) > this.t || (b.pause ?? 0) > 0)) continue;
       const want = wantedPlace(b.name, t, this.overrides.get(b.name), Date.now(), this.city);
       if (b.inside && b.inside !== want) {
         // out the door
@@ -777,6 +911,9 @@ export class Engine {
     b.y = y;
     b.facing = 'down';
     b.moving = false;
+    b.pause = 0;
+    b.followUntil = 0;
+    b.gesture = 'none';
     b.wait = 4 + Math.random() * 10;
     b.phone = Math.random() < 0.3;
     this.dirty = true;
@@ -785,6 +922,12 @@ export class Engine {
     const r = interiorsForCity(this.city)[b.inside!];
     if (!r) {
       b.inside = null;
+      return;
+    }
+    if ((b.pause ?? 0) > 0) {
+      b.pause = Math.max(0, (b.pause ?? 0) - dt);
+      b.moving = false;
+      b.phone = false;
       return;
     }
     if (b.wait > 0) {
@@ -836,6 +979,116 @@ export class Engine {
       else this.botEnter(b, b.goal); // can't find a way: they pop in anyway
     }
   }
+  /**
+   * Ambient social life, a few times a second: mates greet you first when
+   * you pass, strangers mostly glance, and waiting locals do idle things
+   * (phone, stretch, hum, chat to each other) instead of standing frozen.
+   */
+  private npcSocialTick() {
+    const here = this.scene?.b.id ?? null;
+    const t = london();
+    for (const b of this.bots) {
+      if ((b.inside ?? null) !== here) continue;
+      if (this.engagedKey === npcKey(b.name) || (b.pause ?? 0) > 0 || (b.followUntil ?? 0) > this.t) continue;
+      const dist = Math.hypot(b.x - this.player.x, b.y - this.player.y);
+      // --- greet first when you pass close
+      if (!b.ambient && dist < 2.7 && this.t >= (b.greetAt ?? 0) && !this.player.moving) {
+        const lvl = levelOf(peekRel(this.save, npcKey(b.name))?.pts ?? 0).i;
+        const mood = npcMood(b.name, t, this.raining).v;
+        const greet = proximityGreet({ name: b.name, mood, level: lvl, playerName: this.save.name });
+        b.greetAt = this.t + 50 + Math.random() * 40;
+        if (greet) {
+          b.pause = Math.max(b.pause ?? 0, greet.hold);
+          b.moving = false;
+          b.phone = false;
+          b.facing = facingTowards(b.x, b.y, this.player.x, this.player.y);
+          b.gesture = greet.gesture;
+          b.gestureStart = this.t;
+          b.gestureUntil = this.t + Math.max(1.6, greet.hold);
+          if (greet.line) b.bubble = { text: greet.line, until: this.t + 4 };
+          continue;
+        }
+        // no greeting: a glance as you pass, then back to their day
+        if (dist < 1.8 && Math.random() < 0.5) b.facing = facingTowards(b.x, b.y, this.player.x, this.player.y);
+      }
+      // --- idle behaviour while waiting (street or indoors)
+      if (!b.moving && b.wait > 0.6 && (b.idleUntil ?? 0) <= this.t && Math.random() < 0.3) {
+        const mate = this.bots.find((x) => x !== b && !x.ambient && (x.inside ?? null) === here && Math.hypot(x.x - b.x, x.y - b.y) < 1.9 && !x.moving);
+        const idle = idleBehaviour({ name: b.name, ambient: b.ambient, nearbyMate: !!mate, raining: this.raining && !here });
+        b.idleKind = idle.kind;
+        b.idleUntil = this.t + idle.secs;
+        b.phone = idle.kind === 'phone';
+        if (idle.gesture !== 'none') {
+          b.gesture = idle.gesture;
+          b.gestureStart = this.t;
+          b.gestureUntil = this.t + idle.secs;
+        }
+        if (idle.bubble && !b.bubble) b.bubble = { text: idle.bubble, until: this.t + 3 };
+        if (idle.kind === 'chatMate' && mate) {
+          b.chatWith = mate.name;
+          b.facing = facingTowards(b.x, b.y, mate.x, mate.y);
+          mate.facing = facingTowards(mate.x, mate.y, b.x, b.y);
+          mate.pause = Math.max(mate.pause ?? 0, idle.secs * 0.8);
+          b.bubble = { text: chatterLine(here ?? 'pub', false, this.city), until: this.t + 3.6 };
+          // mate answers a beat later
+          const replyAt = this.t + 2;
+          const check = () => {
+            if (this.t >= replyAt) mate.bubble = { text: chatterLine(here ?? 'pub', false, this.city), until: this.t + 3.2 };
+            else setTimeout(check, 400);
+          };
+          setTimeout(check, 400);
+        }
+      }
+    }
+  }
+
+  /** A good mate tagging along: trot after you, stop when you stop, wave off at the end. */
+  private followPlayer(b: Bot, dt: number) {
+    const dist = Math.hypot(b.x - this.player.x, b.y - this.player.y);
+    if (dist > 9 || (b.followUntil ?? 0) - this.t < 0.01) {
+      b.followUntil = 0;
+      b.path = [];
+      if (dist <= 9) {
+        b.gesture = 'wave';
+        b.gestureStart = this.t;
+        b.gestureUntil = this.t + 1.6;
+        b.bubble = { text: 'Right, I’m off. See you!', until: this.t + 3 };
+        b.pause = Math.max(b.pause ?? 0, 1.2);
+      }
+      return;
+    }
+    if (dist < 1.25) {
+      b.moving = false;
+      b.path = [];
+      b.facing = facingTowards(b.x, b.y, this.player.x, this.player.y);
+      return;
+    }
+    // repath towards a spot just behind/beside you
+    if (!b.path.length || Math.random() < dt * 0.8) {
+      const tx = this.player.x - this.player.dirX * 1.1;
+      const ty = this.player.y - this.player.dirY * 1.1;
+      const path = b.inside
+        ? findPath(b.x, b.y, tx, ty, 'plain', this.gridFor(b.inside))
+        : findPath(b.x, b.y, tx, ty, 'ped', streetGrid(this.city), this.city);
+      if (path?.length) b.path = path;
+    }
+    const target = b.path[0] ?? { x: this.player.x, y: this.player.y };
+    const dx = target.x - b.x;
+    const dy = target.y - b.y;
+    const d = Math.hypot(dx, dy);
+    if (d < 0.12) {
+      b.path.shift();
+      return;
+    }
+    const speed = Math.min(4.1, Math.max(b.speed, dist * 1.5));
+    const step = Math.min(d, speed * dt);
+    b.x += (dx / d) * step;
+    b.y += (dy / d) * step;
+    b.facing = facingTowards(b.x, b.y, b.x + dx, b.y + dy);
+    b.moving = true;
+    b.phone = false;
+  }
+
   /** Background chatter in the room you're in: the "chat spot". */
   private roomChatter() {
     const sc = this.scene;
@@ -1284,11 +1537,41 @@ export class Engine {
 
     // ---- NPCs & remote players
     const street = { vehicles: this.vehicles };
+    if (this.t >= this.reactTickAt) {
+      this.reactTickAt = this.t + 0.45;
+      this.npcSocialTick();
+    }
     for (const b of this.bots) {
+      const sameArea = (b.inside ?? null) === (this.scene?.b.id ?? null);
+      if (sameArea && !b.ambient && this.engagedKey === npcKey(b.name) && (b.avertUntil ?? 0) <= this.t) {
+        // card open: they stay put and keep looking at you
+        b.moving = false;
+        b.phone = false;
+        if ((b.pause ?? 0) > 0) b.pause = Math.max(0, (b.pause ?? 0) - dt);
+        b.facing = facingTowards(b.x, b.y, this.player.x, this.player.y);
+        continue;
+      }
+      if (sameArea && (b.followUntil ?? 0) > this.t && (b.pause ?? 0) <= 0) {
+        this.followPlayer(b, dt);
+        continue;
+      }
+      if (sameArea && (b.pause ?? 0) > 0) {
+        // mid-reaction: stopped, facing you (pause itself ticks in updateBot/indoor)
+        b.facing = facingTowards(b.x, b.y, this.player.x, this.player.y);
+      }
       if (b.inside) this.updateIndoorBot(b, dt);
       else {
-        this.steerLocal(b);
+        if ((b.pause ?? 0) <= 0) this.steerLocal(b);
         if (!b.inside) updateBot(b, dt, street, this.city);
+      }
+      // idle facing behaviours while waiting around
+      if (sameArea && !b.moving && b.idleKind && (b.idleUntil ?? 0) > this.t && this.engagedKey !== npcKey(b.name)) {
+        if (b.idleKind === 'lookAround') b.facing = (['left', 'down', 'right', 'up'] as Facing[])[Math.floor(this.t / 0.9) % 4];
+        else if (b.idleKind === 'windowShop') b.facing = 'up';
+        else if (b.idleKind === 'chatMate' && b.chatWith) {
+          const mate = this.bots.find((x) => x.name === b.chatWith);
+          if (mate) b.facing = facingTowards(b.x, b.y, mate.x, mate.y);
+        } else if (b.idleKind === 'peopleWatch') b.facing = facingTowards(b.x, b.y, this.player.x, this.player.y);
       }
     }
     const now = performance.now();
@@ -1627,7 +1910,7 @@ export class Engine {
       draw: () => {
         ctx.save();
         ctx.translate(p.x * TILE, p.y * TILE);
-        drawAvatar(ctx, this.save.avatar, { facing: p.facing, moving: p.moving, t: this.t, bike: !!this.delivery, umbrella });
+        drawAvatar(ctx, this.save.avatar, { facing: p.facing, moving: p.moving, t: this.t, bike: !!this.delivery, umbrella, ...this.gestureOpts(this.playerGesture?.kind, this.playerGesture?.start, this.playerGesture?.until) });
         ctx.restore();
       },
       tag: () => this.nameTag(p.x, p.y, this.save.name, 'me', this.bubble, undefined, Math.max(0.6, labelAlpha)),
@@ -1639,10 +1922,10 @@ export class Engine {
         draw: () => {
           ctx.save();
           ctx.translate(b.x * TILE, b.y * TILE);
-          drawAvatar(ctx, b.avatar, { facing: b.facing, moving: b.moving, t: this.t + b.speed * 3, phone: !b.moving && b.wait > 0 && b.phone });
+          drawAvatar(ctx, b.avatar, { facing: b.facing, moving: b.moving, t: this.t + b.speed * 3, phone: !b.moving && b.wait > 0 && b.phone, ...this.gestureOpts(b.gesture, b.gestureStart, b.gestureUntil) });
           ctx.restore();
         },
-        tag: () => (b.ambient ? undefined : this.nameTag(b.x, b.y, b.name, 'npc', b.bubble, undefined, labelAlpha)),
+        tag: () => (b.ambient ? (b.bubble && b.bubble.until > this.t ? this.nameTag(b.x, b.y, '', 'npc', b.bubble, undefined, 0) : undefined) : this.nameTag(b.x, b.y, b.name, 'npc', b.bubble, undefined, labelAlpha)),
       });
     }
     for (const r of this.remotes.values()) {
@@ -1805,22 +2088,22 @@ export class Engine {
       if (f.k === 'rug' || WALL_MOUNTED.includes(f.k)) continue;
       ents.push({ y: SEAT.includes(f.k) ? f.y + 0.5 : f.y + f.h - 0.05, draw: () => drawFurn(ctx, f, this.t) });
     }
-    const person = (x: number, y: number, a: import('./types').Avatar, facing: Facing, moving: boolean, t: number, tag: () => void, phone = false) =>
+    const person = (x: number, y: number, a: import('./types').Avatar, facing: Facing, moving: boolean, t: number, tag: () => void, phone = false, gesture?: { gesture?: Gesture; gestureT?: number }) =>
       ents.push({
         y,
         draw: () => {
           ctx.save();
           ctx.translate(x * TILE, y * TILE);
-          drawAvatar(ctx, a, { facing, moving, t, phone });
+          drawAvatar(ctx, a, { facing, moving, t, phone, ...gesture });
           ctx.restore();
         },
         tag,
       });
-    for (const st of sc.staff) person(st.x, st.y, st.avatar, st.facing, false, this.t, () => this.nameTag(st.x, st.y, st.name, 'npc', st.bubble, st.role));
-    for (const b of this.bots) if (b.inside === r.id) person(b.x, b.y, b.avatar, b.facing, b.moving, this.t + b.speed * 3, () => this.nameTag(b.x, b.y, b.name, 'npc', b.bubble), !b.moving && b.phone);
+    for (const st of sc.staff) person(st.x, st.y, st.avatar, st.facing, false, this.t, () => this.nameTag(st.x, st.y, st.name, 'npc', st.bubble, st.role), false, this.gestureOpts(st.gesture, st.gestureStart, st.gestureUntil));
+    for (const b of this.bots) if (b.inside === r.id) person(b.x, b.y, b.avatar, b.facing, b.moving, this.t + b.speed * 3, () => this.nameTag(b.x, b.y, b.name, 'npc', b.bubble), !b.moving && b.phone, this.gestureOpts(b.gesture, b.gestureStart, b.gestureUntil));
     for (const rm of this.remotes.values()) if (rm.p.room === r.id) person(rm.rx, rm.ry, rm.p.avatar, rm.p.facing, rm.p.moving, this.t, () => this.nameTag(rm.rx, rm.ry, rm.p.name, 'player', rm.bubble));
     const p = this.player;
-    person(p.x, p.y, this.save.avatar, p.facing, p.moving, this.t, () => this.nameTag(p.x, p.y, this.save.name, 'me', this.bubble));
+    person(p.x, p.y, this.save.avatar, p.facing, p.moving, this.t, () => this.nameTag(p.x, p.y, this.save.name, 'me', this.bubble), false, this.gestureOpts(this.playerGesture?.kind, this.playerGesture?.start, this.playerGesture?.until));
     ents.sort((a, b) => a.y - b.y);
     for (const e of ents) e.draw();
     // a little warmth (or chill) to the light
@@ -1887,6 +2170,10 @@ export class Engine {
     ctx.globalAlpha = 1;
   }
 
+  private gestureOpts(g?: Gesture, start?: number, until?: number): { gesture?: Gesture; gestureT?: number } {
+    if (!g || g === 'none' || (until ?? 0) <= this.t) return {};
+    return { gesture: g, gestureT: Math.max(0, this.t - (start ?? this.t)) };
+  }
   private nameTag(x: number, y: number, name: string, kind: 'me' | 'npc' | 'player', bubble?: { text: string; until: number } | null, role?: string, alpha = 1) {
     const ctx = this.ctx;
     const px = x * TILE;

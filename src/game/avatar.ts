@@ -1,6 +1,8 @@
 import type { Accessory, Avatar, Beard, Facing, Gender, HairStyle, OutfitStyle } from './types';
 import { defaultPronouns, isGender, isPronouns } from './pronouns';
 import { BLINK, IDLE0, PHONE, WALK_FRAMES, avatarSeed, drawCharacter, type Dir } from './character';
+import type { Gesture } from './npcReact';
+export type { Gesture };
 
 export const SKINS = ['#fbe0cc', '#f5d2b8', '#eabd98', '#d9a37a', '#c98e62', '#a86b45', '#8c5634', '#6e3f25', '#4f2f1c'];
 export const HAIR_COLOURS = ['#1b1b1b', '#4a2f1f', '#8a5a2b', '#d9b44a', '#b8462a', '#9aa0a6', '#e05fa8', '#3a7bd5'];
@@ -137,6 +139,10 @@ export interface DrawOpts {
   umbrella?: boolean;
   /** idle pose: glance at the phone */
   phone?: boolean;
+  /** reaction gesture played over the sprite (wave back, laugh, shrug…) */
+  gesture?: Gesture;
+  /** seconds since the gesture started (drives its animation) */
+  gestureT?: number;
 }
 
 /** Walk cycle: 8 frames over ~0.46s, matching the old sin(t*14) stride. */
@@ -260,7 +266,10 @@ export function drawAvatar(ctx: CanvasRenderingContext2D, a: Avatar, o: DrawOpts
   const back = o.facing === 'up';
   const dir: Dir = side ? 'side' : back ? 'up' : 'down';
   const frame = frameFor(a, o);
-  const bob = o.moving ? -Math.abs(Math.sin(o.t * 14)) * 1 : 0;
+  const gt = o.gestureT ?? 0;
+  const gestureBob =
+    o.gesture === 'nod' ? Math.abs(Math.sin(gt * 7)) * 1.6 : o.gesture === 'laugh' ? Math.sin(gt * 16) * 1.1 : o.gesture === 'stretch' ? -Math.min(1, gt * 2.4) * 1.4 : 0;
+  const bob = (o.moving ? -Math.abs(Math.sin(o.t * 14)) * 1 : 0) + gestureBob;
 
   // soft ground shadow (tightens slightly mid-stride as the body lifts)
   const shW = (o.bike ? 30 : 21) * (1 + bob * 0.05);
@@ -281,10 +290,13 @@ export function drawAvatar(ctx: CanvasRenderingContext2D, a: Avatar, o: DrawOpts
   // a single character) bake fresh each frame at full resolution.
   const cell = canCache ? (scale > 6 ? bake(a, dir, frame, scale) : getCell(a, dir, frame, scale)) : null;
   ctx.save();
+  if (gestureBob) ctx.translate(0, gestureBob);
+  if (o.gesture === 'laugh') ctx.translate(Math.sin(gt * 16) * 0.7, 0);
   if (side < 0) ctx.scale(-1, 1);
   if (cell) ctx.drawImage(cell, 0, 0, cell.width, cell.height, -OX, -OY, cell.width / scale, cell.height / scale);
   else drawCharacter(ctx, a, dir, frame);
   ctx.restore();
+  if (o.gesture && o.gesture !== 'none') drawGesture(ctx, a, o.gesture, gt, side, back);
 
   if (o.bike) drawBikeOver(ctx, side, back, bob);
   if (o.umbrella) {
@@ -315,6 +327,67 @@ export function drawAvatar(ctx: CanvasRenderingContext2D, a: Avatar, o: DrawOpts
     ctx.stroke();
     ctx.restore();
   }
+}
+
+/** Reaction arms/props drawn over the baked sprite, in feet-at-(0,0) space. */
+function drawGesture(ctx: CanvasRenderingContext2D, a: Avatar, gesture: Gesture, gt: number, side: number, back: boolean) {
+  const sleeve = a.outfit === 'hivis' ? '#ff8a1f' : a.outfit === 'dress' ? a.skin : a.outfitColor;
+  const arm = (sx: number, ex: number, ey: number, hx: number, hy: number) => {
+    ctx.strokeStyle = sleeve;
+    ctx.lineWidth = 4.2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(sx, -20.6);
+    ctx.lineTo(ex, ey);
+    ctx.lineTo(hx, hy);
+    ctx.stroke();
+    ctx.fillStyle = a.skin;
+    ctx.beginPath();
+    ctx.ellipse(hx, hy, 2, 2.1, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  const dirSign = side !== 0 ? side : 1;
+  if (gesture === 'wave') {
+    const osc = Math.sin(gt * 11) * 3.2;
+    if (side) arm(2, 7, -27, 8 + osc * 0.5, -36);
+    else arm(8, 13.5, -27, 12.5 + osc, -37);
+  } else if (gesture === 'thumbsup') {
+    if (side) arm(2, 7, -18, 9, -23);
+    else arm(8, 12.5, -17, 12, -23.5);
+    ctx.fillStyle = a.skin;
+    ctx.fillRect((side ? 8.4 : 11.4), -27.5, 1.8, 4.4);
+  } else if (gesture === 'shrug') {
+    const lift = Math.min(1, gt * 3) * 2.4;
+    if (side) arm(2, 7, -19 - lift, 10, -21 - lift);
+    else {
+      arm(-8, -13, -18 - lift, -14.5, -20.5 - lift);
+      arm(8, 13, -18 - lift, 14.5, -20.5 - lift);
+    }
+  } else if (gesture === 'stretch') {
+    const reach = Math.min(1, gt * 2.2);
+    if (side) arm(2, 5, -28, 4, -38 * reach - 4);
+    else {
+      arm(-8, -10, -28, -7, -38 * reach - 4);
+      arm(8, 10, -28, 7, -38 * reach - 4);
+    }
+  } else if (gesture === 'heart') {
+    const rise = Math.min(1, gt / 1.6);
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, 1 - rise * 0.55);
+    ctx.font = '11px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('💛', dirSign * 11, -30 - rise * 9);
+    ctx.restore();
+    if (!back) arm(side ? 2 : 8, side ? 6 : 11, -17, side ? 4 : 3, -19); // hand to chest
+  } else if (gesture === 'laugh') {
+    ctx.save();
+    ctx.font = '10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('😂', dirSign * 12, -34 + Math.sin(gt * 16) * 1.2);
+    ctx.restore();
+  }
+  // 'nod' is body bob only (see gestureBob)
 }
 
 function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number, c: string) {
