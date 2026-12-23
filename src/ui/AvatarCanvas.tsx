@@ -8,7 +8,7 @@ export function AvatarCanvas({ avatar, size = 96, animate = false, facing = 'dow
   avRef.current = avatar;
   useEffect(() => {
     const c = ref.current!;
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
     c.width = size * dpr;
     c.height = size * dpr;
     const ctx = c.getContext('2d')!;

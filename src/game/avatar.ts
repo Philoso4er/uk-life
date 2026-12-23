@@ -158,7 +158,7 @@ const CELL_W = 48;
 const CELL_H = 64;
 const OX = 24;
 const OY = 58;
-const MAX_CELLS = 420;
+const MAX_CELLS = 300; // cells are bigger now (baked at true display scale)
 const cells = new Map<string, HTMLCanvasElement | OffscreenCanvas>();
 // Limit how many new sprite cells get baked per ~16ms so a crowd arriving never causes a hitch;
 // anything over budget is drawn directly as vectors for that frame instead.
@@ -226,6 +226,34 @@ function getCell(a: Avatar, dir: Dir, frame: number, scale: number) {
 
 const canCache = typeof document !== 'undefined' || typeof OffscreenCanvas !== 'undefined';
 
+/** Sprite bake scale for a display scale (dpr x zoom): quantised UP to
+ *  half steps so the blit never upscales (the old round-to-nearest could
+ *  bake at 2.0 for a 2.3 display scale and soften every character). Pure. */
+export function spriteScaleFor(displayScale: number): number {
+  return Math.max(1, Math.ceil(displayScale * 2) / 2);
+}
+
+// One shared soft-shadow sprite: radial falloff, blitted squashed under feet.
+let shadowSprite: HTMLCanvasElement | OffscreenCanvas | null = null;
+function getShadowSprite() {
+  if (shadowSprite) return shadowSprite;
+  const c = makeCanvas(96, 40);
+  const g = c.getContext('2d') as CanvasRenderingContext2D;
+  const grd = g.createRadialGradient(48, 20, 2, 48, 20, 46);
+  grd.addColorStop(0, 'rgba(18,24,16,0.42)');
+  grd.addColorStop(0.55, 'rgba(18,24,16,0.22)');
+  grd.addColorStop(1, 'rgba(18,24,16,0)');
+  g.fillStyle = grd;
+  g.save();
+  g.translate(48, 20);
+  g.scale(1, 40 / 96);
+  g.translate(-48, -20);
+  g.fillRect(0, -28, 96, 96);
+  g.restore();
+  shadowSprite = c;
+  return c;
+}
+
 /** Draws the character (and shadow, bike, umbrella) with its feet at (0,0) in a 32px-per-tile space. */
 export function drawAvatar(ctx: CanvasRenderingContext2D, a: Avatar, o: DrawOpts) {
   const side = o.facing === 'left' ? -1 : o.facing === 'right' ? 1 : 0;
@@ -234,20 +262,24 @@ export function drawAvatar(ctx: CanvasRenderingContext2D, a: Avatar, o: DrawOpts
   const frame = frameFor(a, o);
   const bob = o.moving ? -Math.abs(Math.sin(o.t * 14)) * 1 : 0;
 
-  // shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.24)';
-  ctx.beginPath();
-  ctx.ellipse(0, 0, o.bike ? 13 : 8.5, 3.2, 0, 0, Math.PI * 2);
-  ctx.fill();
+  // soft ground shadow (tightens slightly mid-stride as the body lifts)
+  const shW = (o.bike ? 30 : 21) * (1 + bob * 0.05);
+  if (canCache) ctx.drawImage(getShadowSprite(), -shW / 2, -shW * 0.21, shW, shW * 0.42);
+  else {
+    ctx.fillStyle = 'rgba(0,0,0,0.24)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, o.bike ? 13 : 8.5, 3.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
   if (o.bike) drawBikeUnder(ctx, side, back);
 
   const m = ctx.getTransform();
   const sx = Math.hypot(m.a, m.b);
-  // big previews (character creator) are baked fresh at full resolution rather than cached
-  const big = sx > 2.75;
-  const scale = big ? Math.ceil(sx * 2) / 2 : Math.max(1, Math.round(sx * 2) / 2);
-  const cell = canCache ? (big ? bake(a, dir, frame, scale) : getCell(a, dir, frame, scale)) : null;
+  const scale = spriteScaleFor(sx);
+  // Cache up to phone-zoom scales; only giant creator previews (scale > 6,
+  // a single character) bake fresh each frame at full resolution.
+  const cell = canCache ? (scale > 6 ? bake(a, dir, frame, scale) : getCell(a, dir, frame, scale)) : null;
   ctx.save();
   if (side < 0) ctx.scale(-1, 1);
   if (cell) ctx.drawImage(cell, 0, 0, cell.width, cell.height, -OX, -OY, cell.width / scale, cell.height / scale);

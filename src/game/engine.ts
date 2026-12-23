@@ -16,7 +16,7 @@ import { carSpeedMult, carStatus } from './cars'; // also registers the car Mond
 import { showcaseScore } from './tier3';
 import { newId } from './social';
 import { cleanMessage } from '../net/filter';
-import { FONT, billboardAt, drawBillboard, drawPigeon, drawTrain, drawVehicle, makeGlow, prerenderWorld } from './render';
+import { CHUNK_MARGIN, CHUNK_TILES, FONT, billboardAt, chunkRangeForView, drawBillboard, drawPigeon, drawTrain, drawVehicle, makeGlow, prerenderChunk, staticScaleFor } from './render';
 import type { Facing, JobId, SaveState, HomeId, GoalId } from './types';
 import { T, TILE, buildingIn, doorFrontOf, inParkOf, isSolidIn, type Billboard, type Building, type CityDef } from './city';
 import { ACTIVE_CITY } from './cities';
@@ -151,6 +151,22 @@ export function approachSpeed(cur: number, target: number, dt: number): number {
 }
 export const clampZoomFactor = (f: number) => Math.max(0.65, Math.min(1.7, f));
 
+/** Canvas backing-store scale: full devicePixelRatio up to 3 (phones are
+ *  DPR 3 — capping at 2 was upscaling every frame), bounded by a pixel
+ *  budget so a big desktop window doesn't allocate a 30MP canvas. Pure. */
+export function effectiveDpr(vw: number, vh: number, devicePixelRatio: number): number {
+  const budget = Math.sqrt(9_000_000 / Math.max(1, vw * vh));
+  return Math.max(1, Math.min(3, devicePixelRatio || 1, budget));
+}
+
+/** Floating-label opacity by zoom: full at/above default framing, fading
+ *  out as you zoom out so the street isn't buried under name tags. Pure. */
+export function labelAlphaForZoom(zoomFactor: number): number {
+  if (zoomFactor >= 0.95) return 1;
+  if (zoomFactor <= 0.65) return 0.12;
+  return 0.12 + ((zoomFactor - 0.65) / 0.3) * 0.88;
+}
+
 /** Does tapping this building mean "go in", or just "walk over there"?
  *  Playtest: zoomed out, tapping to walk past a building clipped the
  *  whole building tile and auto-entered (worse with an NPC on the door).
@@ -168,8 +184,9 @@ export class Engine {
   /** the city this engine instance is simulating; intercity travel remounts Game with the destination city */
   readonly city: CityDef;
   private ctx: CanvasRenderingContext2D;
-  private staticCanvas: HTMLCanvasElement | null = null;
-  private staticScale = 2;
+  /** baked static-world chunks, LRU by insertion order, pixel-budgeted */
+  private chunks = new Map<string, HTMLCanvasElement>();
+  private chunkPixels = 0;
   private glow = makeGlow();
   private dpr = 1;
   private zoom = 1;
@@ -272,7 +289,7 @@ export class Engine {
     } catch {
       /* fallback font is fine */
     }
-    this.staticCanvas = prerenderWorld(this.staticScale, this.city);
+    // static world bakes lazily per visible chunk at display scale (render.ts)
     window.addEventListener('resize', this.resize);
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
@@ -494,10 +511,18 @@ export class Engine {
   enterBuilding(b: Building) {
     const r = interiorFor(b, this.save, this.city);
     if (!r) return false;
-    let canvas = this.roomCanvases.get(r.id + ':' + r.title + ':' + r.furn.length) ?? null;
-    if (!canvas && typeof document !== 'undefined') {
-      canvas = prerenderInterior(r, 2);
-      this.roomCanvases.set(r.id + ':' + r.title + ':' + r.furn.length, canvas);
+    // bake the room at display scale (was fixed 2x — soft on DPR-3 phones),
+    // keyed by scale bucket, LRU-capped so touring interiors can't grow forever
+    const roomScale = staticScaleFor(this.dpr * this.zoom);
+    const roomKey = `${r.id}:${r.title}:${r.furn.length}@${roomScale}`;
+    let canvas = this.roomCanvases.get(roomKey) ?? null;
+    if (canvas) {
+      this.roomCanvases.delete(roomKey);
+      this.roomCanvases.set(roomKey, canvas);
+    } else if (typeof document !== 'undefined') {
+      canvas = prerenderInterior(r, roomScale);
+      this.roomCanvases.set(roomKey, canvas);
+      while (this.roomCanvases.size > 6) this.roomCanvases.delete(this.roomCanvases.keys().next().value!);
     }
     const staff = r.staff.map((st) => ({ name: st.name, role: st.role, avatar: staffAvatar(st), x: st.at[0], y: st.at[1], facing: st.face }));
     this.scene = { b, r, grid: gridOf(r), canvas, staff };
@@ -885,7 +910,7 @@ export class Engine {
 
   // ------------------------------------------------------------ input
   private resize = () => {
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    this.dpr = effectiveDpr(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
     this.vw = window.innerWidth;
     this.vh = window.innerHeight;
     this.canvas.width = Math.round(this.vw * this.dpr);
@@ -1451,6 +1476,44 @@ export class Engine {
   }
 
   // ------------------------------------------------------------ rendering
+  /** Blit the baked static-world chunks covering the viewport, baking any
+   *  missing ones at the current display scale (see render.ts). LRU with a
+   *  ~20MP budget (~80MB worst case, typically far less). */
+  private drawStaticChunks(left: number, top: number, displayScale: number) {
+    const ctx = this.ctx;
+    const scale = staticScaleFor(displayScale);
+    const view = { x0: left, y0: top, x1: left + this.vw / this.zoom, y1: top + this.vh / this.zoom };
+    const { cx0, cy0, cx1, cy1 } = chunkRangeForView(view, this.city.size.w, this.city.size.h);
+    const cs = CHUNK_TILES * TILE;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    for (let cy = cy0; cy <= cy1; cy++)
+      for (let cx = cx0; cx <= cx1; cx++) {
+        const key = `${cx},${cy}@${scale}`;
+        let chunk = this.chunks.get(key);
+        if (chunk) {
+          this.chunks.delete(key);
+          this.chunks.set(key, chunk); // LRU refresh
+        } else {
+          chunk = prerenderChunk(this.city, cx, cy, scale);
+          this.chunks.set(key, chunk);
+          this.chunkPixels += chunk.width * chunk.height;
+          while (this.chunkPixels > 20_000_000 && this.chunks.size > 1) {
+            const oldest = this.chunks.keys().next().value!;
+            if (oldest === key) break;
+            const evicted = this.chunks.get(oldest)!;
+            this.chunkPixels -= evicted.width * evicted.height;
+            this.chunks.delete(oldest);
+          }
+        }
+        // source: chunk proper (skip the baked margin); dest: device px
+        const dx = (cx * cs - left) * displayScale;
+        const dy = (cy * cs - top) * displayScale;
+        const dw = cs * displayScale;
+        ctx.drawImage(chunk, CHUNK_MARGIN * scale, CHUNK_MARGIN * scale, cs * scale, cs * scale, dx, dy, dw, dw);
+      }
+  }
+
   private render() {
     if (this.scene) return this.renderRoom(this.scene);
     const ctx = this.ctx;
@@ -1460,21 +1523,18 @@ export class Engine {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#3d6b33';
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    if (this.staticCanvas) {
-      const ss = this.staticScale;
-      ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(this.staticCanvas, left * ss, top * ss, (this.vw / this.zoom) * ss, (this.vh / this.zoom) * ss, 0, 0, this.canvas.width, this.canvas.height);
-    }
+    this.drawStaticChunks(left, top, S);
     ctx.setTransform(S, 0, 0, S, -left * S, -top * S);
     const viewR = left + this.vw / this.zoom;
     const viewB = top + this.vh / this.zoom;
+    const labelAlpha = labelAlphaForZoom(this.zoomFactor);
     const vis = (x: number, y: number, m = 80) => x > left - m && x < viewR + m && y > top - m && y < viewB + m;
 
     if (this.train.x > -9000) drawTrain(ctx, this.train.x, this.railRow);
 
     // tap marker
     // spot markers (park bits, bus stop)
-    for (const sp of this.city.spots) if (vis(sp.x * TILE, sp.y * TILE)) this.spotMarker(sp, this.nearby === sp);
+    for (const sp of this.city.spots) if (vis(sp.x * TILE, sp.y * TILE)) this.spotMarker(sp, this.nearby === sp, Math.max(0.35, labelAlpha));
 
     if (this.tap && this.t - this.tap.t < 0.6) {
       const k = (this.t - this.tap.t) / 0.6;
@@ -1535,7 +1595,7 @@ export class Engine {
       ctx.fill();
     }
 
-    for (const bb of this.city.billboards) if (vis(bb.x * TILE, bb.y * TILE, 200)) drawBillboard(ctx, bb, this.t, this.hoverBillboard === bb.id, this.city);
+    for (const bb of this.city.billboards) if (vis(bb.x * TILE, bb.y * TILE, 200)) drawBillboard(ctx, bb, this.t, this.hoverBillboard === bb.id, this.city, labelAlpha);
 
     // pigeons (grounded)
     for (const g of this.pigeons) if (g.fly <= 0 && vis(g.x * TILE, g.y * TILE)) drawPigeon(ctx, g.x * TILE, g.y * TILE, this.t + g.phase, false, g.flip);
@@ -1553,7 +1613,7 @@ export class Engine {
         drawAvatar(ctx, this.save.avatar, { facing: p.facing, moving: p.moving, t: this.t, bike: !!this.delivery, umbrella });
         ctx.restore();
       },
-      tag: () => this.nameTag(p.x, p.y, this.save.name, 'me', this.bubble),
+      tag: () => this.nameTag(p.x, p.y, this.save.name, 'me', this.bubble, undefined, Math.max(0.6, labelAlpha)),
     });
     for (const b of this.bots) {
       if (b.inside || !vis(b.x * TILE, b.y * TILE)) continue;
@@ -1565,7 +1625,7 @@ export class Engine {
           drawAvatar(ctx, b.avatar, { facing: b.facing, moving: b.moving, t: this.t + b.speed * 3, phone: !b.moving && b.wait > 0 && b.phone });
           ctx.restore();
         },
-        tag: () => (b.ambient ? undefined : this.nameTag(b.x, b.y, b.name, 'npc', b.bubble)),
+        tag: () => (b.ambient ? undefined : this.nameTag(b.x, b.y, b.name, 'npc', b.bubble, undefined, labelAlpha)),
       });
     }
     for (const r of this.remotes.values()) {
@@ -1578,7 +1638,7 @@ export class Engine {
           drawAvatar(ctx, r.p.avatar, { facing: r.p.facing, moving: r.p.moving, t: this.t, bike: r.p.bike });
           ctx.restore();
         },
-        tag: () => this.nameTag(r.rx, r.ry, r.p.name, 'player', r.bubble),
+        tag: () => this.nameTag(r.rx, r.ry, r.p.name, 'player', r.bubble, undefined, labelAlpha),
       });
     }
     for (const v of this.vehicles) {
@@ -1620,7 +1680,7 @@ export class Engine {
       const n = this.occupancy(b.id);
       if (!n) continue;
       const f = doorFrontOf(b);
-      if (vis(f.x * TILE, f.y * TILE)) this.badge(f.x + 0.85, f.y - 1.3, `👥 ${n}`);
+      if (vis(f.x * TILE, f.y * TILE)) this.badge(f.x + 0.85, f.y - 1.3, `👥 ${n}`, labelAlpha);
     }
 
     // rain (screen space)
@@ -1667,8 +1727,10 @@ export class Engine {
     }
   }
 
-  private badge(x: number, y: number, text: string) {
+  private badge(x: number, y: number, text: string, alpha = 1) {
+    if (alpha <= 0.02) return;
     const ctx = this.ctx;
+    ctx.globalAlpha = alpha;
     ctx.font = `700 8px ${FONT}`;
     ctx.textAlign = 'center';
     const w = ctx.measureText(text).width + 10;
@@ -1681,6 +1743,7 @@ export class Engine {
     ctx.stroke();
     ctx.fillStyle = '#fff';
     ctx.fillText(text, x * TILE, y * TILE + 1.8);
+    ctx.globalAlpha = 1;
   }
 
   /** Inside a building: the room, its furniture, and everyone in it. */
@@ -1760,7 +1823,7 @@ export class Engine {
       const tall = f && ['shelf', 'fridge', 'books', 'ticketmachine', 'quizmachine', 'washer', 'dryer', 'door', 'escalator', 'kitchen', 'shower', 'weights', 'fire', 'tv', 'treadmill', 'barberchair'].includes(f.k);
       const my = (f ? f.y * TILE - (tall ? 56 : 26) : (u.at[1] - 1.6) * TILE) + Math.sin(this.t * 2.4 + mx) * 2;
       const near = this.nearUse === u;
-      ctx.globalAlpha = near ? 1 : 0.82;
+      ctx.globalAlpha = near ? 1 : 0.82 * Math.max(0.55, labelAlphaForZoom(this.zoomFactor));
       ctx.fillStyle = near ? '#ffd23f' : 'rgba(255,255,255,0.92)';
       ctx.beginPath();
       ctx.roundRect(mx - 9, my - 9, 18, 18, 6);
@@ -1777,8 +1840,9 @@ export class Engine {
     ctx.fillText('▼ EXIT', (r.exit + 0.5) * TILE, (r.h + 0.35) * TILE);
   }
 
-  private spotMarker(sp: Building, near: boolean) {
+  private spotMarker(sp: Building, near: boolean, alpha = 1) {
     const ctx = this.ctx;
+    ctx.globalAlpha = near ? 1 : alpha;
     const x = sp.x * TILE;
     const y = (sp.y - 1.25) * TILE + Math.sin(this.t * 2.4 + sp.x) * 2.5;
     ctx.fillStyle = 'rgba(0,0,0,0.22)';
@@ -1803,9 +1867,10 @@ export class Engine {
     ctx.fillStyle = '#000';
     ctx.fillText(sp.emoji ?? '⭐', x, y + 1);
     ctx.textBaseline = 'alphabetic';
+    ctx.globalAlpha = 1;
   }
 
-  private nameTag(x: number, y: number, name: string, kind: 'me' | 'npc' | 'player', bubble?: { text: string; until: number } | null, role?: string) {
+  private nameTag(x: number, y: number, name: string, kind: 'me' | 'npc' | 'player', bubble?: { text: string; until: number } | null, role?: string, alpha = 1) {
     const ctx = this.ctx;
     const px = x * TILE;
     const py = y * TILE - 50;
@@ -1813,12 +1878,14 @@ export class Engine {
     ctx.textAlign = 'center';
     const label = kind === 'npc' ? `${name} · ${role ? (role.length <= 14 ? role : 'staff') : 'NPC'}` : name;
     const w = ctx.measureText(label).width + 10;
+    ctx.globalAlpha = alpha;
     ctx.fillStyle = kind === 'me' ? 'rgba(255,210,63,0.95)' : kind === 'npc' ? 'rgba(30,30,40,0.55)' : 'rgba(255,255,255,0.95)';
     ctx.beginPath();
     ctx.roundRect(px - w / 2, py - 9, w, 12, 6);
     ctx.fill();
     ctx.fillStyle = kind === 'npc' ? '#f0f0f0' : '#1b1b1b';
     ctx.fillText(label, px, py);
+    ctx.globalAlpha = 1;
     if (bubble && bubble.until > this.t) {
       const alpha = Math.min(1, (bubble.until - this.t) * 2);
       ctx.globalAlpha = alpha;

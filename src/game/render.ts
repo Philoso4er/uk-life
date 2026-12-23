@@ -52,6 +52,23 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxW: number, size
   return s;
 }
 
+/** A rectangle in world px. Static drawing culls to it so a chunk bake
+ *  only pays for the tiles/buildings it actually shows. */
+export interface ViewRect { x0: number; y0: number; x1: number; y1: number }
+const FULL_VIEW = (): ViewRect => ({ x0: -64, y0: -64, x1: W * TILE + 64, y1: H * TILE + 64 });
+const inView = (v: ViewRect, x: number, y: number, w = 0, h = 0, m = 0) =>
+  x + w > v.x0 - m && x < v.x1 + m && y + h > v.y0 - m && y < v.y1 + m;
+
+/** Soft-edged ground shadow: layered translucent ellipses, no hard rim. */
+export function softShadow(ctx: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, alpha = 0.22) {
+  for (const [k, a] of [[1.25, 0.35], [1.1, 0.55], [0.95, 1]] as const) {
+    ctx.fillStyle = `rgba(20,26,18,${(alpha * a).toFixed(3)})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, rx * k, ry * k, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 /** Pre-render the static world (ground, buildings, trees) at `scale` device px per world px. */
 export function prerenderWorld(scale: number, city: CityDef = ACTIVE_CITY): HTMLCanvasElement {
   useCity(city);
@@ -60,20 +77,80 @@ export function prerenderWorld(scale: number, city: CityDef = ACTIVE_CITY): HTML
   c.height = Math.round(H * TILE * scale);
   const ctx = c.getContext('2d')!;
   ctx.scale(scale, scale);
-  drawGround(ctx);
-  drawBackdrop(ctx);
-  drawStreetMarkings(ctx);
-  drawTramLines(ctx);
-  drawPark(ctx);
-  for (const b of buildings) drawBuilding(ctx, b);
-  drawFurniture(ctx);
-  for (const t of trees) drawTree(ctx, t.x * TILE, t.y * TILE, t.r * TILE);
+  drawStatic(ctx, FULL_VIEW());
   return c;
 }
 
-function drawGround(ctx: CanvasRenderingContext2D) {
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
+function drawStatic(ctx: CanvasRenderingContext2D, view: ViewRect) {
+  drawGround(ctx, view);
+  drawBackdrop(ctx, view);
+  drawStreetMarkings(ctx, view);
+  drawTramLines(ctx);
+  drawPark(ctx, view);
+  for (const b of buildings) if (inView(view, b.x * TILE, b.y * TILE, b.w * TILE, b.h * TILE, 24)) drawBuilding(ctx, b);
+  drawFurniture(ctx);
+  for (const t of trees) if (inView(view, t.x * TILE, t.y * TILE, 0, 0, t.r * TILE + 16)) drawTree(ctx, t.x * TILE, t.y * TILE, t.r * TILE);
+}
+
+// ---------------------------------------------------------- chunked static
+// The whole-city prerender was fixed at 2x, so on a DPR-3 phone (displaying
+// ~3.5 device px per world px at default zoom, ~6 zoomed in) it upscaled
+// and went soft. A single canvas at display scale would be 6000x5600+
+// (memory/canvas-limit risk), so the static world is baked in 8-tile
+// chunks at the current display scale and only visible chunks exist.
+export const CHUNK_TILES = 8;
+/** world-px margin baked around each chunk so shadows/awnings that cross
+ *  a chunk edge aren't clipped (the engine blits only the chunk proper) */
+export const CHUNK_MARGIN = 24;
+
+/** Static bake scale for a display scale (dpr x zoom): quantised up to
+ *  half steps so pinch-zoom reuses bakes, capped for chunk memory. Pure. */
+export function staticScaleFor(displayScale: number): number {
+  return Math.max(2, Math.min(4, Math.ceil(displayScale * 2) / 2));
+}
+
+/** Chunk index range covering a view rect (world px), clamped to the city. Pure. */
+export function chunkRangeForView(view: ViewRect, cityW: number, cityH: number) {
+  const cs = CHUNK_TILES * TILE;
+  const clamp = (v: number, max: number) => Math.max(0, Math.min(max, v));
+  return {
+    cx0: clamp(Math.floor(view.x0 / cs), Math.ceil(cityW / CHUNK_TILES) - 1),
+    cy0: clamp(Math.floor(view.y0 / cs), Math.ceil(cityH / CHUNK_TILES) - 1),
+    cx1: clamp(Math.floor((view.x1 - 1) / cs), Math.ceil(cityW / CHUNK_TILES) - 1),
+    cy1: clamp(Math.floor((view.y1 - 1) / cs), Math.ceil(cityH / CHUNK_TILES) - 1),
+  };
+}
+
+/** Bake one static chunk (with margin) at `scale` device px per world px. */
+export function prerenderChunk(city: CityDef, cx: number, cy: number, scale: number): HTMLCanvasElement {
+  useCity(city);
+  const cs = CHUNK_TILES * TILE;
+  const x0 = cx * cs;
+  const y0 = cy * cs;
+  const c = document.createElement('canvas');
+  c.width = Math.round((cs + CHUNK_MARGIN * 2) * scale);
+  c.height = Math.round((cs + CHUNK_MARGIN * 2) * scale);
+  const ctx = c.getContext('2d')!;
+  ctx.scale(scale, scale);
+  ctx.translate(CHUNK_MARGIN - x0, CHUNK_MARGIN - y0);
+  const view: ViewRect = { x0: x0 - CHUNK_MARGIN, y0: y0 - CHUNK_MARGIN, x1: x0 + cs + CHUNK_MARGIN, y1: y0 + cs + CHUNK_MARGIN };
+  ctx.beginPath();
+  ctx.rect(view.x0, view.y0, view.x1 - view.x0, view.y1 - view.y0);
+  ctx.clip();
+  // base coat so chunk edges beyond the city still read as ground
+  ctx.fillStyle = '#69ab4e';
+  ctx.fillRect(view.x0, view.y0, view.x1 - view.x0, view.y1 - view.y0);
+  drawStatic(ctx, view);
+  return c;
+}
+
+function drawGround(ctx: CanvasRenderingContext2D, view: ViewRect = FULL_VIEW()) {
+  const tx0 = Math.max(0, Math.floor(view.x0 / TILE));
+  const ty0 = Math.max(0, Math.floor(view.y0 / TILE));
+  const tx1 = Math.min(W - 1, Math.floor(view.x1 / TILE));
+  const ty1 = Math.min(H - 1, Math.floor(view.y1 / TILE));
+  for (let y = ty0; y <= ty1; y++)
+    for (let x = tx0; x <= tx1; x++) {
       const t = tiles[idx(x, y)];
       const px = x * TILE;
       const py = y * TILE;
@@ -96,8 +173,14 @@ function drawGround(ctx: CanvasRenderingContext2D) {
           }
           break;
         case T.Pave:
-          ctx.fillStyle = '#cdc9bf';
+          ctx.fillStyle = r > 0.5 ? '#cdc9bf' : '#c9c5ba';
           ctx.fillRect(px, py, TILE, TILE);
+          // slab tint variation + aggregate speckle so pavements aren't flat
+          ctx.fillStyle = r > 0.75 ? 'rgba(255,255,255,0.10)' : 'rgba(90,85,70,0.07)';
+          ctx.fillRect(px, py, 16, 16);
+          ctx.fillRect(px + 16, py + 16, 16, 16);
+          ctx.fillStyle = 'rgba(105,100,88,0.35)';
+          for (let k = 0; k < 5; k++) ctx.fillRect(px + hash(x * 5 + k, y * 3) * 30, py + hash(x, y * 7 + k) * 30, 1.4, 1.4);
           ctx.fillStyle = '#bab6ab';
           ctx.fillRect(px, py, TILE, 1);
           ctx.fillRect(px, py + 16, TILE, 1);
@@ -113,6 +196,11 @@ function drawGround(ctx: CanvasRenderingContext2D) {
         case T.Road:
           ctx.fillStyle = r > 0.5 ? '#4b4e56' : '#494c54';
           ctx.fillRect(px, py, TILE, TILE);
+          // asphalt aggregate + faint tyre-polish bands
+          ctx.fillStyle = 'rgba(255,255,255,0.10)';
+          for (let k = 0; k < 6; k++) ctx.fillRect(px + hash(x * 3 + k, y * 11) * 30, py + hash(x * 13, y + k) * 30, 1.3, 1.3);
+          ctx.fillStyle = 'rgba(0,0,0,0.10)';
+          for (let k = 0; k < 4; k++) ctx.fillRect(px + hash(x + k, y * 5) * 30, py + hash(x * 7, y * 3 + k) * 30, 1.6, 1.6);
           if (r > 0.85) {
             ctx.fillStyle = '#42454c';
             ctx.fillRect(px + r * 16, py + 8, 10, 6); // pothole patch
@@ -186,24 +274,26 @@ function drawGround(ctx: CanvasRenderingContext2D) {
     }
 
   // Railway: sleepers + rails along whichever rows are Rail tiles
-  const railRows = [...new Set(Array.from({ length: H }, (_, y) => y).filter((y) => tiles[idx(Math.floor(W / 2), y)] === T.Rail))];
+  const vx0 = Math.max(0, Math.floor(view.x0 / 10) * 10);
+  const vx1 = Math.min(W * TILE, view.x1);
+  const railRows = [...new Set(Array.from({ length: H }, (_, y) => y).filter((y) => tiles[idx(Math.floor(W / 2), y)] === T.Rail && inView(view, 0, y * TILE, W * TILE, TILE)))];
   ctx.fillStyle = '#5b4632';
   for (const ry of railRows)
-    for (let x = 0; x < W * TILE; x += 10) ctx.fillRect(x, ry * TILE + 6, 5, 22);
+    for (let x = vx0; x < vx1; x += 10) ctx.fillRect(x, ry * TILE + 6, 5, 22);
   ctx.fillStyle = '#c9ced4';
-  for (const ry of railRows) [10, 23].forEach((dy) => ctx.fillRect(0, ry * TILE + dy, W * TILE, 2.5));
+  for (const ry of railRows) [10, 23].forEach((dy) => ctx.fillRect(vx0, ry * TILE + dy, vx1 - vx0, 2.5));
   // Fence (palisade) along Fence tile rows
-  const fenceRows = [...new Set(Array.from({ length: H }, (_, y) => y).filter((y) => tiles[idx(Math.floor(W / 2), y)] === T.Fence))];
+  const fenceRows = [...new Set(Array.from({ length: H }, (_, y) => y).filter((y) => tiles[idx(Math.floor(W / 2), y)] === T.Fence && inView(view, 0, y * TILE, W * TILE, TILE)))];
   ctx.fillStyle = '#2b4d3a';
   for (const fy of fenceRows) {
-    ctx.fillRect(0, fy * TILE + 8, W * TILE, 3);
-    ctx.fillRect(0, fy * TILE + 22, W * TILE, 3);
-    for (let x = 0; x < W * TILE; x += 6) ctx.fillRect(x, fy * TILE + 4, 2, 24);
+    ctx.fillRect(vx0, fy * TILE + 8, vx1 - vx0, 3);
+    ctx.fillRect(vx0, fy * TILE + 22, vx1 - vx0, 3);
+    for (let x = Math.floor(view.x0 / 6) * 6; x < vx1; x += 6) ctx.fillRect(x, fy * TILE + 4, 2, 24);
   }
 
   // kerbs: darker edge where pavement meets road
-  for (let y = 0; y < H; y++)
-    for (let x = 0; x < W; x++) {
+  for (let y = ty0; y <= ty1; y++)
+    for (let x = tx0; x <= tx1; x++) {
       if (tiles[idx(x, y)] !== T.Pave) continue;
       const px = x * TILE;
       const py = y * TILE;
@@ -217,7 +307,7 @@ function drawGround(ctx: CanvasRenderingContext2D) {
 
 
 /** Non-enterable scenery: river, bridge, stadium, street-name labels. */
-function drawBackdrop(ctx: CanvasRenderingContext2D) {
+function drawBackdrop(ctx: CanvasRenderingContext2D, view: ViewRect = FULL_VIEW()) {
   const bd = C.backdrop;
   if (!bd) return;
   if (bd.river) {
@@ -229,7 +319,7 @@ function drawBackdrop(ctx: CanvasRenderingContext2D) {
     ctx.fillStyle = g;
     ctx.fillRect(0, y0, W * TILE, y1 - y0);
     ctx.fillStyle = 'rgba(255,255,255,0.35)';
-    for (let x = 0; x < W; x++) for (let k = 0; k < 2; k++) {
+    for (let x = Math.max(0, Math.floor(view.x0 / TILE)); x < Math.min(W, Math.ceil(view.x1 / TILE)); x++) for (let k = 0; k < 2; k++) {
       const r = hash(x * 3 + k, bd.river.y0);
       ctx.fillRect(x * TILE + r * 20, y0 + 6 + hash(k, x) * (y1 - y0 - 12), 10, 2);
     }
@@ -358,6 +448,7 @@ function drawBackdrop(ctx: CanvasRenderingContext2D) {
     ctx.fillText(bd.wheel.label, cx, 4.6 * TILE + 13);
   }
   for (const l of bd.labels ?? []) {
+    if (!inView(view, l.x * TILE, l.y * TILE, 0, 0, 90)) continue;
     ctx.fillStyle = 'rgba(40,45,55,0.55)';
     ctx.font = `700 ${l.size ?? 11}px ${FONT}`;
     ctx.textAlign = 'center';
@@ -402,7 +493,7 @@ function drawTramLines(ctx: CanvasRenderingContext2D) {
   }
 }
 
-function drawStreetMarkings(ctx: CanvasRenderingContext2D) {
+function drawStreetMarkings(ctx: CanvasRenderingContext2D, view: ViewRect = FULL_VIEW()) {
   const { roads, zebras, crossStreet } = C.traffic;
   const inZebra = (x: number, roadIdx: number) => zebras.some((z) => z.road === roadIdx && x + 22 > z.x0 * TILE - 6 && x < z.x1 * TILE + 6);
   const inCross = (x: number) => !!crossStreet && x > (crossStreet.x0 - 1) * TILE && x < (crossStreet.x1 + 1) * TILE;
@@ -410,7 +501,7 @@ function drawStreetMarkings(ctx: CanvasRenderingContext2D) {
   ctx.fillStyle = '#f2f2f2';
   roads.forEach((road, ri) => {
     const cy = ((road.y0 + road.y1) / 2) * TILE - 1.5;
-    for (let x = 0; x < W * TILE; x += 40) {
+    for (let x = Math.max(0, Math.floor(view.x0 / 40) * 40); x < Math.min(W * TILE, view.x1); x += 40) {
       if (inCross(x) || inZebra(x, ri)) continue;
       ctx.fillRect(x, cy, 22, 3);
     }
@@ -469,11 +560,12 @@ function drawStreetMarkings(ctx: CanvasRenderingContext2D) {
   }
 }
 
-function drawPark(ctx: CanvasRenderingContext2D) {
+function drawPark(ctx: CanvasRenderingContext2D, view: ViewRect = FULL_VIEW()) {
   if (pond) drawPond(ctx);
   if (bandstand) drawBandstand(ctx);
   // benches
   for (const b of benches) {
+    if (!inView(view, b.x * TILE, b.y * TILE, 0, 0, 40)) continue;
     const x = b.x * TILE;
     const y = b.y * TILE;
     ctx.fillStyle = 'rgba(0,0,0,0.2)';
@@ -490,7 +582,7 @@ function drawPark(ctx: CanvasRenderingContext2D) {
     { x: 31, y: 31.1, title: 'PECKWELL COMMON', sub: 'No ball games. No fun. Dogs welcome.' },
     { x: 47, y: 31.1, title: 'PECKWELL COMMON', sub: 'Please clean up after your dog (Gary).' },
   ];
-  for (const sg of signs) signPost(ctx, sg.x * TILE, sg.y * TILE, sg.title, sg.sub);
+  for (const sg of signs) if (inView(view, sg.x * TILE, sg.y * TILE, 0, 0, 60)) signPost(ctx, sg.x * TILE, sg.y * TILE, sg.title, sg.sub);
 }
 
 function drawPond(ctx: CanvasRenderingContext2D) {
@@ -576,10 +668,7 @@ function signPost(ctx: CanvasRenderingContext2D, x: number, y: number, title: st
 }
 
 function drawTree(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
-  ctx.fillStyle = 'rgba(0,0,0,0.22)';
-  ctx.beginPath();
-  ctx.ellipse(x + 4, y + r * 0.55, r * 0.9, r * 0.45, 0, 0, Math.PI * 2);
-  ctx.fill();
+  softShadow(ctx, x + 5, y + r * 0.58, r * 0.92, r * 0.44, 0.24);
   ctx.fillStyle = '#5b3d24';
   ctx.fillRect(x - 3, y - 4, 6, r * 0.7);
   const g = ['#2f6f2c', '#3b8a35', '#4ea343'];
@@ -620,18 +709,30 @@ function drawBuilding(ctx: CanvasRenderingContext2D, b: Building) {
   const ph = b.h * TILE;
   const north = b.face === 'N';
   const isHome = b.kind === 'home' || b.id.startsWith('terrace');
-  // drop shadow
-  ctx.fillStyle = 'rgba(0,0,0,0.18)';
-  ctx.fillRect(px + 6, py + 6, pw, ph);
+  // soft drop shadow: layered offsets so the edge feathers instead of stamping
+  for (const [off, a] of [[11, 0.05], [8, 0.07], [5, 0.09]] as const) {
+    ctx.fillStyle = `rgba(18,24,16,${a})`;
+    ctx.beginPath();
+    ctx.roundRect(px + off, py + off, pw, ph, 6);
+    ctx.fill();
+  }
 
   if (!north) {
     const roofH = isHome ? 1.85 * TILE : b.kind === 'tube' ? 1.35 * TILE : 1.5 * TILE; // slimmer roofs, more facade/shopfront
     drawRoof(ctx, b, px, py, pw, roofH, isHome);
-    // facade
+    // facade (gentle vertical falloff + cornice shadow under the roof)
     const fy = py + roofH;
     const fh = ph - roofH;
-    ctx.fillStyle = b.facade;
+    const fg = ctx.createLinearGradient(0, fy, 0, fy + fh);
+    fg.addColorStop(0, shade(b.facade, 10));
+    fg.addColorStop(0.25, b.facade);
+    fg.addColorStop(1, shade(b.facade, -16));
+    ctx.fillStyle = fg;
     ctx.fillRect(px, fy, pw, fh);
+    ctx.fillStyle = 'rgba(0,0,0,0.20)';
+    ctx.fillRect(px, fy, pw, 3);
+    ctx.fillStyle = 'rgba(255,255,255,0.14)';
+    ctx.fillRect(px, fy + 3, pw, 1.5);
     // brick texture
     ctx.fillStyle = shade(b.facade, -14);
     for (let yy = fy + 4; yy < fy + fh; yy += 6)
@@ -764,13 +865,44 @@ function drawShopfront(ctx: CanvasRenderingContext2D, b: Building, x: number, y:
   ctx.textAlign = 'center';
   fitText(ctx, b.sign, w - 12, 10.5);
   ctx.fillText(b.sign, x + w / 2, signY + 10.5);
-  // glazing
-  ctx.fillStyle = '#26323d';
+  // glazing with a lit interior behind it: warm back wall, shelf
+  // silhouettes and hanging lights, then a cool glass tint over the top
+  const ig = ctx.createLinearGradient(0, glassY, 0, glassY + glassH);
+  ig.addColorStop(0, '#4a3b2c');
+  ig.addColorStop(0.55, '#6b543a');
+  ig.addColorStop(1, '#3a2f24');
+  ctx.fillStyle = ig;
   ctx.fillRect(x + 4, glassY, w - 8, glassH);
-  ctx.fillStyle = '#3d5466';
+  for (let i = 0; i < b.w; i++) {
+    const gx = x + i * TILE + 6;
+    // back shelves with stock blobs
+    ctx.fillStyle = 'rgba(30,22,16,0.55)';
+    ctx.fillRect(gx + 1, glassY + glassH * 0.42, TILE - 8, 2);
+    ctx.fillRect(gx + 1, glassY + glassH * 0.68, TILE - 8, 2);
+    for (let j = 0; j < 4; j++) {
+      ctx.fillStyle = ['rgba(232,180,110,0.8)', 'rgba(190,120,80,0.8)', 'rgba(150,180,150,0.75)', 'rgba(220,210,190,0.8)'][(i + j) % 4];
+      ctx.fillRect(gx + 2 + j * 6, glassY + glassH * 0.42 - 5 - hash(i, j) * 2, 4, 5);
+      ctx.fillRect(gx + 3 + j * 6, glassY + glassH * 0.68 - 4, 3.5, 4);
+    }
+    // hanging light
+    ctx.fillStyle = 'rgba(255,224,150,0.95)';
+    ctx.beginPath();
+    ctx.arc(gx + (TILE - 6) / 2, glassY + 5, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,214,120,0.16)';
+    ctx.beginPath();
+    ctx.arc(gx + (TILE - 6) / 2, glassY + 5, 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(61,84,102,0.45)';
   for (let i = 0; i < b.w; i++) {
     ctx.fillRect(x + i * TILE + 6, glassY + 2, TILE - 6, glassH - 4);
   }
+  // mullions
+  ctx.fillStyle = 'rgba(24,30,38,0.85)';
+  for (let i = 0; i <= b.w; i++) ctx.fillRect(x + i * TILE + 3, glassY, 2, glassH);
+  ctx.fillRect(x + 4, glassY, w - 8, 2);
+  ctx.fillRect(x + 4, glassY + glassH - 2, w - 8, 2);
   ctx.fillStyle = 'rgba(255,255,255,0.18)';
   for (let i = 0; i < b.w; i++) {
     ctx.beginPath();
@@ -1013,7 +1145,7 @@ export const fakeAdFor = (bb: Billboard, city: CityDef = C) => {
   return ads[Math.abs([...bb.id].reduce((a, c) => a + c.charCodeAt(0), 0)) % ads.length];
 };
 
-export function drawBillboard(ctx: CanvasRenderingContext2D, bb: Billboard, t: number, highlight: boolean, city: CityDef = C) {
+export function drawBillboard(ctx: CanvasRenderingContext2D, bb: Billboard, t: number, highlight: boolean, city: CityDef = C, labelAlpha = 1) {
   const x = bb.x * TILE;
   const y = bb.y * TILE;
   const w = bb.w * TILE;
@@ -1051,10 +1183,10 @@ export function drawBillboard(ctx: CanvasRenderingContext2D, bb: Billboard, t: n
   ctx.fillStyle = ad.fg;
   const big = fitText(ctx, ad.head, w - 10, h * 0.34, 800);
   ctx.fillText(ad.head, x + w / 2, y + h * 0.16 + big);
-  ctx.globalAlpha = 0.92;
+  ctx.globalAlpha = 0.92 * labelAlpha;
   fitText(ctx, ad.sub, w - 12, h * 0.2, 600);
   ctx.fillText(ad.sub, x + w / 2, y + h * 0.68);
-  ctx.globalAlpha = 0.75;
+  ctx.globalAlpha = 0.75 * labelAlpha;
   fitText(ctx, `slot £${BILLBOARD_PRICE_PER_WEEK_GBP}/wk · tap`, w - 10, h * 0.16, 700);
   ctx.fillText(`slot £${BILLBOARD_PRICE_PER_WEEK_GBP}/wk · tap`, x + w / 2, y + h * 0.9);
   ctx.globalAlpha = 1;

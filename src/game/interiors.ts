@@ -732,9 +732,21 @@ const rr = (ctx: C, x: number, y: number, w: number, h: number, r: number, c: st
   ctx.roundRect(x, y, w, h, r);
   ctx.fill();
 };
+/** Soft contact shadow under furniture: layered ellipses, feathered edge. */
+const contactShadow = (ctx: C, cx: number, cy: number, rx: number, ry = 4) => {
+  for (const [k, a] of [[1.3, 0.05], [1.12, 0.08], [0.95, 0.13]] as const) {
+    ctx.fillStyle = `rgba(24,18,12,${a})`;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx * k, ry * k, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+};
 const box = (ctx: C, x: number, y: number, w: number, h: number, rise: number, c: string, top?: string) => {
   // a 3/4-view block: top face then front face, `rise` px tall
+  contactShadow(ctx, x + w / 2, y + h - 1, w / 2);
   rr(ctx, x, y - rise, w, h, 3, top ?? shade(c, 28));
+  ctx.fillStyle = 'rgba(255,255,255,0.20)';
+  ctx.fillRect(x + 2, y - rise + 1, w - 4, 1.5); // top edge catch-light
   ctx.fillStyle = c;
   ctx.fillRect(x, y + h - rise - 2, w, rise + 2);
   ctx.fillStyle = 'rgba(0,0,0,0.18)';
@@ -769,6 +781,10 @@ export function drawRoomStatic(ctx: C, r: Interior) {
           ctx.fillStyle = b;
           ctx.fillRect(px, py, TILE, TILE);
         }
+        ctx.strokeStyle = 'rgba(0,0,0,0.14)';
+        ctx.strokeRect(px + 0.5, py + 0.5, TILE - 1, TILE - 1);
+        ctx.fillStyle = 'rgba(255,255,255,0.06)';
+        ctx.fillRect(px + 2, py + 2, TILE - 4, 5); // polished sheen
       } else if (r.floor === 'wood') {
         ctx.fillStyle = (y * 3 + Math.floor((x + (y % 2) * 0.5) / 2)) % 2 ? b : a;
         ctx.fillRect(px, py, TILE, TILE);
@@ -776,6 +792,16 @@ export function drawRoomStatic(ctx: C, r: Interior) {
         ctx.fillRect(px, py + 15, TILE, 1);
         ctx.fillRect(px + ((x + y) % 2 ? 0 : 16), py, 1, 15);
         ctx.fillRect(px + ((x + y) % 2 ? 16 : 0), py + 16, 1, 16);
+        // grain: two deterministic wavy streaks per plank
+        ctx.strokeStyle = 'rgba(90,55,25,0.20)';
+        ctx.lineWidth = 1;
+        for (let gI = 0; gI < 2; gI++) {
+          const gy = py + 4 + gI * 16 + ((x * 7 + y * 3 + gI * 5) % 7);
+          ctx.beginPath();
+          ctx.moveTo(px + 1, gy);
+          ctx.quadraticCurveTo(px + 16, gy + ((x + gI) % 3) - 1, px + TILE - 1, gy);
+          ctx.stroke();
+        }
       } else if (r.floor === 'tile') {
         ctx.fillStyle = (x + y) % 2 ? b : a;
         ctx.fillRect(px, py, TILE, TILE);
@@ -788,6 +814,10 @@ export function drawRoomStatic(ctx: C, r: Interior) {
           ctx.arc(px + 8 + (i % 2) * 16, py + 8 + Math.floor(i / 2) * 16, 2.2, 0, Math.PI * 2);
           ctx.fill();
         }
+        ctx.fillStyle = 'rgba(0,0,0,0.10)';
+        for (let i = 0; i < 7; i++) ctx.fillRect(px + ((x * 13 + i * 9) % 29), py + ((y * 11 + i * 7) % 29), 1.6, 1.6);
+        ctx.fillStyle = 'rgba(255,255,255,0.07)';
+        for (let i = 0; i < 5; i++) ctx.fillRect(px + ((x * 7 + i * 11) % 29), py + ((y * 13 + i * 5) % 29), 1.4, 1.4);
       } else if (r.floor === 'concrete') {
         if ((x * 7 + y * 13) % 5 === 0) {
           ctx.fillStyle = b;
@@ -807,6 +837,15 @@ export function drawRoomStatic(ctx: C, r: Interior) {
   wall.addColorStop(1, r.wallC);
   ctx.fillStyle = wall;
   ctx.fillRect(0, 0, W, 2 * TILE);
+  // wallpaper stripes + picture rail + cornice shadow
+  ctx.fillStyle = 'rgba(255,255,255,0.055)';
+  for (let sx = 6; sx < W; sx += 18) ctx.fillRect(sx, 0, 7, 2 * TILE);
+  ctx.fillStyle = 'rgba(0,0,0,0.10)';
+  ctx.fillRect(0, 0, W, 5);
+  ctx.fillStyle = 'rgba(255,255,255,0.16)';
+  ctx.fillRect(0, 5, W, 1.5);
+  ctx.fillStyle = 'rgba(0,0,0,0.14)';
+  ctx.fillRect(0, 2 * TILE - 13, W, 2);
   ctx.fillStyle = r.trimC;
   ctx.fillRect(0, 2 * TILE - 6, W, 6);
   ctx.fillStyle = 'rgba(0,0,0,0.18)';
@@ -874,9 +913,23 @@ export function drawFurn(ctx: C, f: Furn, t: number) {
       g.addColorStop(0, '#9fd3f0');
       g.addColorStop(1, '#d8f0fb');
       rr(ctx, x + 7, 11, w - 14, 34, 2, g as unknown as string);
+      // rooftops across the street
+      ctx.fillStyle = 'rgba(90,105,125,0.55)';
+      ctx.fillRect(x + 7, 34, w * 0.4, 11);
+      ctx.fillRect(x + w * 0.55, 30, w * 0.38, 15);
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      for (let i = 0; i < f.w * 2; i++) ctx.fillRect(x + 10 + i * 9, 36 + (i % 2) * 4, 3, 3);
       ctx.fillStyle = '#f4f4f4';
       ctx.fillRect(x + w / 2 - 1.5, 11, 3, 34);
       ctx.fillRect(x + 7, 27, w - 14, 2.5);
+      // sill + a little plant
+      ctx.fillRect(x + 2, 46, w - 4, 3);
+      ctx.fillStyle = '#b5651d';
+      ctx.fillRect(x + w - 15, 41, 6, 5);
+      ctx.fillStyle = '#2e8b57';
+      ctx.beginPath();
+      ctx.ellipse(x + w - 12, 38, 5, 4, 0, 0, Math.PI * 2);
+      ctx.fill();
       break;
     }
     case 'mirror':
@@ -931,10 +984,45 @@ export function drawFurn(ctx: C, f: Furn, t: number) {
           ctx.ellipse(x + 8 + i * 10, y - 6, 4, 2.5, 0, 0, Math.PI * 2);
           ctx.fill();
         }
+        ctx.fillStyle = 'rgba(255,255,255,0.28)';
+        ctx.beginPath();
+        ctx.moveTo(x + 6, y - 1);
+        ctx.lineTo(x + 20, y - 14);
+        ctx.lineTo(x + 27, y - 14);
+        ctx.lineTo(x + 13, y - 1);
+        ctx.fill();
       }
+      // front panelling
+      ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+      ctx.lineWidth = 1.2;
+      for (let i = 0; i < f.w; i++) ctx.strokeRect(x + i * TILE + 4, y + h - 13, TILE - 8, 9);
       if (f.k === 'bar') {
         ctx.fillStyle = 'rgba(255,220,150,0.25)';
         ctx.fillRect(x, y + h - 14, w, 2);
+        // brass foot rail + drip mats + a couple of glasses on top
+        ctx.fillStyle = '#c9a227';
+        ctx.fillRect(x + 3, y + h - 4, w - 6, 2);
+        ctx.fillStyle = 'rgba(20,20,20,0.55)';
+        for (let i = 0; i < f.w; i++) ctx.fillRect(x + i * TILE + 5, y - 13, 14, 3);
+        ctx.fillStyle = 'rgba(245,215,122,0.9)';
+        for (let i = 0; i < Math.min(3, f.w); i++) ctx.fillRect(x + 10 + i * 26, y - 17, 3.5, 5);
+      }
+      if (f.k === 'counter') {
+        // mugs + a cake stand on top, deterministic by position
+        for (let i = 0; i < f.w; i++) {
+          if ((i + f.x) % 2) continue;
+          ctx.fillStyle = ['#e74c3c', '#2d6cdf', '#f2b705'][(i + f.y) % 3];
+          ctx.fillRect(x + i * TILE + 7, y - 20, 5, 5);
+          ctx.fillStyle = 'rgba(255,255,255,0.75)';
+          ctx.fillRect(x + i * TILE + 7, y - 20, 5, 1.4);
+        }
+        ctx.fillStyle = '#d9dee3';
+        ctx.fillRect(x + w - 22, y - 19, 14, 2);
+        ctx.fillRect(x + w - 16, y - 17, 2, 4);
+        ctx.fillStyle = '#e0a95a';
+        ctx.beginPath();
+        ctx.ellipse(x + w - 15, y - 21, 6, 3, 0, Math.PI, 0);
+        ctx.fill();
       }
       break;
     }
@@ -961,7 +1049,23 @@ export function drawFurn(ctx: C, f: Furn, t: number) {
       ctx.fill();
       rr(ctx, x + w / 2 - 2, y + h / 2 - 4, 4, h / 2, 1, '#3a3a3a');
       rr(ctx, x + 3, y - 4, w - 6, h - 6, 5, f.c ?? '#a0744a');
+      ctx.strokeStyle = 'rgba(90,55,25,0.30)';
+      ctx.lineWidth = 1;
+      for (let gI = 0; gI < 2; gI++) {
+        ctx.beginPath();
+        ctx.moveTo(x + 6, y + 2 + gI * 7);
+        ctx.quadraticCurveTo(x + w / 2, y + 3 + gI * 7, x + w - 6, y + 2 + gI * 7);
+        ctx.stroke();
+      }
       rr(ctx, x + 3, y + h - 12, w - 6, 3, 1, 'rgba(0,0,0,0.25)');
+      // a mug and a folded paper, left by whoever was here last
+      ctx.fillStyle = '#f4f1e8';
+      ctx.fillRect(x + w - 15, y + 1, 8, 6);
+      ctx.fillStyle = 'rgba(0,0,0,0.35)';
+      ctx.fillRect(x + w - 14, y + 3, 6, 1);
+      ctx.fillRect(x + w - 14, y + 5, 4, 1);
+      ctx.fillStyle = '#2d6cdf';
+      ctx.fillRect(x + 7, y + 2, 4.5, 4.5);
       break;
     case 'chair':
     case 'stool':
@@ -1016,6 +1120,13 @@ export function drawFurn(ctx: C, f: Furn, t: number) {
       if (f.k === 'sofa') {
         ctx.fillStyle = 'rgba(0,0,0,0.12)';
         for (let i = 1; i < f.w; i++) ctx.fillRect(x + i * TILE, y + 2, 1.5, h - 10);
+        // seat cushion tops + throw pillows
+        ctx.fillStyle = 'rgba(255,255,255,0.10)';
+        for (let i = 0; i < f.w; i++) ctx.fillRect(x + i * TILE + 4, y + 3, TILE - 8, 4);
+        rr(ctx, x + 9, y - 6, 11, 11, 3, '#e8b13a');
+        if (f.w > 1) rr(ctx, x + w - 20, y - 6, 11, 11, 3, '#2a9d8f');
+      } else {
+        rr(ctx, x + 10, y - 5, 10, 10, 3, '#e8b13a');
       }
       break;
     }
