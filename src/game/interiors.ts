@@ -267,7 +267,7 @@ export const INTERIOR_TEMPLATES: Partial<Record<VenueKind, (b: Building) => Inte
       F('armchair', 10, 6),
     ],
     uses: [
-      { id: 'till', label: 'Till (Margaret)', emoji: '🧥', at: [9.5, 3.55], face: 'up', rest: true, actions: ['coat', 'paperback', 'donate', 'pricing'] },
+      { id: 'till', label: 'Till (Margaret)', emoji: '🧥', at: [9.5, 3.55], face: 'up', rest: true, actions: ['coat', 'paperback', 'donate', 'pricing', 'adopt-cat', 'adopt-dog'] },
       { id: 'rails', label: 'The rails', emoji: '🔎', at: [7, 5.6], face: 'up', actions: ['rummage'] },
     ],
     staff: [{ name: 'Margaret', role: 'Volunteer', gender: 'female', at: [10.5, 3.4], face: 'down', look: { outfit: 'knit', outfitColor: '#b07cc6', hair: 'curly', hairColor: '#9aa0a6', accessory: 'glasses' }, bio: 'Volunteer since 1998. Prices everything at £2.50 except the thing you want, which is £15.' }],
@@ -618,6 +618,7 @@ function homeInterior(b: Building, home: HomeId, s: SaveState | null, city: City
       { id: 'mould', label: 'The damp patch', emoji: '🍄', at: [9.5, 3.4], face: 'up', actions: ['bleach', 'damptext'] },
       { id: 'desk', label: 'Laptop', emoji: '💻', at: [2, 6.6], face: 'down', actions: ['flogit'] },
       { id: 'bike', label: 'Exercise bike', emoji: '🚴', at: [10.5, 7.5], face: 'up', actions: ['spin'] },
+      { id: 'pet', label: 'Your pet', emoji: '🐾', at: [8.5, 6.6], face: 'up', actions: ['pet-feed', 'pet-play', 'pet-walk', 'pet-vet', 'pet-check'] },
     ],
     staff: home === 'sofa' ? [{ name: def.landlord, role: 'Your mate (owns the sofa)', gender: city.npcs?.gender[def.landlord] ?? 'male', at: [4.5, 6.2], face: 'down', look: { outfit: 'tracksuit', outfitColor: '#3a7bd5', hair: 'short', beard: 'stubble' }, bio: 'Your mate. Owner of the sofa. Never asks for rent, always asks for milk.' }] : [],
     hang: [[4, 5.5], [5, 6.5], [3, 6.8]],

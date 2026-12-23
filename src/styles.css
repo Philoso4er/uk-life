@@ -1310,6 +1310,61 @@ kbd {
   border-radius: 8px;
   padding: 6px;
 }
+/* quick minigames: pub quiz + scratchcards */
+.qg-question {
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin: 10px 0;
+}
+.qg-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.qg-option {
+  text-align: left;
+  justify-content: flex-start;
+}
+.qg-letter {
+  font-weight: 800;
+  opacity: 0.6;
+  margin-right: 4px;
+}
+.qg-option.right {
+  outline: 2px solid #2e9e5b;
+}
+.qg-option.wrong {
+  outline: 2px solid #e74c3c;
+}
+.qg-option.out,
+.qg-option.dim {
+  opacity: 0.35;
+}
+.qg-scratch {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 10px 0;
+}
+.qg-panel {
+  min-height: 64px;
+  border-radius: 12px;
+  border: 2px dashed rgba(255, 210, 63, 0.55);
+  background: rgba(255, 210, 63, 0.12);
+  font-size: 1.3rem;
+  font-weight: 800;
+  color: inherit;
+  cursor: pointer;
+}
+.qg-panel.revealed {
+  border-style: solid;
+  background: rgba(255, 255, 255, 0.06);
+  cursor: default;
+}
+.qg-panel.prize {
+  border-color: #2e9e5b;
+  background: rgba(46, 158, 91, 0.18);
+}
 .mg-email {
   background: #fff;
   color: #222;

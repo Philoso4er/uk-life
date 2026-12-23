@@ -10,6 +10,7 @@ import type { Building } from '../game/world';
 import { Modal } from './Dialogs';
 import { sfx } from '../game/audio';
 import { CASINO_DAILY_LOSS_CAP, CASINO_DAILY_PLAYS_CAP, CASINO_DAILY_STAKE_CAP, casinoNet, casinoOf, isSelfExcluded } from '../game/casino';
+import { QuickGame, type QuickResult } from './QuickGames';
 
 export interface PlaceTab {
   id: string;
@@ -59,6 +60,7 @@ export function PlaceDialog({
 }) {
   const [tab, setTab] = useState(defaultTab ?? (only && tabs.length && !actionsFor(b, undefined, city).some((a) => only.includes(a.id)) ? tabs[0].id : 'do'));
   const [run, setRun] = useState<{ a: ActionDef; secs: number; started: number } | null>(null);
+  const [quick, setQuick] = useState<{ a: ActionDef; seed: string } | null>(null);
   const [result, setResult] = useState<{ a: ActionDef; o: ActionOutcome } | null>(null);
   const [, force] = useState(0);
   const list = actionsFor(b, undefined, city).filter((a) => !only || only.includes(a.id));
@@ -75,7 +77,33 @@ export function PlaceDialog({
   const start = (a: ActionDef) => {
     if (blockReason(save, a, ctxFn())) return;
     setResult(null);
+    // quick minigames are played, not waited through; the seed only moves
+    // on when a game completes, so walking away deals the same game again
+    if (a.id === 'quiz' || a.id === 'scratch') {
+      const day = london().dateKey;
+      const seed = a.id === 'quiz' ? `quiz:${day}:${Number(save.flags.quizPlays ?? 0)}` : `scratch:${day}:${casinoOf(save).plays}`;
+      setQuick({ a, seed });
+      return;
+    }
     setRun({ a, secs: secsFor(a), started: performance.now() });
+  };
+  const finishQuick = (r: QuickResult) => {
+    if (!quick) return;
+    const a = quick.a;
+    setQuick(null);
+    const c = { ...ctxFn(), quick: r };
+    // re-check caps/cooldowns at settlement; opening hours were checked at
+    // the start, so a quiz that runs past midnight still pays out
+    const why = blockReason(save, a, c);
+    if (why && !why.startsWith('Open ')) {
+      setResult({ a, o: { text: why, tone: 'bad', deltas: [], moodlets: [] } });
+      return;
+    }
+    const out: GameEvent[] = [];
+    const o = completeAction(save, a, c, out);
+    if (o.deltas.some((d) => d.money && d.v < 0)) sfx.till();
+    setResult({ a, o });
+    onEvents(out.filter((e) => e.type !== 'moodlet'));
   };
   const finish = () => {
     if (!run) return;
@@ -101,7 +129,18 @@ export function PlaceDialog({
   );
 
   let body: React.ReactNode;
-  if (run) body = <Progress key={run.started} a={run.a} secs={run.secs} onDone={finish} onCancel={() => setRun(null)} />;
+  if (quick)
+    body = (
+      <QuickGame
+        key={quick.seed}
+        kind={quick.a.id === 'quiz' ? 'quiz' : 'scratch'}
+        seed={quick.seed}
+        tuesday={ctx.t.dayIdx === 1}
+        onDone={finishQuick}
+        onCancel={() => setQuick(null)}
+      />
+    );
+  else if (run) body = <Progress key={run.started} a={run.a} secs={run.secs} onDone={finish} onCancel={() => setRun(null)} />;
   else if (result)
     body = (
       <ResultCard

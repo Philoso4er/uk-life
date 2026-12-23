@@ -216,6 +216,20 @@ export interface DatingState {
   likes: number;
 }
 
+export type PetKind = 'cat' | 'dog';
+/** An adopted pet (see pets.ts). Lives at your home in `city`; dates are London date keys. */
+export interface PetState {
+  kind: PetKind;
+  name: string;
+  /** city id whose home the pet lives in */
+  city: string;
+  /** 0-100 */
+  bond: number;
+  fedDay: string;
+  caredDay: string;
+  adoptedDay: string;
+}
+
 export interface SaveState {
   version: 3;
   /** city id you're currently in ('peckwell' | 'middlesbrough' | …) */
@@ -316,4 +330,6 @@ export interface SaveState {
     /** real ms until which the player has locked themselves out */
     selfExcludedUntil: number;
   };
+  /** adopted cat/dog (see pets.ts); optional/null for older saves */
+  pet?: PetState | null;
 }

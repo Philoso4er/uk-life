@@ -1,5 +1,5 @@
 import type { NeedId, SaveState } from './types';
-import { london } from './time';
+import { addDays, london } from './time';
 
 export const clamp = (v: number, lo = 0, hi = 100) => Math.max(lo, Math.min(hi, v));
 
@@ -82,6 +82,8 @@ export const MOODLETS: Record<string, MoodletDef> = Object.fromEntries(
     M('curry_coma', '🍛', 'Rice-and-Three Coma', 7, 150, 'Three curries, one rice, zero regrets. Horizontal in spirit. Fullness holds; energy does not.', { hunger: 0.5, energy: 1.3 }),
     M('chippy_coma', '🐟', 'Chippy Coma', 7, 150, 'Cod, chips, scraps, zero regrets. Horizontal in spirit. Fullness holds; energy does not.', { hunger: 0.5, energy: 1.3 }),
     M('seaside_glow', '🍋', 'Seaside Glow', 8, 180, 'Sea air, lemon top, penny falls. You are briefly a holiday person.'),
+    M('pet_cuddles', '🐾', 'Pet Cuddles', 10, 180, 'Your pet chose your lap. You cannot move now. It is the law.', { social: 0.7 }),
+    M('brown_envelope', '✉️', 'Brown Envelope Dread', -6, 240, 'There is a letter in a drawer. The drawer knows. You know the drawer knows.'),
     M('gig_high', '🎸', 'Gig High', 10, 180, 'Ears ringing, voice gone, best night in ages. You will tell everyone about the encore.'),
     M('new_partner', '💞', 'Officially Together', 14, 1440, 'They said yes. You keep smiling at your phone like a wally.', { social: 0.6 }),
     M('heartbroken', '💔', 'Heartbroken', -12, 1440, 'Sad playlist on repeat. Social drains faster; ice cream helps.', { social: 1.4 }),
@@ -104,6 +106,10 @@ export function dynamicMoodlets(s: SaveState, raining = false): MoodletDef[] {
   if (s.owned.btl) out.push(M('portfolio', '🏘️', 'Property Portfolio', 3 + s.owned.btl, 0, 'You’re a landlord. You’ve started saying “it’s the market”. Dave calls you Nigel.'));
   if (s.owned.allotment?.crop) out.push(M('growing', '🌱', 'Something’s Growing', 3, 0, 'You have vegetables in the ground. You think about them a lot.'));
   const t = london();
+  // a fed pet at home in this city lifts the whole flat; a hungry one sits by the bowl
+  const pet = s.pet && (s.pet.kind === 'cat' || s.pet.kind === 'dog') && s.pet.city === s.city ? s.pet : null;
+  if (pet && pet.fedDay >= addDays(t.dateKey, -1)) out.push(M('pet_home', pet.kind === 'cat' ? '🐱' : '🐶', `${pet.name} at Home`, 5 + Math.min(5, Math.round((pet.bond || 0) / 20)), 0, 'Someone small is asleep at home and pleased you exist. The flat feels lived-in.'));
+  else if (pet) out.push(M('pet_hungry', '🥣', `${pet.name} Is Hungry`, -6, 0, 'Your pet has not been fed in over a day. Bowl. Home. Now.'));
   if (t.dayIdx === 0 && t.hh < 12) out.push(M('monday', '📅', 'Monday Morning', -4, 0, 'It’s Monday. That’s it, that’s the moodlet.'));
   if (t.dayIdx === 4 && t.hh >= 16) out.push(M('friday', '🥳', 'Friday Feeling', 6, 0, 'It’s Friday after 4pm. Legally the weekend.'));
   if (raining && s.umbrellaUntil > s.life) out.push(M('brolly', '☂️', 'Brolly Smug', 2, 0, 'You have an umbrella and it’s raining. Victory.'));

@@ -8,6 +8,7 @@ import { worldFeed } from './shared';
 import { DOW_LONG, addDays, isWinter, london, now, type LondonTime } from './time';
 import { cityById } from './cities';
 import { policyEventMult } from './mayor';
+import { CURVEBALL_EVENTS } from './curveballs';
 
 export interface ShiftMods {
   bonus: number;
@@ -357,6 +358,8 @@ export const EVENTS: EventDef[] = [
       { label: 'Get out and walk', note: '⚡ -, 💬 +', apply: (s) => { applyFx(s, { energy: -10, social: 10 }); return 'You walked past your own danfo. The conductor waved. You waved back. Lagos.'; } },
     ],
   },
+  // -------------------------------------------------- UK curveballs (HMRC / rail strike / inspection)
+  ...CURVEBALL_EVENTS,
   {
     id: 'meterlow',
     emoji: '🔌',
