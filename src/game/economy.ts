@@ -393,6 +393,27 @@ export function migrate(raw: unknown): SaveState | null {
       s.tier3.showcase.layout = clean;
     }
   }
+  // recovery: a layout referencing pieces proves ownership — if the
+  // furniture list was ever lost/overwritten, restore it from the layout
+  if (s.tier3.showcase.layout) {
+    for (const id of Object.keys(s.tier3.showcase.layout)) {
+      if (!s.tier3.showcase.furniture.includes(id)) s.tier3.showcase.furniture.push(id);
+    }
+  }
+  // decor undo snapshot: keep only well-shaped ones
+  const undo = s.tier3.showcase.undo as unknown;
+  if (undo !== undefined) {
+    if (!isObj(undo) || !Number.isFinite(undo.money) || !Array.isArray(undo.furniture)) delete s.tier3.showcase.undo;
+    else {
+      s.tier3.showcase.undo = {
+        money: Number(undo.money),
+        furniture: [...new Set((undo.furniture as unknown[]).filter((x) => typeof x === 'string'))] as string[],
+        ...(isObj(undo.layout) ? { layout: undo.layout as Record<string, { x: number; y: number; rot?: boolean }> } : {}),
+        label: typeof undo.label === 'string' ? undo.label.slice(0, 80) : 'decor change',
+        at: Number.isFinite(undo.at) ? Number(undo.at) : 0,
+      };
+    }
+  }
   if (!Number.isFinite(s.mortgageBalance)) s.mortgageBalance = 0;
   if (!Number.isFinite(s.mortgageWeekly)) s.mortgageWeekly = 0;
   // v3: per-city life. v1/v2 saves were all Peckwell; their pos/home/job

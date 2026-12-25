@@ -3,7 +3,7 @@ import {
   FLOORS, LIGHTING, ROOM_H, ROOM_W, THEMES, WALLS, applyTheme, arrangementScore, canPlace, defaultLayout, firstFit, floorById, footprint,
   lightingById, placeItem, removeItem, resolveLayout, roomShareText, roomSummary, themeById, wallById, type RoomLayout,
 } from '../game/room';
-import { FURNITURE_BY_ID } from '../game/tier3';
+import { FURNITURE_BY_ID, restoreDecor, snapshotDecor } from '../game/tier3';
 import type { SaveState } from '../game/types';
 import { track } from '../game/analytics';
 
@@ -158,6 +158,7 @@ export function RoomView({ save, homeName, cityName, toast, persist }: {
   }
 
   const commit = (next: RoomLayout) => {
+    snapshotDecor(save, 'room change');
     sc.layout = next;
     persist();
     force((n) => n + 1);
@@ -393,8 +394,15 @@ export function RoomView({ save, homeName, cityName, toast, persist }: {
         >Auto-arrange</button>
         <button
           type="button" className="btn btn-ghost btn-small" disabled={!placedCount}
-          onClick={() => { commit({}); setSelected(null); }}
+          onClick={() => { commit({}); setSelected(null); toast('Room cleared — everything is in storage, nothing sold. Undo restores it.', 'info'); }}
         >Clear room</button>
+        {sc.undo ? (
+          <button type="button" className="btn btn-primary btn-small" onClick={() => {
+            const label = restoreDecor(save);
+            persist(); setSelected(null); force((n) => n + 1);
+            toast(label ? `↩ Undone: ${label}. Items and money restored.` : 'Nothing to undo.', 'good');
+          }}>↩ Undo</button>
+        ) : null}
       </div>
       <div className="room-walls">
         <span className="muted small">Theme: <b>{theme ? `${theme.emoji} ${theme.name}` : 'your own mix'}</b>{theme ? ` — ${theme.blurb}` : ''}</span>

@@ -122,6 +122,9 @@ export interface Tier3State {
     /** room-view arrangement: furniture id -> grid spot; absent = defaults,
      *  present-but-missing a piece = that piece is in storage */
     layout?: Record<string, { x: number; y: number; rot?: boolean }>;
+    /** one-step decor undo: snapshot before last buy/refund/room change,
+     *  so testing decor can never lose money or items */
+    undo?: { money: number; furniture: string[]; layout?: Record<string, { x: number; y: number; rot?: boolean }>; label: string; at: number };
   };
 }
 

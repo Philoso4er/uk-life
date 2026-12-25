@@ -367,13 +367,37 @@ export function homeComfort(s: SaveState): { mood: number; sleepEnergy: number; 
 export const showcaseTitle = (score: number) =>
   score >= 80 ? 'Show home' : score >= 60 ? 'Proper pad' : score >= 40 ? 'Cosy gaff' : score >= 20 ? 'Getting there' : 'Student chic';
 
-export function buyFurniture(s: SaveState, id: string, out: GameEvent[]): string | null {
+/** Snapshot money + owned furniture + layout before a decor change. */
+export function snapshotDecor(s: SaveState, label: string) {
+  const sc = tier3Of(s).showcase;
+  sc.undo = {
+    money: s.money,
+    furniture: [...sc.furniture],
+    ...(sc.layout ? { layout: JSON.parse(JSON.stringify(sc.layout)) } : {}),
+    label,
+    at: Date.now(),
+  };
+}
+/** Undo the last decor change: items AND money back exactly as they were. */
+export function restoreDecor(s: SaveState): string | null {
+  const sc = tier3Of(s).showcase;
+  if (!sc.undo) return null;
+  const { money: m, furniture, layout, label } = sc.undo;
+  s.money = m;
+  sc.furniture = [...furniture];
+  if (layout) sc.layout = JSON.parse(JSON.stringify(layout)); else delete sc.layout;
+  delete sc.undo;
+  return label;
+}
+
+export function buyFurniture(s: SaveState, id: string, out: GameEvent[], opts?: { snapshot?: boolean }): string | null {
   const f = FURNITURE_BY_ID[id];
   if (!f) return 'No such furniture.';
   if (s.home === 'sofa') return 'Dave says no. Get your own place first, then furnish it.';
   const sc = tier3Of(s).showcase;
   if (sc.furniture.includes(id)) return 'Already placed. The room is tied together.';
   if (s.money < f.price) return 'Card declined. The flat-pack stays in the shop.';
+  if (opts?.snapshot !== false) snapshotDecor(s, `buying ${f.name}`);
   s.money = r2(s.money - f.price);
   sc.furniture.push(id);
   gainMoodlet(s, 'new_kettle', out);
@@ -381,15 +405,16 @@ export function buyFurniture(s: SaveState, id: string, out: GameEvent[]): string
   return null;
 }
 
-/** Sell a piece back for half price (storage/resale). Removes it from the room too. */
+/** Refund a piece at FULL price — testing decor is risk-free. Undo restores it. */
 export function sellFurniture(s: SaveState, id: string): string | null {
   const f = FURNITURE_BY_ID[id];
   if (!f) return 'No such furniture.';
   const sc = tier3Of(s).showcase;
   if (!sc.furniture.includes(id)) return 'You do not own that.';
+  snapshotDecor(s, `refunding ${f.name}`);
   sc.furniture = sc.furniture.filter((x) => x !== id);
   if (sc.layout) delete sc.layout[id];
-  s.money = r2(s.money + Math.floor(f.price / 2));
+  s.money = r2(s.money + f.price);
   return null;
 }
 

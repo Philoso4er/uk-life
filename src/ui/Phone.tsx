@@ -26,10 +26,11 @@ import { Dating } from './Dating';
 import { LegalLinks } from './Legal';
 import { cityById } from '../game/cities';
 import { FUNDS, buyFund, fundChange, fundPrice, portfolioValue, sellFund } from '../game/investments';
-import { BUSINESSES, BUSINESS_BY_TYPE, FURNITURE, MAX_BUSINESSES, PRICE_TIERS, businessBuyPrice, businessForecast, businessRent, businessValue, buyBusiness, buyFurniture, sellFurniture, empireLadderCopy, fireStaff, hireStaff, rebrandBusiness, sellBusiness, setPriceTier, showcaseScore, showcaseTitle, staffNames, staffWage, tier3Of } from '../game/tier3';
+import { BUSINESSES, BUSINESS_BY_TYPE, FURNITURE, MAX_BUSINESSES, PRICE_TIERS, businessBuyPrice, businessForecast, businessRent, businessValue, buyBusiness, buyFurniture, restoreDecor, sellFurniture, snapshotDecor, empireLadderCopy, fireStaff, hireStaff, rebrandBusiness, sellBusiness, setPriceTier, showcaseScore, showcaseTitle, staffNames, staffWage, tier3Of } from '../game/tier3';
 import { CarShop } from './CarShop';
 import { currentHome, homeDirection, homeDistance, otherCityHomes } from '../game/homeNav';
 import { firstFit, resolveLayout } from '../game/room';
+import { redeemTestCredit } from '../game/testCredit';
 import { wantsFears, type WantFear } from '../game/wants';
 import { venueOf } from '../game/city';
 
@@ -956,6 +957,9 @@ function Investments({ save }: { save: SaveState }) {
   );
 }
 function Bank({ save, snap }: { save: SaveState; snap: Snapshot }) {
+  const [, bumpBank] = useState(0);
+  const [code, setCode] = useState('');
+  const [codeMsg, setCodeMsg] = useState('');
   const city = cityById(save.city);
   const bills = weeklyBills(save); // every city you have a home in, owned = council tax only
   const weekly = bills.reduce((a, b) => a + b.total, 0);
@@ -986,6 +990,18 @@ function Bank({ save, snap }: { save: SaveState; snap: Snapshot }) {
         <Row k="Rent paid (lifetime)" v={money(save.stats.rentPaid)} />
       </div>
       <p className="muted small">Statements from your bank and landlord land in Messages.</p>
+      <div className="stats">
+        <div className="uc-head">🎟️ Redeem a code</div>
+        <div className="mg-row">
+          <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Code" autoCapitalize="characters" style={{ flex: 1, minWidth: 0 }} />
+          <button className="btn btn-primary" onClick={async () => {
+            const err = await redeemTestCredit(save, code);
+            if (err) { setCodeMsg(err); return; }
+            writeSave(save); setCode(''); setCodeMsg('💷 Test credit applied. Happy testing.'); bumpBank((x) => x + 1);
+          }}>Redeem</button>
+        </div>
+        {codeMsg ? <p className="muted small">{codeMsg}</p> : null}
+      </div>
       <Investments save={save} />
       <Topups />
     </div>
@@ -1372,6 +1388,14 @@ function Stuff({ engine, onEvents, toast, onClose }: { engine: Engine; onEvents:
           toast={toast}
           persist={() => { writeSave(save); engine.touch(); force((n) => n + 1); }}
         />
+        {sc.undo ? (
+          <button className="btn btn-primary" onClick={() => {
+            const label = restoreDecor(save);
+            writeSave(save); engine.touch(); force((n) => n + 1);
+            toast(label ? `↩ Undone: ${label}. Items and money restored.` : 'Nothing to undo.', 'good');
+          }}>↩ Undo {sc.undo.label} — restore items + money</button>
+        ) : null}
+        <p className="muted small">Testing is safe: refunds are full price, and Undo restores your items and money after any decor change.</p>
         <div className="section-label">🛋️ Decor shop · balance {money(save.money)}{save.home === 'sofa' ? ' · get your own place first' : ''}</div>
         {(['Comfort', 'Decor', 'Tech', 'Sleep', 'Kitchen', 'Showpiece'] as const).map((cat) => (
           <div key={cat}>
@@ -1416,10 +1440,10 @@ function Stuff({ engine, onEvents, toast, onClose }: { engine: Engine; onEvents:
                         writeSave(save);
                         engine.touch();
                         force((n) => n + 1);
-                        toast(`${f.emoji} Sold for ${money(Math.floor(f.price / 2))}.`, 'info');
+                        toast(`${f.emoji} Refunded in full: ${money(f.price)}. Undo restores it.`, 'info');
                       }}
                     >
-                      Sell {money(Math.floor(f.price / 2))}
+                      Refund {money(f.price)}
                     </button>
                   ) : (
                     <button
@@ -1446,9 +1470,10 @@ function Stuff({ engine, onEvents, toast, onClose }: { engine: Engine; onEvents:
               disabled={save.home === 'sofa' || save.money < basket.reduce((n, id) => n + (FURNITURE.find((x) => x.id === id)?.price ?? 0), 0)}
               onClick={() => {
                 const out: GameEvent[] = [];
+                snapshotDecor(save, `basket of ${basket.length} piece${basket.length > 1 ? 's' : ''}`);
                 let bought = 0;
                 for (const id of basket) {
-                  if (buyFurniture(save, id, out)) continue;
+                  if (buyFurniture(save, id, out, { snapshot: false })) continue;
                   bought++;
                   if (sc.layout !== undefined) {
                     const layout = resolveLayout(save);

@@ -118,14 +118,14 @@ describe('decoration overhaul', () => {
     expect(arrangementFeedback({}, []).join(' ')).toMatch(/empty|storage|buy/i);
   });
 
-  it('resale pays half back and clears the layout spot', () => {
+  it('refund pays full price back and clears the layout spot', () => {
     const s = fresh();
     s.home = 'studio';
     s.money = 100;
     s.tier3.showcase.furniture = ['poster'];
     s.tier3.showcase.layout = { poster: { x: 0, y: 0 } };
     expect(sellFurniture(s, 'poster')).toBeNull();
-    expect(s.money).toBe(110);
+    expect(s.money).toBe(120);
     expect(s.tier3.showcase.furniture).toEqual([]);
     expect(s.tier3.showcase.layout).toEqual({});
     expect(sellFurniture(s, 'poster')).toMatch(/not own/);
