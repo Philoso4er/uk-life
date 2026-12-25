@@ -12,6 +12,8 @@ import { BUS_FARE, Modal } from './Dialogs';
 import { sfx } from '../game/audio';
 import { CASINO_DAILY_LOSS_CAP, CASINO_DAILY_PLAYS_CAP, CASINO_DAILY_STAKE_CAP, casinoNet, casinoOf, isSelfExcluded } from '../game/casino';
 import { QuickGame, type QuickResult } from './QuickGames';
+import { AvatarCanvas } from './AvatarCanvas';
+import type { Avatar } from '../game/types';
 
 export interface PlaceTab {
   id: string;
@@ -147,7 +149,7 @@ export function PlaceDialog({
         onCancel={() => setQuick(null)}
       />
     );
-  else if (run) body = <Progress key={run.started} a={run.a} secs={run.secs} onDone={finish} onCancel={() => setRun(null)} />;
+  else if (run) body = <Progress key={run.started} a={run.a} secs={run.secs} avatar={save.avatar} placeEmoji={b.emoji} onDone={finish} onCancel={() => setRun(null)} />;
   else if (result)
     body = (
       <ResultCard
@@ -274,10 +276,14 @@ function ActionRow({ a, save, ctx, onGo }: { a: ActionDef; save: SaveState; ctx:
   );
 }
 
-function Progress({ a, secs, onDone, onCancel }: { a: ActionDef; secs: number; onDone: () => void; onCancel: () => void }) {
+const NPC_BY_VENUE: Record<string, string> = { pub: '🍻', bakery: '👩‍🍳', cafe: '☕', shop: '🧑‍💼', gym: '🏋️', home: '🛋️', park: '🌳', library: '📚', jobcentre: '🧑‍💼', bookies: '🎰', arcade: '🕹️', gig: '🎤' };
+const EMOTES = ['✨', '💬', '🎵', '❤️', '👍', '😄'];
+function Progress({ a, secs, avatar, placeEmoji, onDone, onCancel }: { a: ActionDef; secs: number; avatar?: Avatar; placeEmoji?: string; onDone: () => void; onCancel: () => void }) {
   const lines = useMemo(() => a.progress ?? ['Getting on with it…', 'Still going…', 'Nearly there…'], [a]);
   const [i, setI] = useState(0);
   const [left, setLeft] = useState(secs);
+  const venue = Array.isArray(a.venue) ? a.venue[0] : a.venue;
+  const frac = secs ? 1 - left / secs : 1;
   const done = useRef(onDone);
   done.current = onDone;
   useEffect(() => {
@@ -295,8 +301,14 @@ function Progress({ a, secs, onDone, onCancel }: { a: ActionDef; secs: number; o
   }, [secs, lines]);
   return (
     <div className="progress-view" data-testid="action-progress">
-      <div className="progress-emoji" aria-hidden>
-        {a.emoji}
+      <div className="action-scene" aria-hidden data-phase={frac < 0.33 ? 'approach' : frac < 0.75 ? 'interact' : 'enjoy'}>
+        <div className="scene-backdrop">{placeEmoji ?? NPC_BY_VENUE[venue] ?? '🏠'}</div>
+        <div className="scene-bubble">{lines[i]}</div>
+        {EMOTES.map((e, k) => <span key={k} className="scene-emote" style={{ left: `${18 + k * 13}%`, animationDelay: `${k * 0.45}s` }}>{e}</span>)}
+        <div className="scene-player">{avatar ? <AvatarCanvas avatar={avatar} size={92} animate facing="right" /> : <span className="scene-figure">🧍</span>}</div>
+        <div className="scene-object" style={{ animationDuration: `${secs}s` }}>{a.emoji}</div>
+        <div className="scene-npc"><span className="scene-figure">{NPC_BY_VENUE[venue] ?? '🧑'}</span><span className="scene-npc-emote">{frac < 0.33 ? '👋' : frac < 0.75 ? '💬' : '👍'}</span></div>
+        <div className="scene-floor" />
       </div>
       <div className="progress-title">{a.label}</div>
       <div className="progress-line" aria-live="polite">

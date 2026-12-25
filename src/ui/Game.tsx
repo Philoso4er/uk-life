@@ -892,6 +892,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
           >
             🏠
           </button>
+          <button className="round-btn" onClick={() => setPhone('shop')} aria-label="Buy a car — Motors" title="Cars — buy, repair, sell" data-testid="car-btn">🚗</button>
           <button
             className="round-btn map-btn"
             onClick={() => setWorldMapOpen(true)}

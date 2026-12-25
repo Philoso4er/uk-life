@@ -13,7 +13,7 @@ import { RateLimiter, checkWishes, chatterLine, levelOf, npcKey, npcMood, peekRe
 import { facingAway, facingTowards, idleBehaviour, proximityGreet, type Gesture, type Reaction } from './npcReact';
 import { placeOpen } from './actions';
 import { ladderTier } from './retention'; // also registers the Tier 2 retention tick hook
-import { carSpeedMult, carStatus } from './cars'; // also registers the car Monday-bills hook
+import { carOf, carRoadworthy, carSpeedMult, carStatus } from './cars'; // also registers the car Monday-bills hook
 import { showcaseScore } from './tier3';
 import { currentHome, edgeArrow, homeDistance } from './homeNav';
 import { gradeFor, loadGraphicsQuality, qualityScale, saveGraphicsQuality, smoothZoom, sunState, worldFromScreen, type GraphicsQuality } from './lighting';
@@ -2068,6 +2068,22 @@ export class Engine {
       draw: () => {
         ctx.save();
         ctx.translate(p.x * TILE, p.y * TILE);
+        const myCar = !this.scene && !this.delivery && carRoadworthy(this.save) ? carOf(this.save) : null;
+        if (myCar) {
+          // driven sprite: your actual car under you outdoors, nose along travel
+          const ang = Math.atan2(p.dirY || 0, p.dirX || 1);
+          ctx.save(); ctx.rotate(ang);
+          ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.ellipse(0, 8, 34, 13, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = myCar.def.clout >= 4 ? '#c62828' : myCar.def.clout >= 3 ? '#1565c0' : '#546e7a';
+          ctx.beginPath(); ctx.roundRect(-32, -14, 64, 28, 10); ctx.fill();
+          ctx.fillStyle = '#b3e5fc'; ctx.beginPath(); ctx.roundRect(-12, -10, 26, 20, 6); ctx.fill();
+          ctx.fillStyle = '#111';
+          for (const [wx, wy] of [[-20, -15], [20, -15], [-20, 15], [20, 15]] as const) { ctx.beginPath(); ctx.arc(wx, wy, 6, 0, Math.PI * 2); ctx.fill(); }
+          ctx.fillStyle = '#fff9c4'; ctx.beginPath(); ctx.arc(31, -8, 3.5, 0, Math.PI * 2); ctx.arc(31, 8, 3.5, 0, Math.PI * 2); ctx.fill();
+          if (p.moving) { ctx.fillStyle = 'rgba(255,255,255,.55)'; ctx.font = '13px sans-serif'; ctx.fillText('💨', -46, 5); }
+          ctx.restore();
+          ctx.font = '15px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(myCar.def.emoji, 0, -34);
+        }
         drawAvatar(ctx, this.save.avatar, { facing: p.facing, moving: p.moving, t: this.t, bike: !!this.delivery, umbrella, ...this.gestureOpts(this.playerGesture?.kind, this.playerGesture?.start, this.playerGesture?.until) });
         ctx.restore();
       },
