@@ -8,7 +8,7 @@ import { london, now as realNow } from './time';
 import { SocialStore } from './social';
 import { NpcBrain } from './npcs';
 import { findPath, streetGrid, type Grid } from './pathfind';
-import { WALL_MOUNTED, atExit, drawFurn, gridOf, interiorFor, interiorsForCity, prerenderInterior, spawnOf, useAt, type Interior, type UseSpot } from './interiors';
+import { WALL_MOUNTED, atExit, drawFurn, gridOf, interiorFor, interiorsForCity, prerenderInterior, spawnOf, useAt, useMarkerAt, type Interior, type UseSpot } from './interiors';
 import { RateLimiter, checkWishes, chatterLine, levelOf, npcKey, npcMood, peekRel, playerKey, staffAvatar, staffKey, wantedPlace, type ActResult, type PersonRef } from './people';
 import { facingAway, facingTowards, idleBehaviour, proximityGreet, type Gesture, type Reaction } from './npcReact';
 import { placeOpen } from './actions';
@@ -506,6 +506,53 @@ export class Engine {
     this.player.stuck = 0;
   }
 
+  /**
+   * Tap an interactive thing indoors: walk to the nearest reachable open
+   * tile beside it (its fixed stand point may be covered by decor), then
+   * open it. Already beside it = open straight away. False = boxed in.
+   */
+  walkToUse(u: UseSpot): boolean {
+    const sc = this.scene;
+    if (!sc) return false;
+    const p = this.player;
+    const furn = sc.r.furn.filter((f) => f.use === u.id);
+    const seeds: [number, number][] = [[u.at[0], u.at[1]], ...furn.map((f) => [f.x + f.w / 2, f.y + f.h / 2] as [number, number])];
+    // candidate stand tiles: rings expanding out from the thing itself
+    const cand = new Map<string, { x: number; y: number }>();
+    for (const [sx, sy] of seeds)
+      for (let rad = 0; rad <= 3; rad++)
+        for (let dy = -rad; dy <= rad; dy++)
+          for (let dx = -rad; dx <= rad; dx++) {
+            if (Math.max(Math.abs(dx), Math.abs(dy)) !== rad) continue;
+            const tx = Math.floor(sx) + dx, ty = Math.floor(sy) + dy;
+            if (!sc.grid.solid(tx, ty)) cand.set(tx + ',' + ty, { x: tx + 0.5, y: ty + 0.5 });
+          }
+    let best: { x: number; y: number }[] | null = null;
+    for (const c of cand.values()) {
+      if (Math.hypot(c.x - p.x, c.y - p.y) < 0.9 && seeds.some(([sx, sy]) => Math.hypot(sx - p.x, sy - p.y) < 2.2)) { best = []; break; }
+      const path = findPath(p.x, p.y, c.x, c.y, 'plain', sc.grid);
+      if (path && (!best || path.length < best.length)) best = path;
+      if (best && best.length <= 1) break;
+    }
+    if (!best) {
+      this.bubble = { text: `Can't reach the ${u.label.toLowerCase()} — it's boxed in. Move some decor? 🏡`, until: this.t + 2.6 };
+      this.dirty = true;
+      return false;
+    }
+    p.path = best;
+    p.pending = 'use:' + u.id;
+    p.stuck = 0;
+    if (!best.length) this.arriveUse(u);
+    return true;
+  }
+  private arriveUse(u: UseSpot) {
+    if (!this.scene) return;
+    this.player.pending = null;
+    this.player.facing = u.face;
+    this.nearUse = u;
+    this.cb.onUse?.(this.scene.b, u);
+  }
+
   /** Walk home: pathfind to your front door and go in (tap-to-walk rules,
    *  no teleport). Works rented/owned/sofa. False during a delivery shift. */
   goHome(): boolean {
@@ -632,6 +679,12 @@ export class Engine {
     const p = this.player;
     p.x = sp.x;
     p.y = sp.y;
+    if (this.scene.grid.solid(Math.floor(p.x), Math.floor(p.y))) {
+      outer: for (let rad = 1; rad < 7; rad++)
+        for (let dy = -rad; dy <= rad; dy++)
+          for (let dx = -rad; dx <= rad; dx++)
+            if (!this.scene.grid.solid(Math.floor(sp.x) + dx, Math.floor(sp.y) + dy)) { p.x = Math.floor(sp.x) + dx + 0.5; p.y = Math.floor(sp.y) + dy + 0.5; break outer; }
+    }
     p.facing = 'up';
     p.path = [];
     p.pending = null;
@@ -1337,7 +1390,7 @@ export class Engine {
       const r = this.scene.r;
       const u = useAt(r, w.x, w.y);
       if (u) {
-        this.walkTo(u.at[0], u.at[1], 'use:' + u.id);
+        this.walkToUse(u);
         this.tap = { x: u.at[0], y: u.at[1], t: this.t };
         return;
       }
@@ -1469,11 +1522,7 @@ export class Engine {
             p.pending = null;
             if (this.scene) {
               const u = pend.startsWith('use:') ? this.scene.r.uses.find((x) => 'use:' + x.id === pend) : null;
-              if (u) {
-                p.facing = u.face;
-                this.nearUse = u;
-                this.cb.onUse?.(this.scene.b, u);
-              }
+              if (u) this.arriveUse(u);
             } else {
               const b = this.city.places.find((b) => b.id === pend);
               if (b) this.arriveDoor(b);
@@ -1507,8 +1556,9 @@ export class Engine {
         if (hit) carBlocked = true;
         return hit;
       };
-      if (!this.blocked(p.x + mx, p.y) && !car(p.x + mx, p.y)) p.x += mx;
-      if (!this.blocked(p.x, p.y + my) && !car(p.x, p.y + my)) p.y += my;
+      const trapped = this.blocked(p.x, p.y); // decor landed on you: always allow stepping out
+      if ((trapped || !this.blocked(p.x + mx, p.y)) && !car(p.x + mx, p.y)) p.x += mx;
+      if ((trapped || !this.blocked(p.x, p.y + my)) && !car(p.x, p.y + my)) p.y += my;
       const MW = this.scene ? this.scene.r.w : this.city.size.w;
       const MH = this.scene ? this.scene.r.h : this.city.size.h;
       p.x = Math.max(0.4, Math.min(MW - 0.4, p.x));
@@ -1589,9 +1639,16 @@ export class Engine {
     let bd = 1.25;
     if (this.scene) {
       let nu: UseSpot | null = null;
-      let nd = 0.85;
+      let nd = 1.35;
       for (const u of this.scene.r.uses) {
-        const d = Math.hypot(u.at[0] - p.x, u.at[1] - p.y);
+        // stand point, or simply standing beside the thing itself
+        let d = Math.hypot(u.at[0] - p.x, u.at[1] - p.y);
+        for (const f of this.scene.r.furn) {
+          if (f.use !== u.id) continue;
+          const dx = Math.max(f.x - p.x, 0, p.x - (f.x + f.w));
+          const dy = Math.max(f.y - p.y, 0, p.y - (f.y + f.h));
+          d = Math.min(d, Math.hypot(dx, dy) + 0.4);
+        }
         if (d < nd) {
           nd = d;
           nu = u;
@@ -2386,10 +2443,9 @@ export class Engine {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     for (const u of r.uses) {
-      const f = r.furn.find((x) => x.use === u.id);
-      const mx = f ? (f.x + f.w / 2) * TILE : u.at[0] * TILE;
-      const tall = f && ['shelf', 'fridge', 'books', 'ticketmachine', 'quizmachine', 'washer', 'dryer', 'door', 'escalator', 'kitchen', 'shower', 'weights', 'fire', 'tv', 'treadmill', 'barberchair'].includes(f.k);
-      const my = (f ? f.y * TILE - (tall ? 56 : 26) : (u.at[1] - 1.6) * TILE) + Math.sin(this.t * 2.4 + mx) * 2;
+      const mk = useMarkerAt(r, u);
+      const mx = mk.x * TILE;
+      const my = mk.y * TILE + Math.sin(this.t * 2.4 + mx) * 2;
       const near = this.nearUse === u;
       ctx.globalAlpha = near ? 1 : 0.82 * Math.max(0.55, labelAlphaForZoom(this.zoomFactor));
       ctx.fillStyle = near ? '#ffd23f' : 'rgba(255,255,255,0.92)';

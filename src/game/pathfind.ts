@@ -41,7 +41,13 @@ function search(sx: number, sy: number, tx: number, ty: number, mode: CostMode, 
     if (!near) return null;
     goal = near;
   }
-  if (isSolid(start.x, start.y)) return null;
+  // Standing inside a solid tile (decor placed on you / spawn covered by a
+  // sofa) must never soft-lock movement: path out from the nearest open tile.
+  if (isSolid(start.x, start.y)) {
+    const near = nearestOpen(start.x, start.y);
+    if (!near) return null;
+    start.x = near.x; start.y = near.y;
+  }
   const N = W * H;
   const g = new Float32Array(N).fill(Infinity);
   const came = new Int32Array(N).fill(-1);

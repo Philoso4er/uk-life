@@ -610,7 +610,7 @@ function homeInterior(b: Building, home: HomeId, s: SaveState | null, city: City
     for (const [id, p] of Object.entries(placed)) {
       const f = FURNITURE_BY_ID[id];
       const fp = footprint(id, p.rot);
-      if (f && fp) furn.push(F(f.furn.k, p.x + 3, p.y + 3, fp.w, fp.h, { c: f.furn.c, label: f.furn.label }));
+      if (f && fp) furn.push(F(f.furn.k, p.x + 3, p.y + 3, fp.w, fp.h, { c: f.furn.c, label: f.furn.label, use: 'decor' }));
     }
   }
   return {
@@ -700,6 +700,10 @@ export function gridOf(r: Interior): Grid {
     if (!isSolidFurn(f)) continue;
     for (let y = f.y; y < f.y + f.h; y++) for (let x = f.x; x < f.x + f.w; x++) if (x >= 0 && y >= 0 && x < r.w && y < r.h) solid[y * r.w + x] = 1;
   }
+  // The door gap and the tile you spawn on can never be blocked, however
+  // packed the decor grid is (a sofa over the spawn soft-locked the house).
+  solid[(r.h - 1) * r.w + r.exit] = 0;
+  solid[(r.h - 2) * r.w + r.exit] = 0;
   return { w: r.w, h: r.h, solid: (x, y) => x < 0 || y < 0 || x >= r.w || y >= r.h || solid[y * r.w + x] === 1 };
 }
 export const spawnOf = (r: Interior) => ({ x: r.exit + 0.5, y: r.h - 1.55 });
@@ -707,7 +711,16 @@ export const spawnOf = (r: Interior) => ({ x: r.exit + 0.5, y: r.h - 1.55 });
 export const atExit = (r: Interior, x: number, y: number) => y > r.h - 0.95 && Math.floor(x) === r.exit;
 
 /** Which spot does this tap (in room tiles) mean? Furniture first, then spots' own stand points. */
+const MARKER_TALL: FurnKind[] = ['shelf', 'fridge', 'books', 'ticketmachine', 'quizmachine', 'washer', 'dryer', 'door', 'escalator', 'kitchen', 'shower', 'weights', 'fire', 'tv', 'treadmill', 'barberchair'];
+/** Where the floating emoji marker over a use spot is drawn (room tiles).
+ *  Shared by the renderer and tap handling so the marker itself is tappable. */
+export function useMarkerAt(r: Interior, u: UseSpot): { x: number; y: number } {
+  const f = r.furn.find((x) => x.use === u.id);
+  if (!f) return { x: u.at[0], y: u.at[1] - 1.6 };
+  return { x: f.x + f.w / 2, y: f.y - (MARKER_TALL.includes(f.k) ? 56 : 26) / 32 };
+}
 export function useAt(r: Interior, x: number, y: number): UseSpot | null {
+  // 1) the furniture itself
   for (let i = r.furn.length - 1; i >= 0; i--) {
     const f = r.furn[i];
     if (!f.use) continue;
@@ -715,6 +728,13 @@ export function useAt(r: Interior, x: number, y: number): UseSpot | null {
     const top = f.y - (TALL.includes(f.k) ? 1.2 : 0.4);
     if (x >= f.x && x < f.x + f.w && y >= top && y < f.y + f.h) return r.uses.find((u) => u.id === f.use) ?? null;
   }
+  // 2) the floating marker itself (generous finger-sized hit area)
+  for (const u of r.uses) {
+    const m = useMarkerAt(r, u);
+    if (Math.hypot(m.x - x, m.y - y) < 0.62) return u;
+  }
+  // 3) near the stand point (spots with no furniture, e.g. decor/pet)
+  for (const u of r.uses) if (Math.hypot(u.at[0] - x, u.at[1] - y) < 0.75) return u;
   return null;
 }
 const TALL: FurnKind[] = ['shelf', 'fridge', 'books', 'ticketmachine', 'quizmachine', 'washer', 'dryer', 'door', 'escalator', 'kitchen', 'shower', 'weights', 'treadmill'];

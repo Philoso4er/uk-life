@@ -68,3 +68,33 @@ describe('interiors', () => {
     expect(interiorFor(buildingById('kestrel'), s)).not.toBeNull();
   });
 });
+
+describe('packed decor home (playtest: could not move, orange markers dead)', () => {
+  const s = newSave('Dee', avatarForName('Dee'));
+  s.home = 'onebed';
+  // his screenshot layout: decor grid rammed full, sofa over the spawn tile
+  s.tier3.showcase.furniture = ['art', 'poster', 'curtains', 'mirror2', 'books', 'plants2', 'lamp', 'dining', 'desk2', 'gaming', 'speaker', 'fire2', 'rug2', 'armchair', 'console', 'sofa2'];
+  s.tier3.showcase.layout = {
+    art: { x: 0, y: 0 }, poster: { x: 2, y: 0 }, curtains: { x: 4, y: 0 }, mirror2: { x: 6, y: 0 }, books: { x: 7, y: 0 },
+    plants2: { x: 0, y: 1 }, lamp: { x: 0, y: 2 }, dining: { x: 1, y: 2 }, desk2: { x: 3, y: 2 }, gaming: { x: 5, y: 2 }, speaker: { x: 7, y: 2 },
+    fire2: { x: 0, y: 3 }, rug2: { x: 2, y: 3 }, armchair: { x: 6, y: 3 }, console: { x: 5, y: 4 }, sofa2: { x: 2, y: 5 },
+  };
+  const r = interiorFor(buildingById('vantage'), s)!;
+  const g = gridOf(r);
+  it('spawn and exit tiles are never blocked by decor', () => {
+    const sp = spawnOf(r);
+    expect(g.solid(Math.floor(sp.x), Math.floor(sp.y))).toBe(false);
+    expect(g.solid(r.exit, r.h - 1)).toBe(false);
+    expect(findPath(sp.x, sp.y, 1.5, 8.5, 'plain', g)).not.toBeNull();
+  });
+  it('pathfinding escapes a solid start tile instead of soft-locking', () => {
+    expect(findPath(6.5, 8.5, 1.5, 8.5, 'plain', g)).not.toBeNull();
+  });
+  it('tapping decor pieces and floating markers finds a use spot', () => {
+    expect(useAt(r, 6, 5.5)?.id).toBe('decor'); // gaming rig decor piece
+    const kitchen = r.uses.find((u) => u.id === 'kitchen')!;
+    expect(useAt(r, 3, 2.2)?.id).toBe('kitchen'); // marker above the kitchen
+    expect(kitchen).toBeTruthy();
+    expect(useAt(r, 12.5, 5.5)?.id).toBe('bed');
+  });
+});
