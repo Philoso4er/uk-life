@@ -2068,7 +2068,7 @@ export class Engine {
       draw: () => {
         ctx.save();
         ctx.translate(p.x * TILE, p.y * TILE);
-        const myCar = !this.scene && !this.delivery && carRoadworthy(this.save) ? carOf(this.save) : null;
+        const myCar = !this.scene && !this.delivery && carRoadworthy(this.save) && !carOf(this.save)?.car.parked ? carOf(this.save) : null;
         if (myCar) {
           // driven sprite: your actual car under you outdoors, nose along travel
           const ang = Math.atan2(p.dirY || 0, p.dirX || 1);

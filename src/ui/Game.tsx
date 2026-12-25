@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Engine, type Snapshot } from '../game/engine';
 import { isFlight, goalsFor, SAVE_KEY, completeGoal, finishShift, gainMoodlet, levelPay, money, shiftAvailability, shiftPay, writeSave, type GameEvent } from '../game/economy';
-import { carOf, driveFare, drivePetrol, driveTrip, travelFare } from '../game/cars';
+import { carOf, carParked, driveFare, drivePetrol, driveTrip, toggleCarParked, travelFare } from '../game/cars';
 import { buildingIn, doorFrontOf, type Billboard, type Building } from '../game/city';
 import { cityById } from '../game/cities';
 import { MOODLETS, effectiveMood, moodPayMult, passTime } from '../game/needs';
@@ -877,7 +877,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
       <div className="bottom-bar">
         <div className="bottom-cluster">
           <button className="round-btn" onClick={() => setPhone('natter')} aria-label="Natter">
-            💬
+            💬<span className="dock-label">Chat</span>
             {!calm && social.feedUnread ? <span className="badge">{social.feedUnread > 9 ? '9+' : social.feedUnread}</span> : null}
           </button>
           <button
@@ -890,9 +890,21 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
             title="Go home"
             data-testid="home-btn"
           >
-            🏠
+            🏠<span className="dock-label">Home</span>
           </button>
-          <button className="round-btn" onClick={() => setPhone('shop')} aria-label="Buy a car — Motors" title="Cars — buy, repair, sell" data-testid="car-btn">🚗</button>
+          <button
+            className={'round-btn car-dock-btn' + (carOf(s) && carParked(s) ? ' parked' : '')}
+            onClick={() => {
+              if (carOf(s) && !snap.scene) {
+                const line = toggleCarParked(s);
+                writeSave(s); engine.touch();
+                if (line) toast(line, 'info');
+              } else setPhone('shop');
+            }}
+            aria-label={carOf(s) ? (carParked(s) ? 'Get in your car' : 'Park and get out of your car') : 'Buy a car — Motors'}
+            title={carOf(s) ? (carParked(s) ? 'Get in car' : 'Park / get out') : 'Cars — buy, repair, sell'}
+            data-testid="car-btn"
+          >{carOf(s) && carParked(s) ? '🅿️' : '🚗'}<span className="dock-label">{carOf(s) ? (carParked(s) ? 'Drive' : 'Park') : 'Car'}</span></button>
           <button
             className="round-btn map-btn"
             onClick={() => setWorldMapOpen(true)}
@@ -900,7 +912,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
             title="UK map (M)"
             data-testid="world-map-btn"
           >
-            🗺️
+            🗺️<span className="dock-label">Map</span>
           </button>
         </div>
         <div className="action-slot">
@@ -923,7 +935,7 @@ export function Game({ save, onQuit, onTravelCity, checkoutReturn = 'none' }: { 
           ) : null}
         </div>
         <button className="round-btn" onClick={() => setPhone('home')} aria-label="Phone">
-          📱
+          📱<span className="dock-label">Phone</span>
           {!calm && social.dmUnread ? <span className="badge">{social.dmUnread > 9 ? '9+' : social.dmUnread}</span> : !calm && goalsLeft ? <span className="dot" /> : null}
         </button>
       </div>

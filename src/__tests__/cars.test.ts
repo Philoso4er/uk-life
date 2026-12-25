@@ -3,7 +3,7 @@ import { ACTIONS, actionsFor, blockReason, completeAction, type ActionCtx } from
 import { migrate, newSave, weeklyHooks, type GameEvent } from '../game/economy';
 import { randomAvatar } from '../game/avatar';
 import { london } from '../game/time';
-import { CARS, buyCar, carBillsDue, carBuyCost, carOf, carRepairCost, carResale, carRoadworthy, carSpeedMult, carStatus, carWeek, driveFare, driveTrip, payCarBills, repairCar, sellCar, travelFare } from '../game/cars';
+import { CARS, buyCar, carBillsDue, carBuyCost, carOf, carRepairCost, carResale, carRoadworthy, carSpeedMult, carStatus, carWeek, driveFare, driveTrip, payCarBills, repairCar, sellCar, toggleCarParked, carParked, travelFare } from '../game/cars';
 import { netWorth } from '../game/retention';
 
 const fresh = (money = 50000) => {
@@ -42,6 +42,16 @@ describe('buying, trading in, selling', () => {
     expect(carSpeedMult(s)).toBe(1.6);
     expect(out.some((e) => e.type === 'gossip' && e.key === 'car')).toBe(true);
     expect(buyCar(s, 'banger', [])).toMatch(/already your car/);
+  });
+  it('park / get out toggle switches outdoor speed off and back on', () => {
+    const s = fresh(1000);
+    buyCar(s, 'banger', []);
+    expect(carParked(s)).toBe(false);
+    expect(toggleCarParked(s)).toMatch(/Parked/);
+    expect(carParked(s)).toBe(true);
+    expect(carSpeedMult(s)).toBe(1);
+    expect(toggleCarParked(s)).toMatch(/Back in/);
+    expect(carSpeedMult(s)).toBe(1.6);
   });
   it('declines when skint and for unknown listings', () => {
     const s = fresh(100);

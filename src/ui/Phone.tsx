@@ -34,7 +34,7 @@ import { redeemTestCredit } from '../game/testCredit';
 import { wantsFears, type WantFear } from '../game/wants';
 import { venueOf } from '../game/city';
 
-export type PhoneApp = 'home' | 'today' | 'natter' | 'messages' | 'new' | 'work' | 'bank' | 'goals' | 'me' | 'settings' | 'shop' | 'stuff' | 'empire' | 'dating' | `thread:${string}`;
+export type PhoneApp = 'home' | 'today' | 'natter' | 'messages' | 'new' | 'work' | 'bank' | 'goals' | 'me' | 'settings' | 'shop' | 'stuff' | 'empire' | 'dating' | 'forbes' | `thread:${string}`;
 
 const ago = (ts: number) => {
   const s = Math.max(0, (Date.now() - ts) / 1000);
@@ -80,7 +80,7 @@ export function Phone({
   const social = useSyncExternalStore(engine.social.subscribe, engine.social.getSnapshot);
   const t = london(snap.now);
   const back = () => setApp(app.startsWith('thread:') ? 'messages' : app === 'new' ? 'messages' : 'home');
-  const title: Record<string, string> = { today: 'Today', natter: 'Natter', messages: 'Messages', new: 'New message', work: 'Work', bank: 'Bank', goals: 'Goals', me: 'Me', settings: 'Settings', shop: 'Amazin’', stuff: 'My Stuff', empire: 'Empire', dating: 'Spark' };
+  const title: Record<string, string> = { today: 'Today', natter: 'Natter', messages: 'Messages', new: 'New message', work: 'Work', bank: 'Bank', goals: 'Goals', me: 'Me', settings: 'Settings', shop: 'Amazin’', stuff: 'My Stuff', empire: 'Empire', dating: 'Spark', forbes: '🏆 Forbes' };
   const peer = app.startsWith('thread:') ? social.authors[app.slice(7)] ?? engine.social.author(app.slice(7)) : null;
 
   return (
@@ -135,6 +135,8 @@ export function Phone({
             <Empire engine={engine} onEvents={onEvents} toast={toast} />
           ) : app === 'dating' ? (
             <Dating engine={engine} toast={toast} onEvents={onEvents} />
+          ) : app === 'forbes' ? (
+            <Forbes engine={engine} snap={snap} />
           ) : app === 'settings' ? (
             <Settings engine={engine} social={social} onQuit={onQuit} onReset={onReset} />
           ) : null}
@@ -163,6 +165,7 @@ function Home({ engine, snap, social, setApp, onClose }: { engine: Engine; snap:
     { id: 'stuff', icon: '🏡', label: 'My Stuff', bg: 'linear-gradient(135deg,#56ab2f,#a8e063)' },
     { id: 'empire', icon: '🏪', label: 'Empire', badge: engine.save.tier3?.businesses.length || undefined, bg: 'linear-gradient(135deg,#f7971e,#ff416c)' },
     { id: 'dating', icon: '⚡', label: 'Spark', badge: Object.keys(engine.save.dating?.matches ?? {}).length || undefined, bg: 'linear-gradient(135deg,#ff416c,#ff4b2b)' },
+    { id: 'forbes', icon: '🏆', label: 'Forbes', bg: 'linear-gradient(135deg,#111,#b8901a)' },
     { id: 'settings', icon: '⚙️', label: 'Settings', bg: 'linear-gradient(135deg,#636e72,#2d3436)' },
   ];
   return (
@@ -192,6 +195,10 @@ function Home({ engine, snap, social, setApp, onClose }: { engine: Engine; snap:
         <button className="widget widget-wide" onClick={() => { onClose(); engine.goHome(); }}>
           <span className="muted small">🏠 {currentHome(engine.save).label}</span>
           <b>Go home →</b>
+        </button>
+        <button className="widget widget-wide" onClick={() => setApp('forbes')}>
+          <span className="muted small">🏆 Forbes leaderboard · net worth</span>
+          <b>See where you rank →</b>
         </button>
         <button className="widget" onClick={() => setApp('bank')}>
           <span className="muted small">Rent day</span>
@@ -235,6 +242,33 @@ export function HomeCard({ engine, toast, onClose }: { engine: Engine; toast: (t
           onClick={() => { onClose(); engine.focusHome(); toast(`🏠 ${home.label} — there it is.`, 'info'); }}
         >🗺️ Show on map</button>
       </div>
+    </div>
+  );
+}
+
+
+// ------------------------------------------------------------------ Forbes leaderboard
+function Forbes({ engine, snap }: { engine: Engine; snap: Snapshot }) {
+  const save = engine.save;
+  const city = cityById(save.city);
+  const weekKey = weekKeyOf(london(snap.now).dateKey);
+  const tier = ladderTier(save, city);
+  const board = leaderboard(save, engine.ladderPlayers(), weekKey, city);
+  const myRank = board.findIndex((e) => e.kind === 'you') + 1;
+  return (
+    <div className="app-pad" data-testid="forbes">
+      <div className="section-label">🏆 Forbes leaderboard · {city.shortName}</div>
+      <p className="muted small">Ranked by net worth — cash, home, businesses, car and investments. You are <b>#{myRank}</b> ({tier.emoji} {tier.name}, {money(tier.worth)}).</p>
+      <ol className="board">
+        {board.slice(0, 25).map((e, i) => (
+          <li key={e.kind + e.name} className={e.kind === 'you' ? 'you' : ''}>
+            <span className="board-rank">{i + 1}</span>
+            <span className="board-name"><b>{e.name}</b> <span className="muted small">{e.tier}{e.kind === 'player' ? ' · real player' : e.kind === 'npc' ? ' · local' : ' · you'}</span></span>
+            <b>{money(e.worth)}</b>
+          </li>
+        ))}
+      </ol>
+      {tier.next ? <p className="muted small">Next tier: {tier.next.emoji} {tier.next.name} at {money(tier.next.at)} ({money(tier.next.at - tier.worth)} to go).</p> : <p className="muted small">Top of the ladder. 👑</p>}
     </div>
   );
 }
@@ -408,7 +442,7 @@ function Today({ engine, snap, toast, onClose }: { engine: Engine; snap: Snapsho
       )}
       <p className="muted small">Winner gets the sash{mayor.standing ? ' and a £50 allowance if it’s you' : ''}, and their policy runs {city.shortName} for a week. Your support grows with mates, streak and campaigning.</p>
 
-      <div className="section-label">{tier.emoji} The {city.shortName} Ladder · you’re #{myRank}</div>
+      <div className="section-label">{tier.emoji} 🏆 Forbes leaderboard · {city.shortName} · you’re #{myRank}</div>
       <div className="stats">
         <Row k="Your tier" v={`${tier.emoji} ${tier.name} · net worth ${money(tier.worth)}`} />
         {tier.next ? <Row k="Next tier" v={`${tier.next.emoji} ${tier.next.name} at ${money(tier.next.at)} (${money(tier.next.at - tier.worth)} to go)`} /> : <Row k="Next tier" v="Top of the ladder. 👑" />}

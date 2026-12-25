@@ -29,6 +29,8 @@ export interface OwnedCar {
   unpaid: number;
   /** real ms bought (for "owned since" flavour) */
   boughtAt: number;
+  /** parked up: on foot outdoors until you get back in */
+  parked?: boolean;
 }
 declare module './types' {
   interface SaveState {
@@ -85,6 +87,7 @@ export function carOf(s: SaveState): { def: CarDef; car: OwnedCar } | null {
   if (!Number.isFinite(c.unpaid) || c.unpaid < 0) c.unpaid = 0;
   c.unpaid = Math.floor(c.unpaid);
   if (!Number.isFinite(c.boughtAt)) c.boughtAt = 0;
+  c.parked = c.parked === true;
   return { def, car: c };
 }
 
@@ -95,7 +98,15 @@ export const carRoadworthy = (s: SaveState) => {
 };
 
 /** Outdoor movement multiplier from your car (1 = on foot). Engine takes max(jog, this). */
-export const carSpeedMult = (s: SaveState) => (carRoadworthy(s) ? carOf(s)!.def.speed : 1);
+export const carSpeedMult = (s: SaveState) => (carRoadworthy(s) && !carOf(s)!.car.parked ? carOf(s)!.def.speed : 1);
+/** Park up / get back in. Returns toast line, or null if no car. */
+export function toggleCarParked(s: SaveState): string | null {
+  const c = carOf(s);
+  if (!c) return null;
+  c.car.parked = !c.car.parked;
+  return c.car.parked ? `🅿️ Parked the ${c.def.name}. You're on foot — tap 🚗 to get back in.` : `${c.def.emoji} Back in the ${c.def.name}. Tap 🚗 to park and get out.`;
+}
+export const carParked = (s: SaveState) => !!carOf(s)?.car.parked;
 
 /** What the street sees: status suffix for other players / life card. '' = no car. */
 export const carStatus = (s: SaveState) => {
