@@ -52,6 +52,8 @@ interface Scene {
   grid: Grid;
   canvas: HTMLCanvasElement | null;
   staff: StaffEnt[];
+  /** decor signature at bake time (home scene refreshes when it changes) */
+  sig: string;
 }
 
 export interface EngineCallbacks {
@@ -570,13 +572,15 @@ export class Engine {
   get room() {
     return this.scene?.r ?? null;
   }
-  enterBuilding(b: Building) {
-    const r = interiorFor(b, this.save, this.city);
-    if (!r) return false;
+  /** Everything about a room that decor can change, as one comparable string. */
+  private roomSig(r: Interior) {
+    return `${r.id}:${r.title}:${r.wallC}:${r.floor}:${r.floorC.join('/')}:${r.wallPattern ?? ''}:${r.accentC ?? ''}:${r.lightOverlay ?? ''}:${r.furn.map((f) => `${f.k}@${f.x},${f.y},${f.w}x${f.h},${f.c ?? ''},${f.label ?? ''}`).join('|')}`;
+  }
+  private bakeRoom(r: Interior) {
     // bake the room at display scale (was fixed 2x — soft on DPR-3 phones),
     // keyed by scale bucket, LRU-capped so touring interiors can't grow forever
     const roomScale = staticScaleFor(this.dpr * this.zoom);
-    const roomKey = `${r.id}:${r.title}:${r.furn.length}:${r.wallC}:${r.floorC.join('/')}:${r.wallPattern ?? ''}:${r.furn.map((f) => f.k + f.x + ',' + f.y).join('|')}@${roomScale}`;
+    const roomKey = `${this.roomSig(r)}@${roomScale}`;
     let canvas = this.roomCanvases.get(roomKey) ?? null;
     if (canvas) {
       this.roomCanvases.delete(roomKey);
@@ -586,8 +590,44 @@ export class Engine {
       this.roomCanvases.set(roomKey, canvas);
       while (this.roomCanvases.size > 6) this.roomCanvases.delete(this.roomCanvases.keys().next().value!);
     }
+    return canvas;
+  }
+  /**
+   * Decor bought/arranged on the phone while standing inside your home
+   * must show up without leaving and re-entering: the scene was a snapshot
+   * from entry, so the room stayed empty/default. Rebuild it in place
+   * whenever the decor signature moves.
+   */
+  refreshHomeScene() {
+    const sc = this.scene;
+    if (!sc || sc.b.kind !== 'home') return false;
+    const r = interiorFor(sc.b, this.save, this.city);
+    if (!r || this.roomSig(r) === sc.sig) return false;
+    sc.r = r;
+    sc.sig = this.roomSig(r);
+    sc.grid = gridOf(r);
+    sc.canvas = this.bakeRoom(r);
+    this.nearUse = null;
+    // never leave the player standing inside a newly-placed piece
+    const p = this.player;
+    if (sc.grid.solid(Math.floor(p.x), Math.floor(p.y))) {
+      outer: for (let rad = 1; rad < 6; rad++)
+        for (let dy = -rad; dy <= rad; dy++)
+          for (let dx = -rad; dx <= rad; dx++)
+            if (!sc.grid.solid(Math.floor(p.x) + dx, Math.floor(p.y) + dy)) { p.x += dx; p.y += dy; break outer; }
+      p.path = [];
+      p.pending = null;
+      p.moving = false;
+    }
+    this.dirty = true;
+    return true;
+  }
+  enterBuilding(b: Building) {
+    const r = interiorFor(b, this.save, this.city);
+    if (!r) return false;
+    const canvas = this.bakeRoom(r);
     const staff = r.staff.map((st) => ({ name: st.name, role: st.role, avatar: staffAvatar(st), x: st.at[0], y: st.at[1], facing: st.face, homeFacing: st.face }));
-    this.scene = { b, r, grid: gridOf(r), canvas, staff };
+    this.scene = { b, r, grid: gridOf(r), canvas, staff, sig: this.roomSig(r) };
     const sp = spawnOf(r);
     const p = this.player;
     p.x = sp.x;
@@ -1396,6 +1436,7 @@ export class Engine {
 
   private update(dt: number) {
     this.t += dt;
+    this.refreshHomeScene();
     const p = this.player;
     const wasMoving = p.moving;
     const events: GameEvent[] = [];
